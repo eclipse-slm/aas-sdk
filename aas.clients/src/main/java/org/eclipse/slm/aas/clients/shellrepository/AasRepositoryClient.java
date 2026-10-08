@@ -16,6 +16,7 @@ import org.eclipse.slm.aas.clients.auth.AuthRequestInterceptor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.time.Duration;
 import java.util.Optional;
 
 public class AasRepositoryClient {
@@ -31,7 +32,17 @@ public class AasRepositoryClient {
     public AasRepositoryClient(String aasRepositoryUrl,
                                AuthRequestInterceptor authRequestInterceptor,
                                boolean disableSslCertificateValidation) {
-        var apiClient = ClientUtils.getApiClient(aasRepositoryUrl, authRequestInterceptor, disableSslCertificateValidation);
+        this(aasRepositoryUrl, authRequestInterceptor, disableSslCertificateValidation, null, null);
+    }
+
+    /** Repository client with connect and read timeouts ({@code null} keeps the default). */
+    public AasRepositoryClient(String aasRepositoryUrl,
+                               AuthRequestInterceptor authRequestInterceptor,
+                               boolean disableSslCertificateValidation,
+                               Duration connectTimeout,
+                               Duration readTimeout) {
+        var apiClient = ClientUtils.getApiClient(aasRepositoryUrl, authRequestInterceptor,
+                disableSslCertificateValidation, connectTimeout, readTimeout);
         var aasShellRepoApi = new AssetAdministrationShellRepositoryApi(apiClient);
         this.connectedAasRepository = new ConnectedAasRepository(aasRepositoryUrl, aasShellRepoApi);
     }
@@ -53,16 +64,13 @@ public class AasRepositoryClient {
 
     public Optional<AssetAdministrationShell> getAas(String aasId) {
         try {
-            this.connectedAasRepository.getAas(aasId);
+            return Optional.ofNullable(this.connectedAasRepository.getAas(aasId));
         } catch (ElementDoesNotExistException e) {
             return Optional.empty();
         } catch (RuntimeException e) {
             LOG.debug("Error while retrieving AAS with id {}: {}", aasId, e.getMessage());
             return Optional.empty();
         }
-        var aas = this.connectedAasRepository.getAas(aasId);
-
-        return Optional.of(aas);
     }
 
     public void addSubmodelReferenceToAas(String aasId, Submodel submodel) {

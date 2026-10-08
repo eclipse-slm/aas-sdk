@@ -1,14 +1,15 @@
 package org.eclipse.slm.aas.clients.submodelregistry;
 
-import org.apache.logging.log4j.util.Base64Util;
 import org.eclipse.digitaltwin.aas4j.v3.model.*;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.*;
+import org.eclipse.digitaltwin.basyx.http.Base64UrlEncodedIdentifier;
 import org.eclipse.slm.aas.clients.auth.AuthRequestInterceptor;
 import org.eclipse.slm.aas.clients.base.FeignClientFactory;
 import org.eclipse.slm.aas.clients.base.FeignResponseException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -26,11 +27,22 @@ public class SubmodelRegistryClient {
     public SubmodelRegistryClient(String submodelRegistryUrl,
                                   AuthRequestInterceptor authRequestInterceptor,
                                   boolean disableSslCertificateValidation) {
+        this(submodelRegistryUrl, authRequestInterceptor, disableSslCertificateValidation, null, null);
+    }
+
+    /** Registry client with connect and read timeouts ({@code null} keeps the Feign default). */
+    public SubmodelRegistryClient(String submodelRegistryUrl,
+                                  AuthRequestInterceptor authRequestInterceptor,
+                                  boolean disableSslCertificateValidation,
+                                  Duration connectTimeout,
+                                  Duration readTimeout) {
         this.submodelRegistryApiClient = FeignClientFactory.createClient(
                 SubmodelRegistryApiClient.class,
                 submodelRegistryUrl,
                 authRequestInterceptor,
-                disableSslCertificateValidation
+                disableSslCertificateValidation,
+                connectTimeout,
+                readTimeout
         );
     }
 
@@ -50,7 +62,7 @@ public class SubmodelRegistryClient {
     }
 
     public Optional<SubmodelDescriptor> getSubmodelDescriptor(String submodelId) {
-        var submodelIdEncoded = Base64Util.encode(submodelId);
+        var submodelIdEncoded = Base64UrlEncodedIdentifier.encodeIdentifier(submodelId);
         try {
             var submodelDescriptor = this.submodelRegistryApiClient.getSubmodelDescriptorById(submodelIdEncoded);
             return Optional.of(submodelDescriptor);
@@ -90,7 +102,7 @@ public class SubmodelRegistryClient {
             this.submodelRegistryApiClient.postSubmodelDescriptor(submodelDescriptor);
         } catch (FeignResponseException e) {
             if (e.getStatusCode() == 409) {
-                var submodelIdEncoded = Base64Util.encode(submodelDescriptor.getId());
+                var submodelIdEncoded = Base64UrlEncodedIdentifier.encodeIdentifier(submodelDescriptor.getId());
                 this.submodelRegistryApiClient.putSubmodelDescriptorById(submodelIdEncoded, submodelDescriptor);
             } else {
                 throw e;
@@ -126,7 +138,7 @@ public class SubmodelRegistryClient {
         submodelDescriptor.setEndpoints(endpoints);
         submodelDescriptor.setSemanticId(semanticId);
 
-        var submodelIdEncoded = Base64Util.encode(smId);
+        var submodelIdEncoded = Base64UrlEncodedIdentifier.encodeIdentifier(smId);
 
         try {
             this.submodelRegistryApiClient.postSubmodelDescriptor(submodelDescriptor);
@@ -142,7 +154,7 @@ public class SubmodelRegistryClient {
 
 
     public void unregisterSubmodel(String submodelId) {
-        var submodelIdEncoded = Base64Util.encode(submodelId);
+        var submodelIdEncoded = Base64UrlEncodedIdentifier.encodeIdentifier(submodelId);
         this.submodelRegistryApiClient.deleteSubmodelDescriptorById(submodelIdEncoded);
     }
 }

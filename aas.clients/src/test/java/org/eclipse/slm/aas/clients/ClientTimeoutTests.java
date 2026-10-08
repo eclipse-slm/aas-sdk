@@ -3,6 +3,8 @@ package org.eclipse.slm.aas.clients;
 import com.sun.net.httpserver.HttpServer;
 import org.eclipse.slm.aas.clients.conceptdescriptionrepository.ConceptDescriptionRepositoryClient;
 import org.eclipse.slm.aas.clients.shellregistry.AasRegistryClient;
+import org.eclipse.slm.aas.clients.shellrepository.AasRepositoryClient;
+import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClient;
 import org.eclipse.slm.aas.clients.submodelrepository.SubmodelRepositoryClient;
 import org.eclipse.slm.aas.model.shellregistry.requests.GetAllShellDescriptorsFilter;
 import org.junit.jupiter.api.AfterEach;
@@ -84,6 +86,24 @@ class ClientTimeoutTests {
         long start = System.nanoTime();
 
         assertThat(client.getConceptDescription("urn:cd:1")).isEmpty();
+        assertThat(elapsedMs(start)).isLessThan(SERVER_DELAY_MS - 1_000);
+    }
+
+    @Test
+    void submodelRegistryClientFailsWhenTheReadTimeoutIsExceeded() {
+        var client = new SubmodelRegistryClient(url(), null, false, CONNECT, READ);
+        long start = System.nanoTime();
+
+        assertThatThrownBy(() -> client.getSubmodelDescriptor("urn:sm:1")).isInstanceOf(RuntimeException.class);
+        assertThat(elapsedMs(start)).isLessThan(SERVER_DELAY_MS - 1_000);
+    }
+
+    @Test
+    void aasRepositoryClientGivesUpWhenTheReadTimeoutIsExceeded() {
+        var client = new AasRepositoryClient(url(), null, false, CONNECT, READ);
+        long start = System.nanoTime();
+
+        assertThat(client.getAas("urn:aas:1")).isEmpty();
         assertThat(elapsedMs(start)).isLessThan(SERVER_DELAY_MS - 1_000);
     }
 
