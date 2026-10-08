@@ -1,6 +1,8 @@
 package org.eclipse.slm.aas.clients.base;
 
 import feign.Client;
+import feign.Request;
+import feign.Retryer;
 import feign.codec.Decoder;
 import feign.codec.Encoder;
 import org.eclipse.digitaltwin.aas4j.v3.dataformat.core.DeserializationException;
@@ -16,6 +18,8 @@ import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.security.cert.X509Certificate;
+import java.time.Duration;
+import java.util.concurrent.TimeUnit;
 
 public class FeignClientFactory {
 
@@ -27,6 +31,19 @@ public class FeignClientFactory {
                                      String baseUrl,
                                      AuthRequestInterceptor authRequestInterceptor,
                                      boolean disableSslCertificateValidation) {
+        return createClient(clientClass, baseUrl, authRequestInterceptor, disableSslCertificateValidation, null, null);
+    }
+
+    /**
+     * Creates a client with connect and read timeouts. When timeouts are given, failed requests are not retried,
+     * so a call takes at most about connectTimeout + readTimeout. {@code null} timeouts keep the Feign defaults.
+     */
+    public static <T> T createClient(Class<T> clientClass,
+                                     String baseUrl,
+                                     AuthRequestInterceptor authRequestInterceptor,
+                                     boolean disableSslCertificateValidation,
+                                     Duration connectTimeout,
+                                     Duration readTimeout) {
         if (baseUrl == null || baseUrl.isBlank()) {
             throw new IllegalArgumentException("baseUrl must not be null or empty");
         }
@@ -58,6 +75,15 @@ public class FeignClientFactory {
                 .decoder(decoder)
                 .encoder(encoder)
                 .errorDecoder(new ResponseErrorDecoder());
+
+        if (connectTimeout != null || readTimeout != null) {
+            var defaults = new Request.Options();
+            apiClientBuilder.options(new Request.Options(
+                    connectTimeout == null ? defaults.connectTimeoutMillis() : connectTimeout.toMillis(), TimeUnit.MILLISECONDS,
+                    readTimeout == null ? defaults.readTimeoutMillis() : readTimeout.toMillis(), TimeUnit.MILLISECONDS,
+                    true));
+            apiClientBuilder.retryer(Retryer.NEVER_RETRY);
+        }
 
         if (disableSslCertificateValidation) {
             apiClientBuilder.client(createInsecureClient());

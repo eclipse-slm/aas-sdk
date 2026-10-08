@@ -14,6 +14,7 @@ import org.eclipse.slm.aas.model.shellregistry.respones.GetSubmodelDescriptorsRe
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.time.Duration;
 import java.util.Optional;
 
 public class AasRegistryClient {
@@ -29,11 +30,22 @@ public class AasRegistryClient {
     public AasRegistryClient(String aasRegistryUrl,
                              AuthRequestInterceptor authRequestInterceptor,
                              boolean disableSslCertificateValidation) {
+        this(aasRegistryUrl, authRequestInterceptor, disableSslCertificateValidation, null, null);
+    }
+
+    /** Registry client with connect and read timeouts ({@code null} keeps the Feign default). */
+    public AasRegistryClient(String aasRegistryUrl,
+                             AuthRequestInterceptor authRequestInterceptor,
+                             boolean disableSslCertificateValidation,
+                             Duration connectTimeout,
+                             Duration readTimeout) {
         this.aasRegistryApiClient = FeignClientFactory.createClient(
                 AasRegistryApiClient.class,
                 aasRegistryUrl,
                 authRequestInterceptor,
-                disableSslCertificateValidation
+                disableSslCertificateValidation,
+                connectTimeout,
+                readTimeout
         );
     }
 

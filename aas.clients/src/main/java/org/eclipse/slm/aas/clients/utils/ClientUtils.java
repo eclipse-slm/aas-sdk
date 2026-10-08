@@ -14,6 +14,7 @@ import java.security.KeyManagementException;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.security.cert.X509Certificate;
+import java.time.Duration;
 import java.util.List;
 
 public class ClientUtils {
@@ -77,11 +78,29 @@ public class ClientUtils {
     public static ApiClient getApiClient(String baseUrl,
                                          AuthRequestInterceptor authRequestInterceptor,
                                          boolean disableSslCertificateValidation) {
+        return getApiClient(baseUrl, authRequestInterceptor, disableSslCertificateValidation, null, null);
+    }
+
+    /**
+     * API client with connect and read (per request) timeouts; {@code null} keeps the default (none).
+     * The timeouts must be set before an API object is created from the client.
+     */
+    public static ApiClient getApiClient(String baseUrl,
+                                         AuthRequestInterceptor authRequestInterceptor,
+                                         boolean disableSslCertificateValidation,
+                                         Duration connectTimeout,
+                                         Duration readTimeout) {
         try {
             var httpClientBuilder = disableSslCertificateValidation
                     ? ClientUtils.getInsecureHttpClientBuilder()
                     : ClientUtils.getHttpClientBuilder();
             var apiClient = new ApiClient(httpClientBuilder, (new JsonMapperFactory()).create((new SimpleAbstractTypeResolverFactory()).create()), baseUrl);
+            if (connectTimeout != null) {
+                apiClient.setConnectTimeout(connectTimeout);
+            }
+            if (readTimeout != null) {
+                apiClient.setReadTimeout(readTimeout);
+            }
             if (authRequestInterceptor != null) {
                 apiClient.setRequestInterceptor(interceptor -> {
                     interceptor.header("Authorization", authRequestInterceptor.getAuthorizationHeaderValue());

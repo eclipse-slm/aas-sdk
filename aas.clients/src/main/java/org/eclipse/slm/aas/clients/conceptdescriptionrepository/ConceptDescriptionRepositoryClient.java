@@ -8,13 +8,17 @@ import org.eclipse.digitaltwin.aas4j.v3.model.ConceptDescription;
 import org.eclipse.digitaltwin.basyx.http.Base64UrlEncodedIdentifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.reactive.JdkClientHttpConnector;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.BodyInserters;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
+import java.net.http.HttpClient;
+import java.time.Duration;
 import java.util.Optional;
 
 @Component
@@ -24,8 +28,29 @@ public class ConceptDescriptionRepositoryClient {
 
     private final String conceptDescriptionRepositoryUrl;
 
+    private final WebClient readClient;
+
+    private final Duration readTimeout;
+
+    @Autowired
     public ConceptDescriptionRepositoryClient(@Value("${aas.concept-descriptions-repository.url}") String conceptDescriptionRepositoryUrl) {
+        this(conceptDescriptionRepositoryUrl, null, null);
+    }
+
+    /**
+     * Client whose reads use a connect timeout and a read deadline ({@code null} keeps the WebClient default).
+     */
+    public ConceptDescriptionRepositoryClient(String conceptDescriptionRepositoryUrl,
+                                              Duration connectTimeout,
+                                              Duration readTimeout) {
         this.conceptDescriptionRepositoryUrl = conceptDescriptionRepositoryUrl;
+        this.readTimeout = readTimeout;
+        if (connectTimeout == null) {
+            this.readClient = WebClient.create();
+        } else {
+            var httpClient = HttpClient.newBuilder().connectTimeout(connectTimeout).build();
+            this.readClient = WebClient.builder().clientConnector(new JdkClientHttpConnector(httpClient)).build();
+        }
     }
 
     public void createOrUpdateConceptDescription(ConceptDescription conceptDescription) {
@@ -71,12 +96,12 @@ public class ConceptDescriptionRepositoryClient {
     public Optional<ConceptDescription> getConceptDescription(String conceptDescriptionId) {
         try {
             var conceptDescriptionIdEncoded = Base64UrlEncodedIdentifier.encodeIdentifier(conceptDescriptionId);
-            var responseBody = WebClient.create().get()
+            var response = readClient.get()
                     .uri(conceptDescriptionRepositoryUrl + "/concept-descriptions/" + conceptDescriptionIdEncoded)
                     .accept(MediaType.APPLICATION_JSON)
                     .retrieve()
-                    .bodyToMono(String.class)
-                    .block();
+                    .bodyToMono(String.class);
+            var responseBody = (readTimeout == null ? response : response.timeout(readTimeout)).block();
             if (responseBody == null || responseBody.isBlank()) {
                 return Optional.empty();
             }
