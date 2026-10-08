@@ -41,8 +41,14 @@ public class SubmodelRepositoryClient {
     }
 
     public SubmodelRepositoryClient(String submodelRepositoryUrl, AuthRequestInterceptor authRequestInterceptor) {
+        this(submodelRepositoryUrl, authRequestInterceptor, false);
+    }
+
+    public SubmodelRepositoryClient(String submodelRepositoryUrl,
+                                    AuthRequestInterceptor authRequestInterceptor,
+                                    boolean disableSslCertificateValidation) {
         this.submodelRepositoryUrl = submodelRepositoryUrl;
-        var apiClient = ClientUtils.getApiClient(submodelRepositoryUrl, authRequestInterceptor);
+        var apiClient = ClientUtils.getApiClient(submodelRepositoryUrl, authRequestInterceptor, disableSslCertificateValidation);
         var submodelRepositoryApi = new SubmodelRepositoryApi(apiClient);
 
         this.connectedSubmodelRepository = new ConnectedSubmodelRepository(submodelRepositoryUrl, submodelRepositoryApi);

@@ -25,7 +25,13 @@ public class AasRepositoryClient {
     private final ConnectedAasRepository connectedAasRepository;
 
     public AasRepositoryClient(String aasRepositoryUrl, AuthRequestInterceptor authRequestInterceptor) {
-        var apiClient = ClientUtils.getApiClient(aasRepositoryUrl, authRequestInterceptor);
+        this(aasRepositoryUrl, authRequestInterceptor, false);
+    }
+
+    public AasRepositoryClient(String aasRepositoryUrl,
+                               AuthRequestInterceptor authRequestInterceptor,
+                               boolean disableSslCertificateValidation) {
+        var apiClient = ClientUtils.getApiClient(aasRepositoryUrl, authRequestInterceptor, disableSslCertificateValidation);
         var aasShellRepoApi = new AssetAdministrationShellRepositoryApi(apiClient);
         this.connectedAasRepository = new ConnectedAasRepository(aasRepositoryUrl, aasShellRepoApi);
     }

@@ -30,8 +30,14 @@ public class SubmodelServiceClient {
     private final ConnectedSubmodelService submodelService;
 
     public SubmodelServiceClient(String submodelServiceUrl, AuthRequestInterceptor authRequestInterceptor) {
+        this(submodelServiceUrl, authRequestInterceptor, false);
+    }
+
+    public SubmodelServiceClient(String submodelServiceUrl,
+                                 AuthRequestInterceptor authRequestInterceptor,
+                                 boolean disableSslCertificateValidation) {
         this. submodelServiceUrl = submodelServiceUrl;
-        var apiClient = ClientUtils.getApiClient(submodelServiceUrl, authRequestInterceptor);
+        var apiClient = ClientUtils.getApiClient(submodelServiceUrl, authRequestInterceptor, disableSslCertificateValidation);
         var submodelServiceApi = new SubmodelServiceApi(apiClient);
 
         this.submodelService = new ConnectedSubmodelService(submodelServiceApi);

@@ -51,7 +51,13 @@ public class ClientUtils {
         }
     };
 
-    public static HttpClient.Builder getHttpClientBuilder() throws NoSuchAlgorithmException, KeyManagementException {
+    /** HTTP client builder with the default TLS configuration (certificates and host names are validated). */
+    public static HttpClient.Builder getHttpClientBuilder() {
+        return HttpClient.newBuilder();
+    }
+
+    /** HTTP client builder that accepts any certificate. Only for explicitly requested insecure setups. */
+    public static HttpClient.Builder getInsecureHttpClientBuilder() throws NoSuchAlgorithmException, KeyManagementException {
         var sslContext = SSLContext.getInstance("TLS");
 
         var sslParams = new SSLParameters(); sslParams.setEndpointIdentificationAlgorithm("");
@@ -65,8 +71,17 @@ public class ClientUtils {
     }
 
     public static ApiClient getApiClient(String baseUrl, AuthRequestInterceptor authRequestInterceptor) {
+        return getApiClient(baseUrl, authRequestInterceptor, false);
+    }
+
+    public static ApiClient getApiClient(String baseUrl,
+                                         AuthRequestInterceptor authRequestInterceptor,
+                                         boolean disableSslCertificateValidation) {
         try {
-            var apiClient = new ApiClient(ClientUtils.getHttpClientBuilder(), (new JsonMapperFactory()).create((new SimpleAbstractTypeResolverFactory()).create()), baseUrl);
+            var httpClientBuilder = disableSslCertificateValidation
+                    ? ClientUtils.getInsecureHttpClientBuilder()
+                    : ClientUtils.getHttpClientBuilder();
+            var apiClient = new ApiClient(httpClientBuilder, (new JsonMapperFactory()).create((new SimpleAbstractTypeResolverFactory()).create()), baseUrl);
             if (authRequestInterceptor != null) {
                 apiClient.setRequestInterceptor(interceptor -> {
                     interceptor.header("Authorization", authRequestInterceptor.getAuthorizationHeaderValue());
