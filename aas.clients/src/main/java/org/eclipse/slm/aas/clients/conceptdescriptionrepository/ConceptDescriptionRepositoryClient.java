@@ -6,6 +6,7 @@ import org.eclipse.digitaltwin.aas4j.v3.dataformat.json.JsonDeserializer;
 import org.eclipse.digitaltwin.aas4j.v3.dataformat.json.JsonSerializer;
 import org.eclipse.digitaltwin.aas4j.v3.model.ConceptDescription;
 import org.eclipse.digitaltwin.basyx.http.Base64UrlEncodedIdentifier;
+import org.eclipse.slm.aas.clients.utils.ClientUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,6 +19,7 @@ import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 import java.net.http.HttpClient;
+import java.security.GeneralSecurityException;
 import java.time.Duration;
 import java.util.Optional;
 
@@ -29,6 +31,8 @@ public class ConceptDescriptionRepositoryClient {
     private final String conceptDescriptionRepositoryUrl;
 
     private final WebClient readClient;
+
+    private final WebClient writeClient;
 
     private final Duration readTimeout;
 
@@ -43,18 +47,48 @@ public class ConceptDescriptionRepositoryClient {
     public ConceptDescriptionRepositoryClient(String conceptDescriptionRepositoryUrl,
                                               Duration connectTimeout,
                                               Duration readTimeout) {
+        this(conceptDescriptionRepositoryUrl, connectTimeout, readTimeout, false);
+    }
+
+    /**
+     * Client with timeouts that can skip TLS certificate and host name validation for reads and writes.
+     *
+     * @param disableSslCertificateValidation {@code true} accepts any certificate (self-signed setups); only for
+     *                                        explicitly requested insecure setups, the default is to validate
+     */
+    public ConceptDescriptionRepositoryClient(String conceptDescriptionRepositoryUrl,
+                                              Duration connectTimeout,
+                                              Duration readTimeout,
+                                              boolean disableSslCertificateValidation) {
         this.conceptDescriptionRepositoryUrl = conceptDescriptionRepositoryUrl;
         this.readTimeout = readTimeout;
-        if (connectTimeout == null) {
+        if (connectTimeout == null && !disableSslCertificateValidation) {
             this.readClient = WebClient.create();
+            this.writeClient = WebClient.create();
         } else {
-            var httpClient = HttpClient.newBuilder().connectTimeout(connectTimeout).build();
-            this.readClient = WebClient.builder().clientConnector(new JdkClientHttpConnector(httpClient)).build();
+            var httpClientBuilder = httpClientBuilder(disableSslCertificateValidation);
+            if (connectTimeout != null) {
+                httpClientBuilder.connectTimeout(connectTimeout);
+            }
+            this.readClient = WebClient.builder()
+                    .clientConnector(new JdkClientHttpConnector(httpClientBuilder.build())).build();
+            this.writeClient = disableSslCertificateValidation ? readClient : WebClient.create();
+        }
+    }
+
+    private static HttpClient.Builder httpClientBuilder(boolean disableSslCertificateValidation) {
+        if (!disableSslCertificateValidation) {
+            return ClientUtils.getHttpClientBuilder();
+        }
+        try {
+            return ClientUtils.getInsecureHttpClientBuilder();
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("Failed to create an HTTP client without certificate validation", e);
         }
     }
 
     public void createOrUpdateConceptDescription(ConceptDescription conceptDescription) {
-        var webClient = WebClient.create();
+        var webClient = writeClient;
 
         var jsonSerializer = new JsonSerializer();
         try {
