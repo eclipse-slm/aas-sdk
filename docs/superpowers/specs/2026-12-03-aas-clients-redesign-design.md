@@ -54,9 +54,11 @@ aas.clients.aasx-file             → core
 aas.clients.concept-description-repository → core
 ```
 
-A BOM module (`aas.clients.bom`) is created in phase 7, once all clients exist. It must not inherit the root POM, because otherwise importing it would also import the Spring Boot BOM.
+A BOM module (`aas.clients.bom`) is created in phase 7, once all clients exist. It must not inherit the root POM, because otherwise importing it would also import the Spring Boot BOM. Because it does not inherit the root POM, it must pin the Feign artifacts (`feign-core`, `feign-jackson`, and `feign-form` once added) to `${feign.version}` itself; otherwise consumers that import the Spring Cloud BOM get Spring Cloud's older Feign.
 
 - Packages: `org.eclipse.slm.aas.clients.<service>` (for example `org.eclipse.slm.aas.clients.submodelrepository`); shared code in `org.eclipse.slm.aas.clients.core`.
+- The new client modules reuse the FQCNs of the old `aas.clients` module, for example `org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClientFactory` and `…SubmodelRegistryClient` exist in both. The old `aas.clients` module and the new client modules therefore must not be on the same classpath: whichever class loads first wins, and the other module breaks at runtime. Consumers migrate completely, in one step, from `aas.clients` to the new modules.
+- Feign versions are pinned in the root `<dependencyManagement>` (`feign-core`, `feign-jackson`, `feign-slf4j` at `${feign.version}`), because the imported `spring-cloud-dependencies` manages an older Feign that would otherwise win in downstream modules. Modules declare Feign dependencies without a version.
 - The old `aas.clients` module is removed together with all `basyx.*-client*` dependencies.
 - DTOs in `aas.model` that only the clients use (result types, filters, client exceptions) move into the respective client module. Types still needed by `aas.repositories` stay in `aas.model`.
 - Dependencies of `core`: `feign-core`, `feign-jackson`, aas4j `dataformat-json`, `spring-context`, `spring-cloud-commons`, `slf4j-api`. **Not** `spring-cloud-starter-openfeign`, no BaSyx. `feign-form` is added in phase 4 together with the first multipart endpoint. `spring-security-oauth2-resource-server` and `spring-security-oauth2-jose` are optional dependencies (only for `JwtAuthenticationTokenAuthRequestInterceptor`); the `Jwt` class lives in jose, which resource-server declares only as optional.
@@ -114,6 +116,7 @@ HTTP hardening in core:
 - Fallback when `/description` is missing, fails, or reports no known profile: configurable `DetectionFallback.ALLOW_ALL_WITH_WARNING` (default) or `FAIL`.
 - Every public method first checks its operation against the active profiles and throws `OperationNotSupportedByProfileException` **before** sending a request.
 - `client.supports(ServiceOperation)` and `client.activeProfiles()` expose the state.
+- Pre-resolved profiles: `AbstractAasClient` also has a constructor `(AasClientConfig, ActiveProfiles)` that skips resolution and sends no request; `profileSelection` and `apiVersion` of the config are then ignored. It is used when one client creates another and already knows the profiles, for example a repository client handing the service client of `/submodels/{id}` the profiles it resolved itself.
 - `DescriptionClient` (core) implements `GET /description` and the URI parsing; it is reused by all clients.
 
 ### 3.4 Errors
@@ -167,7 +170,16 @@ Covered element types: Property, MultiLanguageProperty, Range, File, Blob, Refer
 
 `AasQuery` wraps the raw JSON of an AAS Query Language query (`{"$condition": …}`); a typed query builder is out of scope. Query results are returned as `QueryPage<T>` with `items()` (full objects) and `identifiers()` (when `$select: "id"` is used).
 
-### 3.7b Bulk operations
+### 3.7b Asynchronous requests (bulk operations and operation invocation)
+
+Bulk requests and asynchronous operation invocation share one protocol: the request is answered with 202 Accepted and a `Location` header; a status endpoint answers 200 with a `BaseOperationResult` while running and 302 when done; a result endpoint delivers the outcome. Core `async/` therefore has generic types:
+
+- `AsyncHandle` (handle id from `Location`), `AsyncStatus` (`Running(BaseOperationResult)` / `Finished`), `AsyncTimeoutException`, `ExecutionState`.
+- `AsyncResponses`: `toHandle` (202 + `Location`; any other 2xx is a protocol violation and throws `IllegalStateException("expected 202 Accepted, got <status>")`; error statuses go through the error decoder), `toStatus`, and a generic `<R> R await(Supplier<AsyncStatus> status, Supplier<R> result, Duration timeout, Duration pollInterval)`.
+- Bulk-specific: `BulkResult` and `AsyncResponses.toBulkResult` (200/204 → success, 400 → rolled back, reported in the result instead of thrown). Operation invocation (phase 4) adds its own result mapping and reuses everything else.
+- Client methods for bulk endpoints keep "Bulk" in their names (`getBulkStatus`, `awaitBulkResult`) but use the generic types.
+
+Details:
 
 - The status endpoint is called with redirects disabled. A 204 there means redirects were wrongly followed (`IllegalStateException`).
 - A 200 status whose `executionState` is final also ends `await`.
@@ -177,13 +189,19 @@ Covered element types: Property, MultiLanguageProperty, Range, File, Blob, Refer
 ### 3.8 Operations and attachments
 
 - `invokeOperation(idShortPath, InvokeRequest)`: synchronous.
-- `invokeOperationAsync(…)` returns an `OperationHandle`. It works together with `getOperationStatus(handle)`, `getOperationResult(handle)`, and `awaitResult(handle, timeout)`, which polls the status at an interval until the result is available.
+- `invokeOperationAsync(…)` returns an `AsyncHandle` (see 3.7b). It works together with `getOperationStatus(handle)` (returns `AsyncStatus`), `getOperationResult(handle)`, and `awaitOperationResult(handle, timeout, pollInterval)`, which delegates to `AsyncResponses.await`.
 - ValueOnly variants: `…/$invoke/$value`, `…/operation-results/{handleId}/$value`.
 - `Attachment` (InputStream or `byte[]`, content type, file name) is used for `$attachment` upload and download and for AASX packages. Uploads use multipart (`feign-form`).
 
 ### 3.9 Shared utilities in core
 
-Feign factory (encoder and decoder based on the aas4j JSON serializer, error decoder, auth interceptor, optional trust-all SSL), Base64URL ID encoding, paging, modifiers, ValueOnly, profile and version infrastructure, `DescriptionClient`, exception hierarchy, `Attachment`.
+Feign factory (encoder and decoder based on the aas4j JSON serializer, error decoder, auth interceptor, optional trust-all SSL), Base64URL ID encoding, paging, modifiers (phase 4), ValueOnly (phase 3), profile and version infrastructure, `DescriptionClient`, exception hierarchy, `Attachment` (phase 4).
+
+**Feign factory options.** `AasFeignClientFactory.create(apiType, config)` uses `FeignOptions.defaults()`; `create(apiType, config, options)` takes a `FeignOptions` record `(boolean followRedirects, Encoder encoder, Decoder decoder)` with `defaults()` and `withFollowRedirects` / `withEncoder` / `withDecoder`. Examples: async status APIs use `withFollowRedirects(false)`; multipart uploads (phase 4) use `withEncoder(...)`. Error decoder, retry policy (never retry), timeouts, TLS and auth are deliberately not part of the options; they always come from `AasClientConfig`. A record was chosen over a `Consumer<Feign.Builder>` customizer because it exposes only the knobs clients need and cannot accidentally replace the error decoder or retryer.
+
+The default decoder (`AasDecoder`) hands `byte[]`, `String` and `InputStream` return types to Feign's `Decoder.Default` and everything else to Jackson with the AAS mapper. `InputStream` results are buffered in memory, because Feign closes the response after decoding; endpoints that must stream large payloads (AASX, attachments) need their own decoder plus Feign's `doNotCloseAfterDecode`, to be added in phase 4/6 if needed.
+
+**Internal classes.** Some classes are public only because client modules in other packages use them: `ProfileResolver`, `AasFeignClientFactory`, `FeignOptions`, `AasDecoder`, `AsyncResponses`, `PagedResultDto`, `QueryResultDto`, `DescriptionApi`, the `AasErrorDecoder` helpers, `ServiceUrlResolver`, `AasJson`. Their Javadoc carries the line "<b>Internal:</b> used by client implementations; not part of the public API and may change without notice." Packages are not moved; new infrastructure of this kind gets the same line.
 
 ## 4. Testing
 
@@ -212,13 +230,13 @@ Three levels per client:
 
 Each phase gets its own implementation plan, branch and PR.
 
-1. **Core and pilot client.** New module layout; `core` (config, builder base, `ApiVersion`, `ServiceProfile`, `DescriptionClient`, error decoder and exceptions, paging, Feign factory, modifiers); `submodel-registry` client complete, with tests at all three levels.
+1. **Core and pilot client.** New module layout; `core` (config, builder base, `ApiVersion`, `ServiceProfile`, `DescriptionClient`, error decoder and exceptions, paging, query, async/bulk handling, Feign factory); `submodel-registry` client complete, with tests at all three levels.
 2. **Registries and discovery:** `shell-registry`, `discovery`.
 3. **ValueOnly** in core: serializer, `ValueNode` tree, mapper.
-4. **Service clients:** `submodel-service`, `shell-service` (modifiers, `$attachment`, operation invocation).
+4. **Service clients:** `submodel-service`, `shell-service`; adds `Modifiers` to core (moved here from phase 1), `$attachment` and multipart (`feign-form`), `$value`/`$metadata`, and operation invocation on top of the generic async types.
 5. **Repository clients:** `submodel-repository`, `shell-repository` (reusing the service clients).
 6. **AASX File Server and Concept Description Repository:** `aasx-file`, `concept-description-repository`.
-7. **Cleanup:** remove the old `aas.clients` module and the BaSyx client dependencies; remove the client-only DTOs from `aas.model`; create `aas.clients.bom`; update the README and write migration notes for dependent repositories.
+7. **Cleanup:** remove the old `aas.clients` module and the BaSyx client dependencies; remove the client-only DTOs from `aas.model`; create `aas.clients.bom`; update the README and write migration notes for dependent repositories. The migration notes must state that old `aas.clients` and the new modules share FQCNs (see §2), so a consumer replaces `aas.clients` completely and never uses both.
 
 ## 6. Conventions
 
