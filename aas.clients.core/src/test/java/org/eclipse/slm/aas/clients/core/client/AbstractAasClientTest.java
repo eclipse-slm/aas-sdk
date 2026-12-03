@@ -1,0 +1,106 @@
+package org.eclipse.slm.aas.clients.core.client;
+
+import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
+import org.eclipse.slm.aas.clients.core.auth.BearerTokenAuthRequestInterceptor;
+import org.eclipse.slm.aas.clients.core.http.AasClientConfig;
+import org.eclipse.slm.aas.clients.core.profile.DetectionFallback;
+import org.eclipse.slm.aas.clients.core.profile.OperationNotSupportedByProfileException;
+import org.eclipse.slm.aas.clients.core.profile.ProfileDetectionException;
+import org.eclipse.slm.aas.clients.core.profile.TestOperation;
+import org.eclipse.slm.aas.clients.core.profile.TestProfile;
+import org.eclipse.slm.aas.clients.core.version.ApiVersion;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+
+import java.time.Duration;
+import java.util.List;
+
+import static com.github.tomakehurst.wiremock.client.WireMock.*;
+import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class AbstractAasClientTest {
+
+    @RegisterExtension
+    static WireMockExtension wm = WireMockExtension.newInstance().options(wireMockConfig().dynamicPort()).build();
+
+    static final class TestClient extends AbstractAasClient {
+        TestClient(AasClientConfig config) {
+            super(config, List.of(TestProfile.values()));
+        }
+
+        void write() {
+            require(TestOperation.WRITE);
+        }
+
+        static Builder builder(String baseUrl) {
+            return new Builder(baseUrl);
+        }
+
+        static final class Builder extends AbstractAasClientBuilder<TestProfile, Builder, TestClient> {
+            Builder(String baseUrl) {
+                super(baseUrl);
+            }
+
+            @Override
+            protected Builder self() {
+                return this;
+            }
+
+            @Override
+            public TestClient build() {
+                return new TestClient(config());
+            }
+        }
+    }
+
+    @Test
+    void builderPassesAllSettings() {
+        var auth = new BearerTokenAuthRequestInterceptor("x");
+        var client = TestClient.builder(wm.baseUrl() + "/")
+                .auth(auth)
+                .connectTimeout(Duration.ofSeconds(1))
+                .readTimeout(Duration.ofSeconds(2))
+                .apiVersion(ApiVersion.V3_0)
+                .build();
+
+        assertThat(client.baseUrl()).isEqualTo(wm.baseUrl());
+        assertThat(client.config().auth()).isSameAs(auth);
+        assertThat(client.config().connectTimeout()).isEqualTo(Duration.ofSeconds(1));
+        assertThat(client.config().readTimeout()).isEqualTo(Duration.ofSeconds(2));
+        assertThat(client.apiVersion()).isEqualTo(ApiVersion.V3_0);
+        assertThat(client.activeProfiles().isUnrestricted()).isTrue();
+        wm.verify(0, anyRequestedFor(anyUrl()));
+    }
+
+    @Test
+    void explicitProfileRestrictsOperations() {
+        var client = TestClient.builder(wm.baseUrl()).profile(TestProfile.READ_V3_0).build();
+
+        assertThat(client.supports(TestOperation.READ)).isTrue();
+        assertThat(client.supports(TestOperation.WRITE)).isFalse();
+        assertThatThrownBy(client::write).isInstanceOf(OperationNotSupportedByProfileException.class);
+    }
+
+    @Test
+    void detectProfileCallsDescriptionOnBuild() {
+        wm.stubFor(get("/description").willReturn(okJson(
+                "{\"profiles\":[\"https://admin-shell.io/aas/API/3/1/TestServiceSpecification/SSP-001\"]}")));
+
+        var client = TestClient.builder(wm.baseUrl()).detectProfile().build();
+
+        assertThat(client.activeProfiles().profiles()).containsExactly(TestProfile.FULL_V3_1);
+        assertThat(client.apiVersion()).isEqualTo(ApiVersion.V3_1);
+        assertThat(client.getDescription().profiles()).hasSize(1);
+    }
+
+    @Test
+    void detectProfileWithFailFallback() {
+        wm.stubFor(get("/description").willReturn(notFound()));
+
+        assertThatThrownBy(() -> TestClient.builder(wm.baseUrl()).detectProfile(DetectionFallback.FAIL).build())
+                .isInstanceOf(ProfileDetectionException.class)
+                .hasMessageContaining("404");
+    }
+}
