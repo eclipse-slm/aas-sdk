@@ -54,6 +54,8 @@
 
     <modules>
         <module>aas.clients</module>
+        <module>aas.clients.core</module>
+        <module>aas.clients.submodel-registry</module>
         <module>aas.model</module>
         <module>aas.repositories</module>
         <module>aas.test</module>
@@ -78,8 +80,9 @@
         <feign.version>13.8</feign.version>
         <swagger.version>2.2.22</swagger.version>
         <mapstruct.version>1.6.3</mapstruct.version>
-        <testcontainers.version>1.20.1</testcontainers.version>
+        <testcontainers.version>1.21.4</testcontainers.version>
         <assertj.version>3.26.3</assertj.version>
+        <wiremock.version>3.13.2</wiremock.version>
     </properties>
 
     <dependencyManagement>
@@ -98,6 +101,22 @@
                 <version>${spring-cloud.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
+            </dependency>
+            <!-- Feign: pinned here because spring-cloud-dependencies manages an older Feign version !-->
+            <dependency>
+                <groupId>io.github.openfeign</groupId>
+                <artifactId>feign-core</artifactId>
+                <version>${feign.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.openfeign</groupId>
+                <artifactId>feign-jackson</artifactId>
+                <version>${feign.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.openfeign</groupId>
+                <artifactId>feign-slf4j</artifactId>
+                <version>${feign.version}</version>
             </dependency>
             <!-- OpenAPI !-->
             <dependency>

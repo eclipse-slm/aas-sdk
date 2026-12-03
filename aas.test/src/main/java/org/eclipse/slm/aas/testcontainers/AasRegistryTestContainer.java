@@ -8,7 +8,7 @@ public class AasRegistryTestContainer extends GenericContainer<AasRegistryTestCo
 
     public static final String SERVICE_ALIAS = "aas-registry";
     public static final int INTERNAL_PORT = 8082;
-    public static final String IMAGE_NAME = "eclipsebasyx/aas-registry-log-mem:2.0.0-SNAPSHOT";
+    public static final String IMAGE_NAME = BasyxImages.image("aas-registry-log-mem");
 
     private final String externalUrlHost;
     private final int externalUrlPort;

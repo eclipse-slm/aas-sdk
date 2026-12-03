@@ -8,7 +8,7 @@ public class AasDiscoveryTestContainer extends GenericContainer<AasDiscoveryTest
 
     public static final String SERVICE_ALIAS = "aas-discovery";
     public static final int INTERNAL_PORT = 8084;
-    public static final String IMAGE_NAME = "eclipsebasyx/aas-discovery:2.0.0-SNAPSHOT";
+    public static final String IMAGE_NAME = BasyxImages.image("aas-discovery");
 
     private final String externalUrlHost;
     private final int externalUrlPort;
