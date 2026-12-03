@@ -52,13 +52,14 @@ aas.clients.shell-registry        → core
 aas.clients.discovery             → core
 aas.clients.aasx-file             → core
 aas.clients.concept-description-repository → core
-aas.clients.bom                   (BOM for consumers)
 ```
+
+A BOM module (`aas.clients.bom`) is created in phase 7, once all clients exist. It must not inherit the root POM, because otherwise importing it would also import the Spring Boot BOM.
 
 - Packages: `org.eclipse.slm.aas.clients.<service>` (for example `org.eclipse.slm.aas.clients.submodelrepository`); shared code in `org.eclipse.slm.aas.clients.core`.
 - The old `aas.clients` module is removed together with all `basyx.*-client*` dependencies.
 - DTOs in `aas.model` that only the clients use (result types, filters, client exceptions) move into the respective client module. Types still needed by `aas.repositories` stay in `aas.model`.
-- Dependencies of `core`: `feign-core`, `feign-jackson`, `feign-form`, aas4j `dataformat-json`, `spring-context`, `spring-cloud-commons`, `slf4j-api`. **Not** `spring-cloud-starter-openfeign`, no BaSyx.
+- Dependencies of `core`: `feign-core`, `feign-jackson`, aas4j `dataformat-json`, `spring-context`, `spring-cloud-commons`, `slf4j-api`. **Not** `spring-cloud-starter-openfeign`, no BaSyx. `feign-form` is added in phase 4 together with the first multipart endpoint. `spring-security-oauth2-resource-server` and `spring-security-oauth2-jose` are optional dependencies (only for `JwtAuthenticationTokenAuthRequestInterceptor`); the `Jwt` class lives in jose, which resource-server declares only as optional.
 - Repository clients reuse service clients: the repository superpath `/submodels/{id}/…` *is* the Submodel Service API, so `SubmodelRepositoryClient.submodel(id)` returns a `SubmodelServiceClient` bound to that submodel (the same applies to shells).
 
 ## 3. Core concepts
@@ -76,7 +77,19 @@ var client = SubmodelRepositoryClient.builder("http://host/api/v3.0")
         .build();                                          // detect: one /description call happens here
 ```
 
-The builder works without Spring. Each module also provides a thin Spring `@Component` `…ClientFactory` that resolves the URL from a property (`aas.<service>.url`) or via Spring Cloud `DiscoveryClient`, as the existing factories do.
+The builder works without Spring. Each module also provides a thin Spring `@Component` `…ClientFactory` that resolves the URL from a property (`aas.<service>.url`) or via Spring Cloud `DiscoveryClient`, as the existing factories do. Discovery details:
+
+- The `path` metadata of the discovered instance is normalised (a leading slash is added; null or blank is ignored).
+- The first instance is used, with no load balancing.
+- If the discovery client throws, the configured URL is used when one is set.
+
+HTTP hardening in core:
+
+- The OAuth2 token fetch has connect/read timeouts (default 10 s / 30 s).
+- Client credentials are form-encoded per RFC 6749 §2.3.1.
+- The token request is not affected by `disableSslCertificateValidation`.
+- Error bodies are read with the response charset and capped at 1 MiB.
+- Blank AAS identifiers are rejected (`IllegalArgumentException`).
 
 ### 3.2 API versions
 
@@ -94,6 +107,10 @@ The builder works without Spring. Each module also provides a thin Spring `@Comp
   - `detect()`: `GET /description` on `build()`. Profile URIs (for example `https://admin-shell.io/aas/API/3/0/SubmodelRepositoryServiceSpecification/SSP-001`) are parsed into version and profile id. Unknown profile URIs are ignored and logged.
   - `none()` (default): every operation is allowed; the server decides.
 - If a server reports multiple profiles, the union of their operations applies.
+- Profile/version consistency:
+  - Explicit profiles must belong to the client's catalog, otherwise `IllegalArgumentException`. They must all have the same API version, and that version must equal a configured `apiVersion`, if there is one. Without a configured version, the profiles' version becomes the active version.
+  - Detect: the URIs reported by `/description` are matched against the catalog. URIs that match nothing are logged at DEBUG and ignored. Only matched profiles of the configured version are kept or, without a configured version, those of the highest matched version. If nothing remains, or `/description` fails or returns nothing, the `DetectionFallback` applies.
+  - `ProfileUri` parsing never throws on garbage input; scheme and host are case-insensitive.
 - Fallback when `/description` is missing, fails, or reports no known profile: configurable `DetectionFallback.ALLOW_ALL_WITH_WARNING` (default) or `FAIL`.
 - Every public method first checks its operation against the active profiles and throws `OperationNotSupportedByProfileException` **before** sending a request.
 - `client.supports(ServiceOperation)` and `client.activeProfiles()` expose the state.
@@ -106,16 +123,18 @@ The builder works without Spring. Each module also provides a thin Spring `@Comp
   - Resource-specific subclasses where useful (for example `SubmodelNotFoundException extends NotFoundException`).
 - `OperationNotSupportedByProfileException` (client-side, no request made).
 - `getX(…)` returns the resource or throws. `findX(…)` (single-resource GETs only) returns `Optional<X>`; `Optional.empty()` only for 404. All other errors are thrown and never silently swallowed.
-- `upsertX(…)` convenience methods: POST, and on 409, PUT.
+- `upsertX(…)` convenience methods: POST, and on 409, PUT. The PUT path returns the given object, because PUT answers 204. A 404 on that PUT (a concurrent delete) surfaces as the resource-specific NotFound exception.
 - Callers always pass raw identifiers; the client Base64URL-encodes them.
 
 ### 3.5 Paging
 
 ```java
-Page<Submodel> page = client.getAllSubmodels(SubmodelFilter.bySemanticId(ref), PageRequest.of(100));
-page.items(); page.nextCursor();                    // Optional<String>
-client.getAllSubmodels(filter).streamAll();         // lazy stream over all pages
+Page<SubmodelDescriptor> page = client.getAllSubmodelDescriptors(PageRequest.of(100));
+page.items(); page.nextCursor();                     // Optional<String>
+client.streamAllSubmodelDescriptors(100);            // lazy stream over all pages
 ```
+
+Each client offers `streamAllX()` and `streamAllX(int pageSize)`. Streaming fails with `IllegalStateException` if the server repeats a cursor.
 
 `Page<T>` and `PageRequest` live in core and map the spec's `paging_metadata.cursor` and the `limit` / `cursor` query parameters.
 
@@ -144,6 +163,17 @@ The ValueOnly JSON alone is ambiguous (for example `{"min":1,"max":2}` may be a 
 
 Covered element types: Property, MultiLanguageProperty, Range, File, Blob, ReferenceElement, RelationshipElement, AnnotatedRelationshipElement, Entity, SubmodelElementCollection, SubmodelElementList, BasicEventElement. Operation and Capability have no values in the ValueOnly format.
 
+### 3.7a Query
+
+`AasQuery` wraps the raw JSON of an AAS Query Language query (`{"$condition": …}`); a typed query builder is out of scope. Query results are returned as `QueryPage<T>` with `items()` (full objects) and `identifiers()` (when `$select: "id"` is used).
+
+### 3.7b Bulk operations
+
+- The status endpoint is called with redirects disabled. A 204 there means redirects were wrongly followed (`IllegalStateException`).
+- A 200 status whose `executionState` is final also ends `await`.
+- Unknown `executionState` values map to `UNKNOWN`.
+- Handle ids are taken from the last path segment of `Location`; encoded slashes are preserved.
+
 ### 3.8 Operations and attachments
 
 - `invokeOperation(idShortPath, InvokeRequest)`: synchronous.
@@ -167,11 +197,12 @@ Three levels per client:
 | shell-registry | `aas-registry-log-mem` |
 | discovery | `aas-discovery` |
 | submodel-repository, shell-repository | `aas-environment` |
-| submodel-service, shell-service | `aas-environment` via the `/submodels/{id}` and `/shells/{id}` superpaths; additionally a dedicated `submodel-service` image if BaSyx provides one (verify in phase 1) |
+| submodel-service | `submodel-service` image (exists for milestone-15), plus `aas-environment` via the `/submodels/{id}` superpath |
+| shell-service | `aas-environment` via the `/shells/{id}` superpath (BaSyx has no standalone shell service image) |
 | concept-description-repository | `aas-environment` (contains the CD repository) |
-| aasx-file | `aas-environment` if it exposes the AASX File Server API (verify in phase 1); otherwise WireMock only |
+| aasx-file | `aasxfileserver` image (exists for milestone-15) |
 
-   - Container images are pinned to `2.0.0-milestone-15` (matching `basyx.version`) instead of `2.0.0-SNAPSHOT`.
+   - Container images are pinned to `2.0.0-milestone-15` via `BasyxImages.VERSION` in `aas.test`. Testcontainers is 1.21.4 (1.20.x cannot talk to Docker 29).
    - Containers start once per test class (static `@Container`). Tests use unique IDs so that they stay independent.
    - One test per client checks `detectProfile()` against the real `/description` endpoint.
 2. **Contract tests with WireMock** (no Docker): request shape (path, Base64URL IDs, query parameters, headers, multipart), V3.1- and V3.2-only endpoints that BaSyx does not support, profile enforcement (exception thrown before the request is sent), the detection fallback, and the mapping of error status codes to exceptions.
@@ -181,13 +212,13 @@ Three levels per client:
 
 Each phase gets its own implementation plan, branch and PR.
 
-1. **Core and pilot client.** New module layout and BOM; `core` (config, builder base, `ApiVersion`, `ServiceProfile`, `DescriptionClient`, error decoder and exceptions, paging, Feign factory, modifiers); `submodel-registry` client complete, with tests at all three levels. Also check which BaSyx images exist for Submodel Service and AASX File Server, and pin the container image tags.
+1. **Core and pilot client.** New module layout; `core` (config, builder base, `ApiVersion`, `ServiceProfile`, `DescriptionClient`, error decoder and exceptions, paging, Feign factory, modifiers); `submodel-registry` client complete, with tests at all three levels.
 2. **Registries and discovery:** `shell-registry`, `discovery`.
 3. **ValueOnly** in core: serializer, `ValueNode` tree, mapper.
 4. **Service clients:** `submodel-service`, `shell-service` (modifiers, `$attachment`, operation invocation).
 5. **Repository clients:** `submodel-repository`, `shell-repository` (reusing the service clients).
 6. **AASX File Server and Concept Description Repository:** `aasx-file`, `concept-description-repository`.
-7. **Cleanup:** remove the old `aas.clients` module and the BaSyx client dependencies; remove the client-only DTOs from `aas.model`; update the README and write migration notes for dependent repositories.
+7. **Cleanup:** remove the old `aas.clients` module and the BaSyx client dependencies; remove the client-only DTOs from `aas.model`; create `aas.clients.bom`; update the README and write migration notes for dependent repositories.
 
 ## 6. Conventions
 
