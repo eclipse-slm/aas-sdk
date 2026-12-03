@@ -8,7 +8,7 @@ public class SubmodelRegistryTestContainer extends GenericContainer<SubmodelRegi
 
     public static final String SERVICE_ALIAS = "sm-registry";
     public static final int INTERNAL_PORT = 8083;
-    public static final String IMAGE_NAME = "eclipsebasyx/submodel-registry-log-mem:2.0.0-SNAPSHOT";
+    public static final String IMAGE_NAME = BasyxImages.image("submodel-registry-log-mem");
 
     private final String externalUrlHost;
     private final int externalUrlPort;
