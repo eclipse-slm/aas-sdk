@@ -58,6 +58,19 @@ public final class ActiveProfiles {
     }
 
     @Override
+    public boolean equals(Object o) {
+        return o instanceof ActiveProfiles that
+                && unrestricted == that.unrestricted
+                && apiVersion == that.apiVersion
+                && profiles.equals(that.profiles);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(apiVersion, profiles, unrestricted);
+    }
+
+    @Override
     public String toString() {
         return "ActiveProfiles{apiVersion=" + apiVersion
                 + (unrestricted ? ", unrestricted" : ", profiles=" + profiles.stream().map(ServiceProfile::uri).toList())

@@ -63,4 +63,13 @@ class ActiveProfilesTest {
         assertThat(TestProfile.QUERY_V3_1.matches(
                 new ProfileUri(ApiVersion.V3_0, "TestServiceSpecification", "SSP-003"))).isFalse();
     }
+
+    @Test
+    void isAValueType() {
+        var a = ActiveProfiles.of(ApiVersion.V3_0, List.of(TestProfile.READ_V3_0));
+        var b = ActiveProfiles.of(ApiVersion.V3_0, List.of(TestProfile.READ_V3_0));
+        assertThat(a).isEqualTo(b).hasSameHashCodeAs(b);
+        assertThat(a).isNotEqualTo(ActiveProfiles.unrestricted(ApiVersion.V3_0));
+        assertThat(ActiveProfiles.unrestricted(ApiVersion.V3_0)).isEqualTo(ActiveProfiles.unrestricted(ApiVersion.V3_0));
+    }
 }

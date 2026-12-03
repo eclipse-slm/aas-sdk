@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
 public record ProfileUri(ApiVersion version, String specificationName, String profileId) {
 
     private static final Pattern PATTERN = Pattern.compile(
-            "^https?://admin-shell\\.io/aas/API/(\\d+)/(\\d+)/([A-Za-z0-9]+)/(SSP-\\d+)/?$");
+            "^(?i:https?://admin-shell\\.io)/aas/API/(\\d{1,3})/(\\d{1,3})/([A-Za-z0-9]+)/(SSP-\\d+)/?$");
 
     public static Optional<ProfileUri> parse(String uri) {
         if (uri == null) {

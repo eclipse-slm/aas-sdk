@@ -31,4 +31,16 @@ class ProfileUriTest {
         assertThat(ProfileUri.parse("https://admin-shell.io/aas/API/3/0/DiscoveryServiceSpecification/SSP-001/"))
                 .contains(new ProfileUri(ApiVersion.V3_0, "DiscoveryServiceSpecification", "SSP-001"));
     }
+
+    @Test
+    void neverThrowsOnHugeNumbers() {
+        assertThat(ProfileUri.parse("https://admin-shell.io/aas/API/99999999999999999999/0/X/SSP-001")).isEmpty();
+        assertThat(ProfileUri.parse("https://admin-shell.io/aas/API/3/0/X/SSP-99999999999999999999")).isPresent();
+    }
+
+    @Test
+    void schemeAndHostAreCaseInsensitive() {
+        assertThat(ProfileUri.parse("HTTPS://Admin-Shell.IO/aas/API/3/0/DiscoveryServiceSpecification/SSP-001"))
+                .contains(new ProfileUri(ApiVersion.V3_0, "DiscoveryServiceSpecification", "SSP-001"));
+    }
 }

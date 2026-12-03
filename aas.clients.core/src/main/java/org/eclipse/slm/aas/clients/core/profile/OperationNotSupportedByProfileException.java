@@ -21,7 +21,7 @@ public class OperationNotSupportedByProfileException extends RuntimeException {
                 + (apiVersion.isAtLeast(operation.since()) ? "" : " (requires " + operation.since() + ")"));
         this.operation = operation;
         this.apiVersion = apiVersion;
-        this.profiles = profiles;
+        this.profiles = List.copyOf(profiles);
     }
 
     public ServiceOperation getOperation() {
