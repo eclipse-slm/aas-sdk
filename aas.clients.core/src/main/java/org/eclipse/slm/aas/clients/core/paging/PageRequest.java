@@ -10,6 +10,7 @@ public record PageRequest(Integer limit, String cursor) {
         if (limit != null && limit < 1) {
             throw new IllegalArgumentException("limit must be >= 1, was " + limit);
         }
+        cursor = cursor == null || cursor.isBlank() ? null : cursor;
     }
 
     public static PageRequest of(int limit) {

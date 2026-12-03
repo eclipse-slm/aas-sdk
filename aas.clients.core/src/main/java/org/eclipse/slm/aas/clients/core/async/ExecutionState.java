@@ -9,7 +9,9 @@ public enum ExecutionState {
     COMPLETED("Completed"),
     CANCELED("Canceled"),
     FAILED("Failed"),
-    TIMEOUT("Timeout");
+    TIMEOUT("Timeout"),
+    /** Any state this client does not know. */
+    UNKNOWN("Unknown");
 
     private final String value;
 
@@ -22,6 +24,11 @@ public enum ExecutionState {
         return value;
     }
 
+    /** {@code true} for the states in which the operation will not change any more. */
+    public boolean isFinal() {
+        return this == COMPLETED || this == FAILED || this == CANCELED || this == TIMEOUT;
+    }
+
     @JsonCreator
     public static ExecutionState fromValue(String value) {
         for (var state : values()) {
@@ -29,6 +36,6 @@ public enum ExecutionState {
                 return state;
             }
         }
-        throw new IllegalArgumentException("Unknown execution state: " + value);
+        return UNKNOWN;
     }
 }

@@ -42,4 +42,27 @@ class QueryTest {
         assertThat(page.identifiers()).containsExactly("urn:x:2");
         assertThat(page.nextCursor()).contains("next");
     }
+
+    @Test
+    void queryPageNormalisesNullCursorAndConvertsToPage() {
+        var page = new QueryPage<>(java.util.List.of("a"), java.util.List.of("id"), null);
+
+        assertThat(page.nextCursor()).isEmpty();
+        assertThat(page.hasNext()).isFalse();
+
+        var withCursor = new QueryPage<>(java.util.List.of("a"), java.util.List.of(), java.util.Optional.of("c"));
+        assertThat(withCursor.hasNext()).isTrue();
+        assertThat(withCursor.toPage().items()).containsExactly("a");
+        assertThat(withCursor.toPage().nextCursor()).contains("c");
+    }
+
+    @Test
+    void queryResultSkipsNullEntries() throws Exception {
+        var json = "{\"result\":[null,\"urn:x:2\",null]}";
+
+        var page = AasJson.mapper().readValue(json, QueryResultDto.class).toQueryPage(SubmodelDescriptor.class);
+
+        assertThat(page.items()).isEmpty();
+        assertThat(page.identifiers()).containsExactly("urn:x:2");
+    }
 }

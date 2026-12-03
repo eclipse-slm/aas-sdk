@@ -78,4 +78,57 @@ class PagingTest {
         assertThat(first).contains("x");
         assertThat(requested).hasSize(1);
     }
+
+    @Test
+    void streamAllRejectsRepeatedCursor() {
+        var stream = Pages.streamAll(PageRequest.unpaged(), request -> new Page<>(List.of("x"), Optional.of("same")));
+
+        assertThatThrownBy(stream::toList)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Server returned repeated paging cursor 'same'");
+    }
+
+    @Test
+    void streamAllRejectsCursorRequestedEarlier() {
+        var pages = Map.of(
+                "", new Page<>(List.of("a"), Optional.of("c1")),
+                "c1", new Page<>(List.of("b"), Optional.of("c2")),
+                "c2", new Page<>(List.of("c"), Optional.of("c1")));
+
+        var stream = Pages.streamAll(PageRequest.unpaged(),
+                request -> pages.get(request.cursor() == null ? "" : request.cursor()));
+
+        assertThatThrownBy(stream::toList)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("'c1'");
+    }
+
+    @Test
+    void streamAllSkipsEmptyMiddlePagesWithFreshCursors() {
+        var pages = Map.of(
+                "", new Page<>(List.of("a"), Optional.of("c1")),
+                "c1", new Page<>(List.<String>of(), Optional.of("c2")),
+                "c2", new Page<>(List.<String>of(), Optional.of("c3")),
+                "c3", new Page<>(List.of("b"), Optional.empty()));
+
+        var all = Pages.streamAll(PageRequest.unpaged(),
+                request -> pages.get(request.cursor() == null ? "" : request.cursor())).toList();
+
+        assertThat(all).containsExactly("a", "b");
+    }
+
+    @Test
+    void blankCursorIsTreatedAsNoCursor() {
+        assertThat(new PageRequest(3, "  ").cursor()).isNull();
+        assertThat(new PageRequest(3, "").cursor()).isNull();
+        assertThat(PageRequest.of(3).withCursor(" ").cursor()).isNull();
+    }
+
+    @Test
+    void pagedResultSkipsNullEntries() throws Exception {
+        PagedResultDto<SubmodelDescriptor> dto = AasJson.mapper().readValue(
+                "{\"result\":[null,{\"id\":\"urn:x:1\",\"endpoints\":[]},null]}", new TypeReference<>() {});
+
+        assertThat(dto.toPage().items()).extracting(SubmodelDescriptor::getId).containsExactly("urn:x:1");
+    }
 }

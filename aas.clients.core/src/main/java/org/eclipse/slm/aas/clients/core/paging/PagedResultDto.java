@@ -12,6 +12,8 @@ public record PagedResultDto<T>(@JsonProperty("paging_metadata") PagingMetadata 
         var cursor = Optional.ofNullable(pagingMetadata)
                 .map(PagingMetadata::cursor)
                 .filter(c -> !c.isBlank());
-        return new Page<>(result, cursor);
+        var items = result == null ? java.util.List.<T>of()
+                : result.stream().filter(java.util.Objects::nonNull).toList();
+        return new Page<>(items, cursor);
     }
 }

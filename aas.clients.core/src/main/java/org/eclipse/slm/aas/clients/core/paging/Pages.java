@@ -23,6 +23,7 @@ public final class Pages {
             private PageRequest next = first;
             private Iterator<T> current = Collections.emptyIterator();
             private boolean lastPageFetched = false;
+            private final java.util.Set<String> requestedCursors = new java.util.HashSet<>();
 
             @Override
             public boolean hasNext() {
@@ -33,7 +34,11 @@ public final class Pages {
                     var page = fetcher.apply(next);
                     current = page.items().iterator();
                     if (page.nextCursor().isPresent()) {
-                        next = next.withCursor(page.nextCursor().get());
+                        var cursor = page.nextCursor().get();
+                        if (!requestedCursors.add(cursor) || cursor.equals(next.cursor())) {
+                            throw new IllegalStateException("Server returned repeated paging cursor '" + cursor + "'");
+                        }
+                        next = next.withCursor(cursor);
                     } else {
                         lastPageFetched = true;
                     }

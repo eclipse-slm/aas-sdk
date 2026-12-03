@@ -17,6 +17,9 @@ public record QueryResultDto(@JsonProperty("paging_metadata") PagingMetadata pag
         var items = new ArrayList<T>();
         var identifiers = new ArrayList<String>();
         for (var node : result == null ? List.<JsonNode>of() : result) {
+            if (node == null || node.isNull()) {
+                continue;
+            }
             if (node.isTextual()) {
                 identifiers.add(node.asText());
             } else {

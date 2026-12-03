@@ -12,5 +12,15 @@ public record QueryPage<T>(List<T> items, List<String> identifiers, Optional<Str
     public QueryPage {
         items = List.copyOf(items);
         identifiers = List.copyOf(identifiers);
+        nextCursor = nextCursor == null ? Optional.empty() : nextCursor;
+    }
+
+    public boolean hasNext() {
+        return nextCursor.isPresent();
+    }
+
+    /** The full-object items with the same cursor, as a plain {@link org.eclipse.slm.aas.clients.core.paging.Page}. */
+    public org.eclipse.slm.aas.clients.core.paging.Page<T> toPage() {
+        return new org.eclipse.slm.aas.clients.core.paging.Page<>(items, nextCursor);
     }
 }

@@ -17,8 +17,20 @@ public record BulkHandle(String handleId) {
 
     /** Takes the last path segment of a {@code Location} header (absolute or relative). */
     public static BulkHandle fromLocation(String location) {
-        Objects.requireNonNull(location, "location");
-        var path = location.split("[?#]", 2)[0].replaceAll("/+$", "");
-        return new BulkHandle(path.substring(path.lastIndexOf('/') + 1));
+        if (location == null || location.isBlank()) {
+            throw new IllegalStateException("Location header is missing or blank");
+        }
+        String rawPath;
+        try {
+            rawPath = java.net.URI.create(location.trim()).getRawPath();
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException("Location header is not a valid URI: " + location, e);
+        }
+        var path = rawPath == null ? "" : rawPath.replaceAll("/+$", "");
+        var handleId = path.substring(path.lastIndexOf('/') + 1);
+        if (handleId.isEmpty()) {
+            throw new IllegalStateException("Location header has no path to take a handle id from: " + location);
+        }
+        return new BulkHandle(handleId);
     }
 }
