@@ -54,7 +54,8 @@ public class AasErrorDecoder implements ErrorDecoder {
     /**
      * Parses the messages of an error body. Accepts an AAS {@code Result} ({@code {"messages":[...]}}) and a bare
      * JSON array of messages, which BaSyx discovery (milestone-15) sends instead of a Result. Returns an empty
-     * list if the body is missing or neither of the two; {@code null} array entries are skipped.
+     * list if the body is missing or neither of the two; {@code null} entries and messages
+     * without any field are skipped.
      *
      * <p><b>Internal:</b> used by client implementations; not part of the public API and may change without notice.
      */
@@ -74,13 +75,20 @@ public class AasErrorDecoder implements ErrorDecoder {
                         messages.add(mapper.treeToValue(element, Message.class));
                     }
                 }
-                return List.copyOf(messages);
+                return withContent(messages);
             }
             var result = mapper.treeToValue(node, Result.class);
-            return result == null ? List.of() : result.messages();
+            return result == null ? List.of() : withContent(result.messages());
         } catch (IOException | RuntimeException e) {
             return List.of();
         }
+    }
+
+    private static List<Message> withContent(List<Message> messages) {
+        return messages.stream()
+                .filter(m -> m != null && (m.code() != null || m.correlationId() != null || m.messageType() != null
+                        || m.text() != null || m.timestamp() != null))
+                .toList();
     }
 
     /**

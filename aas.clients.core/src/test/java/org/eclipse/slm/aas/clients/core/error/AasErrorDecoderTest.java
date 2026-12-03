@@ -149,6 +149,13 @@ class AasErrorDecoderTest {
     }
 
     @Test
+    void dropsMessagesWithoutAnyField() {
+        assertThat(decoder.parseMessages("[{\"foo\":1}]")).isEmpty();
+        assertThat(decoder.parseMessages("{\"messages\":[{},{\"text\":\"t\"}]}")).extracting(Message::text)
+                .containsExactly("t");
+    }
+
+    @Test
     void ignoresJsonThatIsNeitherResultNorMessageArray() {
         assertThat(decoder.parseMessages("\"just a string\"")).isEmpty();
         assertThat(decoder.parseMessages("null")).isEmpty();
