@@ -23,9 +23,9 @@ interface SubmodelRegistryBulkApi {
     @Headers("Content-Type: application/json")
     Response deleteBulkSubmodelDescriptors(List<String> submodelIdentifiers);
 
-    @RequestLine("GET /bulk/status/{handleId}")
+    @RequestLine(value = "GET /bulk/status/{handleId}", decodeSlash = false)
     Response getBulkAsyncStatus(@Param("handleId") String handleId);
 
-    @RequestLine("GET /bulk/result/{handleId}")
+    @RequestLine(value = "GET /bulk/result/{handleId}", decodeSlash = false)
     Response getBulkAsyncResult(@Param("handleId") String handleId);
 }

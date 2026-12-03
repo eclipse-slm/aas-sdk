@@ -3,6 +3,8 @@ package org.eclipse.slm.aas.clients.submodelregistry;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelDescriptor;
 import org.eclipse.slm.aas.clients.core.async.BulkHandle;
+import org.eclipse.slm.aas.clients.core.profile.OperationNotSupportedByProfileException;
+import org.eclipse.slm.aas.clients.core.version.ApiVersion;
 import org.eclipse.slm.aas.clients.core.async.BulkStatus;
 import org.eclipse.slm.aas.clients.core.async.ExecutionState;
 import org.eclipse.slm.aas.clients.core.paging.PageRequest;
@@ -18,6 +20,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static com.github.tomakehurst.wiremock.stubbing.Scenario.STARTED;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.eclipse.slm.aas.clients.submodelregistry.Descriptors.descriptor;
 import static org.eclipse.slm.aas.clients.submodelregistry.Descriptors.json;
 
@@ -86,6 +89,24 @@ class SubmodelRegistryClientQueryAndBulkTest {
 
         assertThat(client.getBulkStatus(new BulkHandle("aDE"))).isInstanceOf(BulkStatus.Finished.class);
         wm.verify(0, getRequestedFor(urlEqualTo("/bulk/result/aDE")));
+    }
+
+    @Test
+    void handleIdWithEncodedSlashIsKept() {
+        wm.stubFor(get(urlEqualTo("/bulk/status/a%2Fb")).willReturn(okJson("{\"executionState\":\"Running\"}")));
+        wm.stubFor(get(urlEqualTo("/bulk/result/a%2Fb")).willReturn(noContent()));
+
+        assertThat(client.getBulkStatus(new BulkHandle("a%2Fb"))).isInstanceOf(BulkStatus.Running.class);
+        assertThat(client.getBulkResult(new BulkHandle("a%2Fb")).success()).isTrue();
+    }
+
+    @Test
+    void awaitFailsFastWithoutRequestsWhenProfileLacksBulk() {
+        var v30 = SubmodelRegistryClient.builder(wm.baseUrl()).apiVersion(ApiVersion.V3_0).build();
+
+        assertThatThrownBy(() -> v30.awaitBulkResult(new BulkHandle("aDE"), Duration.ofSeconds(1), Duration.ofMillis(10)))
+                .isInstanceOf(OperationNotSupportedByProfileException.class);
+        wm.verify(0, anyRequestedFor(anyUrl()));
     }
 
     @Test

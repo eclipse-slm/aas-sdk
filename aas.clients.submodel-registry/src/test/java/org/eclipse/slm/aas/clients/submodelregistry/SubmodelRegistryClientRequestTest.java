@@ -95,14 +95,30 @@ class SubmodelRegistryClientRequestTest {
     }
 
     @Test
+    void getAllEncodesSpecialCharactersInCursor() {
+        wm.stubFor(get(urlPathEqualTo("/submodel-descriptors"))
+                .willReturn(okJson("{\"paging_metadata\":{},\"result\":[]}")));
+
+        client.getAllSubmodelDescriptors(new PageRequest(2, "a+b/c=="));
+
+        wm.verify(getRequestedFor(urlPathEqualTo("/submodel-descriptors"))
+                .withQueryParam("cursor", equalTo("a+b/c==")));
+        var rawUrl = wm.getAllServeEvents().get(0).getRequest().getUrl();
+        assertThat(rawUrl).contains("cursor=a%2Bb/c%3D%3D");
+    }
+
+    @Test
     void streamAllFollowsCursor() {
         wm.stubFor(get(urlPathEqualTo("/submodel-descriptors")).withQueryParam("cursor", absent())
                 .willReturn(okJson("{\"paging_metadata\":{\"cursor\":\"c1\"},\"result\":[" + json("urn:x:1", "s1") + "]}")));
         wm.stubFor(get(urlPathEqualTo("/submodel-descriptors")).withQueryParam("cursor", equalTo("c1"))
                 .willReturn(okJson("{\"paging_metadata\":{},\"result\":[" + json("urn:x:2", "s2") + "]}")));
 
-        assertThat(client.streamAllSubmodelDescriptors(1).map(SubmodelDescriptor::getId))
-                .containsExactly("urn:x:1", "urn:x:2");
+        var stream = client.streamAllSubmodelDescriptors(1).map(SubmodelDescriptor::getId);
+        wm.verify(0, getRequestedFor(urlPathEqualTo("/submodel-descriptors")));
+
+        assertThat(stream).containsExactly("urn:x:1", "urn:x:2");
+        wm.verify(2, getRequestedFor(urlPathEqualTo("/submodel-descriptors")));
         wm.verify(getRequestedFor(urlPathEqualTo("/submodel-descriptors")).withQueryParam("limit", equalTo("1"))
                 .withQueryParam("cursor", equalTo("c1")));
     }
@@ -137,6 +153,7 @@ class SubmodelRegistryClientRequestTest {
         client.putSubmodelDescriptor(descriptor("urn:x:1", "updated"));
 
         wm.verify(putRequestedFor(urlEqualTo("/submodel-descriptors/" + ENCODED_ID))
+                .withHeader("Content-Type", containing("application/json"))
                 .withRequestBody(matchingJsonPath("$.idShort", equalTo("updated"))));
     }
 
@@ -159,7 +176,54 @@ class SubmodelRegistryClientRequestTest {
 
         assertThat(result.getId()).isEqualTo("urn:x:1");
         wm.verify(postRequestedFor(urlEqualTo("/submodel-descriptors")));
-        wm.verify(putRequestedFor(urlEqualTo("/submodel-descriptors/" + ENCODED_ID)));
+        wm.verify(putRequestedFor(urlEqualTo("/submodel-descriptors/" + ENCODED_ID))
+                .withRequestBody(matchingJsonPath("$.id", equalTo("urn:x:1")))
+                .withRequestBody(matchingJsonPath("$.idShort", equalTo("s1"))));
+    }
+
+    @Test
+    void upsertTranslatesNotFoundOfPutAfterConflict() {
+        wm.stubFor(post("/submodel-descriptors").willReturn(aResponse().withStatus(409)));
+        wm.stubFor(put("/submodel-descriptors/" + ENCODED_ID).willReturn(notFound()));
+
+        assertThatThrownBy(() -> client.upsertSubmodelDescriptor(descriptor("urn:x:1", "s1")))
+                .isInstanceOfSatisfying(SubmodelDescriptorNotFoundException.class,
+                        e -> assertThat(e.getSubmodelId()).isEqualTo("urn:x:1"));
+    }
+
+    @Test
+    void putTranslatesNotFound() {
+        wm.stubFor(put("/submodel-descriptors/" + ENCODED_ID).willReturn(notFound()));
+
+        assertThatThrownBy(() -> client.putSubmodelDescriptor(descriptor("urn:x:1", "s1")))
+                .isInstanceOfSatisfying(SubmodelDescriptorNotFoundException.class,
+                        e -> assertThat(e.getSubmodelId()).isEqualTo("urn:x:1"));
+    }
+
+    @Test
+    void findPropagatesServerError() {
+        wm.stubFor(get("/submodel-descriptors/" + ENCODED_ID).willReturn(serverError()));
+
+        assertThatThrownBy(() -> client.findSubmodelDescriptor("urn:x:1")).isInstanceOf(ServerErrorException.class);
+    }
+
+    @Test
+    void nullArgumentsAreRejectedBeforeAnyRequest() {
+        assertThatThrownBy(() -> client.getAllSubmodelDescriptors(null))
+                .isInstanceOf(NullPointerException.class).hasMessage("pageRequest");
+        assertThatThrownBy(() -> client.getSubmodelDescriptor(null))
+                .isInstanceOf(NullPointerException.class).hasMessage("submodelId");
+        assertThatThrownBy(() -> client.findSubmodelDescriptor(null))
+                .isInstanceOf(NullPointerException.class).hasMessage("submodelId");
+        assertThatThrownBy(() -> client.postSubmodelDescriptor(null))
+                .isInstanceOf(NullPointerException.class).hasMessage("descriptor");
+        assertThatThrownBy(() -> client.putSubmodelDescriptor(null))
+                .isInstanceOf(NullPointerException.class).hasMessage("descriptor");
+        assertThatThrownBy(() -> client.upsertSubmodelDescriptor(null))
+                .isInstanceOf(NullPointerException.class).hasMessage("descriptor");
+        assertThatThrownBy(() -> client.deleteSubmodelDescriptor(null))
+                .isInstanceOf(NullPointerException.class).hasMessage("submodelId");
+        wm.verify(0, anyRequestedFor(anyUrl()));
     }
 
     @Test
