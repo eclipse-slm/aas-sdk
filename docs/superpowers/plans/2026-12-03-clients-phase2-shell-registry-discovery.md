@@ -41,9 +41,9 @@
 
 - New classes reuse the packages of the old module: `org.eclipse.slm.aas.clients.shellregistry` and `org.eclipse.slm.aas.clients.discovery`.
 - Shell registry: the old FQCNs are reused: `AasRegistryClient` and `AasRegistryClientFactory`. Property `aas.aas-registry.url`, discovery service id `aas-registry` (both taken from the old `AasRegistryClientFactory`).
-- Discovery: the old client is `org.eclipse.slm.aas.clients.discovery.DiscoveryClient` and has no Spring factory. The new client is called **`AasDiscoveryClient`** with the factory `AasDiscoveryClientFactory`, because the factory has to use Spring Cloud's `org.springframework.cloud.client.discovery.DiscoveryClient`, and two types called `DiscoveryClient` in one class would be confusing for users. New property `aas.aas-discovery.url`, discovery service id `aas-discovery` (the BaSyx network alias in `AasDiscoveryTestContainer`). Task 15 records this in the spec.
+- Discovery: the old client is `org.eclipse.slm.aas.clients.discovery.DiscoveryClient` and has no Spring factory. The new client is called **`AasDiscoveryClient`** with the factory `AasDiscoveryClientFactory`, because the factory has to use Spring Cloud's `org.springframework.cloud.client.discovery.DiscoveryClient`, and two types called `DiscoveryClient` in one class would be confusing for users. This is a deliberate exception to the spec's rule that new modules reuse the old FQCNs. New property `aas.discovery.url`, discovery service id `discovery` (not to be confused with the BaSyx network alias in `AasDiscoveryTestContainer`, which stays as it is). Task 15 records the exception and the rename in the spec, including the migration notes.
 - 404 on the nested submodel-descriptor endpoints cannot tell "shell missing" from "submodel descriptor missing" apart. List and POST under a shell map 404 to `ShellDescriptorNotFoundException`; GET, PUT and DELETE of a single nested descriptor map it to `ShellSubmodelDescriptorNotFoundException`, which carries both ids. That name avoids a clash with `org.eclipse.slm.aas.clients.submodelregistry.SubmodelDescriptorNotFoundException` for consumers that use both registries.
-- The Discovery Service has no PUT. `AasDiscoveryClient.replaceAssetLinks` = POST; on 409, DELETE (ignoring 404) and POST again. It is not atomic; the Javadoc says so. It is not called `upsert` because no PUT is involved.
+- The Discovery Service has no PUT, and the client offers no replace operation: V3.0 to V3.1.2 servers answer a second POST with 409, V3.1.3+ servers replace. Callers that need to replace asset links on any version call `deleteAssetLinks` and then `postAssetLinks` themselves (not atomic).
 
 ### Feign and aas4j facts verified for this plan (Feign 13.19, aas4j 2.0.2)
 
@@ -3840,7 +3840,6 @@ import java.util.List;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
-import static com.github.tomakehurst.wiremock.stubbing.Scenario.STARTED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.eclipse.slm.aas.clients.discovery.AssetIds.globalAssetId;
@@ -4034,46 +4033,6 @@ class AasDiscoveryClientRequestTest {
     }
 
     @Test
-    void replacePostsDeletesAndPostsAgainOnConflict() {
-        wm.stubFor(post(LINKS_PATH).inScenario("replace").whenScenarioStateIs(STARTED)
-                .willReturn(aResponse().withStatus(409)).willSetStateTo("conflicted"));
-        wm.stubFor(post(LINKS_PATH).inScenario("replace").whenScenarioStateIs("conflicted")
-                .willReturn(aResponse().withStatus(201).withHeader("Content-Type", "application/json")
-                        .withBody("[{\"name\":\"serial\",\"value\":\"sn-2\"}]")));
-        wm.stubFor(delete(LINKS_PATH).willReturn(noContent()));
-
-        var result = client.replaceAssetLinks("urn:x:aas:1", List.of(serial("sn-2")));
-
-        assertThat(result).extracting(SpecificAssetId::getValue).containsExactly("sn-2");
-        wm.verify(2, postRequestedFor(urlEqualTo(LINKS_PATH))
-                .withRequestBody(equalToJson("[{\"name\":\"serial\",\"value\":\"sn-2\"}]")));
-        wm.verify(1, deleteRequestedFor(urlEqualTo(LINKS_PATH)));
-    }
-
-    @Test
-    void replaceContinuesWhenLinksVanishedConcurrently() {
-        wm.stubFor(post(LINKS_PATH).inScenario("replace").whenScenarioStateIs(STARTED)
-                .willReturn(aResponse().withStatus(409)).willSetStateTo("conflicted"));
-        wm.stubFor(post(LINKS_PATH).inScenario("replace").whenScenarioStateIs("conflicted")
-                .willReturn(aResponse().withStatus(201).withHeader("Content-Type", "application/json").withBody("[]")));
-        wm.stubFor(delete(LINKS_PATH).willReturn(aResponse().withStatus(404)
-                .withHeader("Content-Type", "application/json").withBody(BASYX_NOT_FOUND)));
-
-        assertThat(client.replaceAssetLinks("urn:x:aas:1", List.of(serial("sn-2")))).isEmpty();
-        wm.verify(2, postRequestedFor(urlEqualTo(LINKS_PATH)));
-    }
-
-    @Test
-    void replaceWithoutConflictOnlyPosts() {
-        wm.stubFor(post(LINKS_PATH).willReturn(aResponse().withStatus(201)
-                .withHeader("Content-Type", "application/json").withBody(LINKS_JSON)));
-
-        client.replaceAssetLinks("urn:x:aas:1", List.of(serial("sn-1"), globalAssetId("urn:asset:1")));
-
-        wm.verify(0, deleteRequestedFor(anyUrl()));
-    }
-
-    @Test
     void deleteUsesEncodedIdAndTranslatesNotFound() {
         wm.stubFor(delete(LINKS_PATH).willReturn(noContent()));
         client.deleteAssetLinks("urn:x:aas:1");
@@ -4123,8 +4082,6 @@ class AasDiscoveryClientRequestTest {
                 .isInstanceOf(NullPointerException.class).hasMessage("aasId");
         assertThatThrownBy(() -> client.postAssetLinks("urn:x:aas:1", null))
                 .isInstanceOf(NullPointerException.class).hasMessage("assetLinks");
-        assertThatThrownBy(() -> client.replaceAssetLinks(null, links))
-                .isInstanceOf(NullPointerException.class).hasMessage("aasId");
         assertThatThrownBy(() -> client.deleteAssetLinks(null))
                 .isInstanceOf(NullPointerException.class).hasMessage("aasId");
         wm.verify(0, anyRequestedFor(anyUrl()));
@@ -4253,8 +4210,8 @@ package org.eclipse.slm.aas.clients.discovery;
 import org.eclipse.slm.aas.clients.core.error.NotFoundException;
 
 /**
- * Thrown when the discovery service answers 404 for the asset links of a shell (get, delete, or the delete step
- * of {@code replaceAssetLinks}). Carries the requested shell id.
+ * Thrown when the discovery service answers 404 for the asset links of a shell (get or delete). Carries the
+ * requested shell id.
  */
 public class AssetLinksNotFoundException extends NotFoundException {
 
@@ -4310,7 +4267,7 @@ import static org.eclipse.slm.aas.clients.discovery.AasDiscoveryOperation.*;
  * <p>The discovery service maps specific asset ids ("asset links") to shell ids. Shells are looked up with
  * {@link #getAllShellIdsByAssetIds} (GET {@code /lookup/shells}, all versions, deprecated since V3.1) or
  * {@link #searchShellIdsByAssetLinks} (POST {@code /lookup/shellsByAssetLink}, V3.1+). The asset links of one
- * shell are managed with {@link #getAssetLinks}, {@link #postAssetLinks}, {@link #replaceAssetLinks} and
+ * shell are managed with {@link #getAssetLinks}, {@link #postAssetLinks} and
  * {@link #deleteAssetLinks}.
  *
  * <p>Instances are created with {@link #builder(String)}. Every operation first checks that the active
@@ -4493,8 +4450,8 @@ public class AasDiscoveryClient extends AbstractAasClient {
 
     /**
      * Links specific asset ids to a shell. V3.0 to V3.1.2 servers (and BaSyx milestone-15) answer 409 if the shell
-     * already has asset links; V3.1.3+ servers replace them. Use {@link #replaceAssetLinks} to replace on any
-     * version. Requires SSP-001 (V3.0+).
+     * already has asset links; V3.1.3+ servers replace them. To replace on any version, call
+     * {@link #deleteAssetLinks} first and then this method (not atomic). Requires SSP-001 (V3.0+).
      *
      * @param aasId      raw (not encoded) id of the shell
      * @param assetLinks the specific asset ids to link
@@ -4508,35 +4465,6 @@ public class AasDiscoveryClient extends AbstractAasClient {
         Objects.requireNonNull(assetLinks, "assetLinks");
         require(POST_ALL_ASSET_LINKS_BY_ID);
         return api.postAllAssetLinksById(IdEncoder.encode(aasId), List.copyOf(assetLinks));
-    }
-
-    /**
-     * Replaces the asset links of a shell: POST, and on 409 DELETE followed by a second POST. A 404 of the DELETE
-     * (links removed concurrently) is ignored. <b>Not atomic:</b> between DELETE and the second POST the shell
-     * has no asset links, and a concurrent writer can make the second POST fail with 409. Requires SSP-001 (V3.0+).
-     *
-     * @param aasId      raw (not encoded) id of the shell
-     * @param assetLinks the specific asset ids the shell shall be linked to
-     * @return the asset links as stored by the server
-     * @throws ConflictException                       if the second POST still conflicts
-     * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
-     */
-    public List<SpecificAssetId> replaceAssetLinks(String aasId, List<SpecificAssetId> assetLinks) {
-        Objects.requireNonNull(aasId, "aasId");
-        Objects.requireNonNull(assetLinks, "assetLinks");
-        require(POST_ALL_ASSET_LINKS_BY_ID);
-        require(DELETE_ALL_ASSET_LINKS_BY_ID);
-        try {
-            return postAssetLinks(aasId, assetLinks);
-        } catch (ConflictException e) {
-            try {
-                deleteAssetLinks(aasId);
-            } catch (AssetLinksNotFoundException ignored) {
-                // removed concurrently; the second POST creates them
-            }
-            return postAssetLinks(aasId, assetLinks);
-        }
     }
 
     /**
@@ -4587,7 +4515,7 @@ public class AasDiscoveryClient extends AbstractAasClient {
 - [ ] **Step 6: Run the test to verify it passes**
 
 Run: `mvn -pl aas.clients.discovery -am test -Dtest=AasDiscoveryClientRequestTest -Dsurefire.failIfNoSpecifiedTests=false -Dgpg.skip=true 2>&1 | grep -E 'Tests run:|FAIL|ERROR|BUILD' | tail -15`
-Expected: 21 tests pass.
+Expected: 18 tests pass.
 If `getAssetLinksTranslatesBasyxNotFound` fails because `getMessages()` is empty, Task 1 is missing from the build: run with `-am` (as above) or install core again.
 
 - [ ] **Step 7: Commit**
@@ -4639,8 +4567,6 @@ class AasDiscoveryClientProfileTest {
         assertThatThrownBy(() -> client.streamAllShellIdsByAssetIds(links))
                 .isInstanceOf(OperationNotSupportedByProfileException.class);
         assertThatThrownBy(() -> client.postAssetLinks("urn:x:aas:1", links))
-                .isInstanceOf(OperationNotSupportedByProfileException.class);
-        assertThatThrownBy(() -> client.replaceAssetLinks("urn:x:aas:1", links))
                 .isInstanceOf(OperationNotSupportedByProfileException.class);
         assertThatThrownBy(() -> client.deleteAssetLinks("urn:x:aas:1"))
                 .isInstanceOf(OperationNotSupportedByProfileException.class);
@@ -4758,12 +4684,12 @@ class AasDiscoveryClientFactoryTest {
     void usesDiscoveredInstanceWithPathAndAuth() {
         var discovery = mock(DiscoveryClient.class);
         when(discovery.getInstances(AasDiscoveryClientFactory.DISCOVERY_SERVICE_ID)).thenReturn(List.<ServiceInstance>of(
-                new DefaultServiceInstance("i1", "aas-discovery", "disc", 8084, false, Map.of("path", "/api/v3.0"))));
+                new DefaultServiceInstance("i1", "discovery", "disc", 8084, false, Map.of("path", "/api/v3.0"))));
         var auth = new BearerTokenAuthRequestInterceptor("x");
 
         var client = new AasDiscoveryClientFactory("http://configured", discovery).getClient(auth);
 
-        assertThat(AasDiscoveryClientFactory.DISCOVERY_SERVICE_ID).isEqualTo("aas-discovery");
+        assertThat(AasDiscoveryClientFactory.DISCOVERY_SERVICE_ID).isEqualTo("discovery");
         assertThat(client.baseUrl()).isEqualTo("http://disc:8084/api/v3.0");
         assertThat(client.config().auth()).isSameAs(auth);
     }
@@ -4801,7 +4727,7 @@ class AasDiscoveryClientFactorySpringTest {
     void factoryBeanUsesConfiguredUrlWithoutDiscoveryClientBean() {
         try (var context = new AnnotationConfigApplicationContext()) {
             context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test",
-                    Map.of("aas.aas-discovery.url", "http://configured-discovery:8084/api/v3.0")));
+                    Map.of("aas.discovery.url", "http://configured-discovery:8084/api/v3.0")));
             context.register(AasDiscoveryClientFactory.class);
             context.refresh();
 
@@ -4835,19 +4761,19 @@ import org.springframework.cloud.client.discovery.DiscoveryClient;
 import org.springframework.stereotype.Component;
 
 /**
- * Spring entry point. The URL comes from the Spring Cloud discovery service id {@code aas-discovery}
- * (optional metadata {@code path}) or the property {@code aas.aas-discovery.url}.
+ * Spring entry point. The URL comes from the Spring Cloud discovery service id {@code discovery}
+ * (optional metadata {@code path}) or the property {@code aas.discovery.url}.
  */
 @Component
 public class AasDiscoveryClientFactory {
 
-    public static final String DISCOVERY_SERVICE_ID = "aas-discovery";
+    public static final String DISCOVERY_SERVICE_ID = "discovery";
 
     private final String configuredUrl;
     private final DiscoveryClient discoveryClient;
 
     @Autowired
-    public AasDiscoveryClientFactory(@Value("${aas.aas-discovery.url:}") String configuredUrl,
+    public AasDiscoveryClientFactory(@Value("${aas.discovery.url:}") String configuredUrl,
                                      ObjectProvider<DiscoveryClient> discoveryClient) {
         this(configuredUrl, discoveryClient.getIfAvailable());
     }
@@ -4975,21 +4901,19 @@ class AasDiscoveryClientIntegrationTest {
     }
 
     @Test
-    void duplicatePostConflictsAndReplaceWorks() {
+    void duplicatePostConflictsAndDeleteThenPostReplaces() {
         var aasId = uniqueAasId();
         client.postAssetLinks(aasId, List.of(serial(uniqueValue())));
 
         assertThatThrownBy(() -> client.postAssetLinks(aasId, List.of(serial(uniqueValue()))))
                 .isInstanceOf(ConflictException.class);
 
+        // there is no replace operation: callers delete and post again
         var replacement = uniqueValue();
-        client.replaceAssetLinks(aasId, List.of(serial(replacement)));
+        client.deleteAssetLinks(aasId);
+        client.postAssetLinks(aasId, List.of(serial(replacement)));
 
         assertThat(client.getAssetLinks(aasId)).extracting(SpecificAssetId::getValue).containsExactly(replacement);
-
-        var freshId = uniqueAasId();
-        client.replaceAssetLinks(freshId, List.of(serial(replacement)));
-        assertThat(client.getAssetLinks(freshId)).hasSize(1);
     }
 
     @Test
@@ -5072,7 +4996,7 @@ docker stop disc-probe
 - [ ] **Step 3: Run the whole module**
 
 Run: `mvn -pl aas.clients.discovery -am verify -Dgpg.skip=true 2>&1 | grep -E 'Tests run:|FAIL|ERROR|BUILD' | tail -5`
-Expected: `Tests run: 43, Failures: 0, Errors: 0, Skipped: 0` for the module (6 + 21 + 5 + 4 + 7) and `BUILD SUCCESS`.
+Expected: `Tests run: 40, Failures: 0, Errors: 0, Skipped: 0` for the module (6 + 18 + 5 + 4 + 7) and `BUILD SUCCESS`.
 
 - [ ] **Step 4: Commit**
 
@@ -5104,7 +5028,7 @@ After the paragraph that starts with `**SwaggerHub data error:**`, insert:
 After the bullet that starts with `- The new client modules reuse the FQCNs of the old `, insert this bullet:
 
 ```markdown
-- Exception: the new discovery client is `org.eclipse.slm.aas.clients.discovery.AasDiscoveryClient` (old: `…discovery.DiscoveryClient`), because its Spring factory `AasDiscoveryClientFactory` works with Spring Cloud's `DiscoveryClient`. The shell registry keeps the old names `AasRegistryClient` and `AasRegistryClientFactory`.
+- Deliberate exception to this rule: the new discovery client is `org.eclipse.slm.aas.clients.discovery.AasDiscoveryClient` (old: `…discovery.DiscoveryClient`) with the Spring factory `AasDiscoveryClientFactory`. The old class name clashes with Spring Cloud's `org.springframework.cloud.client.discovery.DiscoveryClient`, which the factory uses, so the new module does not reuse it. Consumers must rename the class when they migrate. The shell registry keeps the old names `AasRegistryClient` and `AasRegistryClientFactory`.
 ```
 
 - [ ] **Step 3: Record the property keys (section 3.1)**
@@ -5113,7 +5037,7 @@ After the bullet `- If the discovery client throws, the configured URL is used w
 
 ```markdown
 
-Properties and Spring Cloud service ids: `aas.submodel-registry.url` / `submodel-registry`; `aas.aas-registry.url` / `aas-registry` (taken from the old factory); `aas.aas-discovery.url` / `aas-discovery` (new; the old discovery client had no factory).
+Properties and Spring Cloud service ids: `aas.submodel-registry.url` / `submodel-registry`; `aas.aas-registry.url` / `aas-registry` (taken from the old factory); `aas.discovery.url` / `discovery` (new; the old discovery client had no factory).
 ```
 
 - [ ] **Step 4: Record the error handling decisions (section 3.4)**
@@ -5123,7 +5047,7 @@ After the bullet `- Callers always pass raw identifiers; the client Base64URL-en
 ```markdown
 - Error bodies are parsed as a `Result` or as a bare JSON array of messages; BaSyx discovery (milestone-15) sends the latter.
 - Shell registry: a 404 when listing or creating submodel descriptors under a shell maps to `ShellDescriptorNotFoundException`; a 404 for one nested submodel descriptor maps to `ShellSubmodelDescriptorNotFoundException`, which carries both ids (the API does not say which of the two is missing).
-- The Discovery Service has no PUT. `AasDiscoveryClient.replaceAssetLinks` POSTs and, on 409, DELETEs (ignoring 404) and POSTs again. It is not atomic.
+- The Discovery Service has no PUT, and `AasDiscoveryClient` has no replace operation: V3.0 to V3.1.2 servers answer a second POST with 409, V3.1.3+ servers replace. Callers that need to replace asset links on any version call `deleteAssetLinks` and then `postAssetLinks` themselves (not atomic).
 ```
 
 - [ ] **Step 5: Record the shared encoding (section 3.9)**
@@ -5149,12 +5073,20 @@ Insert directly before the heading `## 4. Testing`:
 - Tested only against WireMock, because BaSyx milestone-15 answers 500/404: registry query, bulk and `$recent-changes`; discovery `shellsByAssetLink`.
 ```
 
-- [ ] **Step 7: Run the whole build**
+- [ ] **Step 7: Record the rename in the migration notes (section 5, phase 7)**
+
+In the bullet of phase 7 (`7. **Cleanup:**`), after `so a consumer replaces `aas.clients` completely and never uses both.`, insert:
+
+```markdown
+ The migration notes must also list the rename of the discovery client: `org.eclipse.slm.aas.clients.discovery.DiscoveryClient` becomes `AasDiscoveryClient` (with the new Spring factory `AasDiscoveryClientFactory`, property `aas.discovery.url`, service id `discovery`), because the old name clashes with Spring Cloud's `DiscoveryClient`.
+```
+
+- [ ] **Step 8: Run the whole build**
 
 Run: `mvn clean verify -Dgpg.skip=true 2>&1 | grep -E 'Tests run:.*Fail|Reactor Summary|SUCCESS|FAILURE|BUILD' | tail -25`
 Expected: the reactor summary lists `SUCCESS` for every module, including `Eclipse SLM AAS SDK Clients - Shell Registry` and `Eclipse SLM AAS SDK Clients - Discovery`, the old `aas.clients` and `aas.repositories`, and ends with `BUILD SUCCESS`. This needs Docker and takes several minutes.
 
-- [ ] **Step 8: Check that no attribution slipped into commits and nothing unrelated was committed**
+- [ ] **Step 9: Check that no attribution slipped into commits and nothing unrelated was committed**
 
 Run: `git log main..HEAD --format=%B | grep -ci -E 'co-authored-by|generated with|claude'`
 Expected: `0`
@@ -5162,7 +5094,7 @@ Expected: `0`
 Run: `git status --short`
 Expected: only `?? .claude/` and `?? docs/superpowers/plans/2026-09-17-aas-operation-invoke.md` (plus the spec, until the next step commits it).
 
-- [ ] **Step 9: Commit**
+- [ ] **Step 10: Commit**
 
 ```bash
 git add docs/superpowers/specs/2026-12-03-aas-clients-redesign-design.md
