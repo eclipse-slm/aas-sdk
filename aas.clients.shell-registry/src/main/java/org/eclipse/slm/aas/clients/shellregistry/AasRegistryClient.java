@@ -77,8 +77,8 @@ public class AasRegistryClient extends AbstractAasClient {
     // --- Shell descriptors: read ------------------------------------------------------------------
 
     /**
-     * Returns one page of shell descriptors without filter. Requires SSP-001, SSP-002 or SSP-005 (V3.0+;
-     * SSP-005 from V3.1).
+     * Returns one page of shell descriptors without filter. Requires SSP-001, SSP-002 or SSP-005
+     * (V3.0+; SSP-005 from V3.1).
      *
      * @param pageRequest page size and cursor; use {@link PageRequest#unpaged()} for server defaults
      * @return the page, including the cursor of the next page if there is one
@@ -110,8 +110,8 @@ public class AasRegistryClient extends AbstractAasClient {
 
     /**
      * Lazily streams all shell descriptors using the server's default page size. Pages are fetched while the
-     * stream is consumed. Requires SSP-001, SSP-002 or SSP-005 (V3.0+;
-     * SSP-005 from V3.1).
+     * stream is consumed. Requires SSP-001, SSP-002 or SSP-005
+     * (V3.0+; SSP-005 from V3.1).
      *
      * @return the stream of all descriptors
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
@@ -138,8 +138,8 @@ public class AasRegistryClient extends AbstractAasClient {
 
     /**
      * Lazily streams all shell descriptors that match {@code filter}, using the server's default page size.
-     * Requires SSP-001, SSP-002 or SSP-005 (V3.0+;
-     * SSP-005 from V3.1).
+     * Requires SSP-001, SSP-002 or SSP-005
+     * (V3.0+; SSP-005 from V3.1).
      *
      * @param filter asset kind and asset type to filter by
      * @return the stream of matching descriptors
@@ -154,8 +154,8 @@ public class AasRegistryClient extends AbstractAasClient {
 
     /**
      * Lazily streams all shell descriptors that match {@code filter}, fetching {@code pageSize} per request.
-     * Requires SSP-001, SSP-002 or SSP-005 (V3.0+;
-     * SSP-005 from V3.1).
+     * Requires SSP-001, SSP-002 or SSP-005
+     * (V3.0+; SSP-005 from V3.1).
      *
      * @param filter   asset kind and asset type to filter by
      * @param pageSize number of descriptors requested per page
@@ -171,8 +171,8 @@ public class AasRegistryClient extends AbstractAasClient {
     }
 
     /**
-     * Returns the descriptor of a shell. Requires SSP-001, SSP-002 or SSP-005 (V3.0+;
-     * SSP-005 from V3.1).
+     * Returns the descriptor of a shell. Requires SSP-001, SSP-002 or SSP-005
+     * (V3.0+; SSP-005 from V3.1).
      *
      * @param aasId raw (not encoded) id of the shell
      * @return the descriptor
@@ -192,8 +192,8 @@ public class AasRegistryClient extends AbstractAasClient {
 
     /**
      * Like {@link #getShellDescriptor(String)}, but returns empty on 404. Other errors are thrown. Note that a
-     * 404 caused by a misconfigured base URL also yields empty. Requires SSP-001, SSP-002 or SSP-005 (V3.0+;
-     * SSP-005 from V3.1).
+     * 404 caused by a misconfigured base URL also yields empty. Requires SSP-001, SSP-002 or SSP-005
+     * (V3.0+; SSP-005 from V3.1).
      *
      * @param aasId raw (not encoded) id of the shell
      * @return the descriptor, or empty if the registry answered 404

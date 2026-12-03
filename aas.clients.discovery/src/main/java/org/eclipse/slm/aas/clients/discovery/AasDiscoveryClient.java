@@ -73,6 +73,7 @@ public class AasDiscoveryClient extends AbstractAasClient {
      * @param assetIds    the specific asset ids to look up; name and value are required
      * @param pageRequest page size and cursor; use {@link PageRequest#unpaged()} for server defaults
      * @return the page of shell ids, including the cursor of the next page if there is one
+     * @throws IllegalArgumentException if an asset id has a blank name or value
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
      * @throws AasClientException                      on HTTP or transport errors
      */
@@ -101,8 +102,9 @@ public class AasDiscoveryClient extends AbstractAasClient {
      * Lazily streams the ids of all shells linked to the given specific asset ids, using the server's default
      * page size. Requires SSP-001 (V3.0+).
      *
-     * @param assetIds the specific asset ids to look up
+     * @param assetIds the specific asset ids to look up; name and value are required
      * @return the stream of shell ids
+     * @throws IllegalArgumentException if an asset id has a blank name or value
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
      * @throws AasClientException                      (from the terminal operation) on HTTP or transport errors
      */
@@ -117,9 +119,10 @@ public class AasDiscoveryClient extends AbstractAasClient {
      * Lazily streams the ids of all shells linked to the given specific asset ids, fetching {@code pageSize} per
      * request. Requires SSP-001 (V3.0+).
      *
-     * @param assetIds the specific asset ids to look up
+     * @param assetIds the specific asset ids to look up; name and value are required
      * @param pageSize number of ids requested per page
      * @return the stream of shell ids
+     * @throws IllegalArgumentException if an asset id has a blank name or value
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
      * @throws AasClientException                      (from the terminal operation) on HTTP or transport errors
      */

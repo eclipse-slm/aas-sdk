@@ -27,6 +27,15 @@ public record AssetLink(@JsonProperty("name") String name, @JsonProperty("value"
         }
     }
 
+    /**
+     * Link that matches shells with the specific asset id {@code name} and {@code value}.
+     *
+     * @param name  name of the specific asset id
+     * @param value value of the specific asset id
+     * @return the asset link
+     * @throws NullPointerException     if name or value is null
+     * @throws IllegalArgumentException if name or value is blank
+     */
     public static AssetLink of(String name, String value) {
         return new AssetLink(name, value);
     }
