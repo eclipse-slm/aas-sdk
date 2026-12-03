@@ -102,6 +102,22 @@
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
+            <!-- Feign: pinned here because spring-cloud-dependencies manages an older Feign version !-->
+            <dependency>
+                <groupId>io.github.openfeign</groupId>
+                <artifactId>feign-core</artifactId>
+                <version>${feign.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.openfeign</groupId>
+                <artifactId>feign-jackson</artifactId>
+                <version>${feign.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.openfeign</groupId>
+                <artifactId>feign-slf4j</artifactId>
+                <version>${feign.version}</version>
+            </dependency>
             <!-- OpenAPI !-->
             <dependency>
                 <groupId>io.swagger.core.v3</groupId>
