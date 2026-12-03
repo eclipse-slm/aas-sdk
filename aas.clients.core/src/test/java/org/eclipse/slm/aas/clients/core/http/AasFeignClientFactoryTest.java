@@ -2,6 +2,7 @@ package org.eclipse.slm.aas.clients.core.http;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
+import feign.Headers;
 import feign.Param;
 import feign.RequestLine;
 import feign.RetryableException;
@@ -10,6 +11,7 @@ import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultEndpoint;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultProtocolInformation;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSubmodelDescriptor;
 import org.eclipse.slm.aas.clients.core.auth.BearerTokenAuthRequestInterceptor;
+import org.eclipse.slm.aas.clients.core.error.AasClientException;
 import org.eclipse.slm.aas.clients.core.error.NotFoundException;
 import org.eclipse.slm.aas.clients.core.profile.ProfileSelection;
 import org.junit.jupiter.api.Test;
@@ -95,6 +97,62 @@ class AasFeignClientFactoryTest {
         assertThatThrownBy(() -> AasFeignClientFactory.create(TestApi.class, config).raw())
                 .isInstanceOf(RetryableException.class);
         wm.verify(1, getRequestedFor(urlEqualTo("/raw")));
+    }
+
+    @Test
+    void errorExceptionCarriesMessageText() {
+        wm.stubFor(get("/things/gone").willReturn(aResponse().withStatus(404)
+                .withHeader("Content-Type", "application/json")
+                .withBody("{\"messages\":[{\"code\":\"404\",\"messageType\":\"Error\",\"text\":\"gone\"}]}")));
+
+        assertThatThrownBy(() -> AasFeignClientFactory.create(TestApi.class, config(wm.baseUrl())).get("gone"))
+                .isInstanceOf(NotFoundException.class)
+                .hasMessageContaining("gone");
+    }
+
+    @Test
+    void doesNotFollowRedirectWhenDisabled() {
+        wm.stubFor(get("/redir").willReturn(aResponse().withStatus(302).withHeader("Location", wm.baseUrl() + "/target")));
+        wm.stubFor(get("/target").willReturn(okJson("{}")));
+
+        assertThatThrownBy(() -> AasFeignClientFactory.create(RedirApi.class, config(wm.baseUrl()), false).redir())
+                .isInstanceOf(AasClientException.class)
+                .satisfies(e -> assertThat(((AasClientException) e).getStatus()).isEqualTo(302));
+        wm.verify(0, getRequestedFor(urlEqualTo("/target")));
+    }
+
+    @Test
+    void keepsCallerSetAcceptHeader() {
+        wm.stubFor(get("/accept").willReturn(okJson("{}")));
+
+        AasFeignClientFactory.create(AcceptApi.class, config(wm.baseUrl())).accept();
+
+        wm.verify(getRequestedFor(urlEqualTo("/accept")).withHeader("Accept", equalTo("text/plain")));
+    }
+
+    interface RedirApi {
+        @RequestLine("GET /redir")
+        JsonNode redir();
+    }
+
+    interface AcceptApi {
+        @RequestLine("GET /accept")
+        @Headers("Accept: text/plain")
+        JsonNode accept();
+    }
+
+    @Test
+    void configRejectsNonPositiveTimeouts() {
+        assertThatThrownBy(() -> new AasClientConfig("http://h", null, false, Duration.ZERO, null, null, null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new AasClientConfig("http://h", null, false, null, Duration.ofSeconds(-1), null, null))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void configRejectsEmptyBaseUrlAfterStrippingSlashes() {
+        assertThatThrownBy(() -> new AasClientConfig("/", null, false, null, null, null, null))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

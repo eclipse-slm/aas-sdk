@@ -29,8 +29,17 @@ public record AasClientConfig(String baseUrl,
             throw new IllegalArgumentException("baseUrl must not be null or blank");
         }
         baseUrl = baseUrl.trim().replaceAll("/+$", "");
+        if (baseUrl.isEmpty()) {
+            throw new IllegalArgumentException("baseUrl must not be empty after removing trailing slashes");
+        }
         connectTimeout = connectTimeout != null ? connectTimeout : DEFAULT_CONNECT_TIMEOUT;
         readTimeout = readTimeout != null ? readTimeout : DEFAULT_READ_TIMEOUT;
+        if (connectTimeout.isZero() || connectTimeout.isNegative()) {
+            throw new IllegalArgumentException("connectTimeout must be positive");
+        }
+        if (readTimeout.isZero() || readTimeout.isNegative()) {
+            throw new IllegalArgumentException("readTimeout must be positive");
+        }
         profileSelection = profileSelection != null ? profileSelection : ProfileSelection.none();
     }
 }

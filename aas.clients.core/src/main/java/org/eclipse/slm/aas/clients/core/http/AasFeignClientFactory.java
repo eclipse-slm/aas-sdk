@@ -6,10 +6,15 @@ import feign.Retryer;
 import feign.jackson.JacksonDecoder;
 import org.eclipse.slm.aas.clients.core.error.AasErrorDecoder;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.concurrent.TimeUnit;
 
 /** Creates Feign targets with AAS JSON handling, error mapping, auth and timeouts. */
 public final class AasFeignClientFactory {
+
+    private static final Logger LOG = LoggerFactory.getLogger(AasFeignClientFactory.class);
 
     private AasFeignClientFactory() {
     }
@@ -39,6 +44,7 @@ public final class AasFeignClientFactory {
                     }
                 });
         if (config.disableSslCertificateValidation()) {
+            LOG.warn("SSL certificate validation is disabled for {}; do not use this in production", config.baseUrl());
             builder.client(InsecureClient.create());
         }
         if (config.auth() != null) {
