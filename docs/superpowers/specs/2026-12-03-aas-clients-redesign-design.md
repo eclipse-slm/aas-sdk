@@ -25,6 +25,11 @@ Specs: `https://app.swaggerhub.com/apis/Plattform_i40/<SpecName>/<Version>_<Prof
 
 **SwaggerHub data error:** `ConceptDescriptionRepositoryServiceSpecification/V3.1.3_SSP-001` actually contains the *Asset Administration Shell Service* read profile. For the Concept Description Repository SSP-001 in V3.1, V3.1.2_SSP-001 is used as the reference instead. It has the same endpoints as V3.1.1 and V3.0.4.
 
+**Further SwaggerHub data errors (found in phase 2):**
+
+- `AssetAdministrationShellRegistryServiceSpecification/V3.1.3_SSP-003` and `/V3.2.0_SSP-003` contain the Read profile (SSP-002), not the Bulk profile. The bulk reference is V3.1.2_SSP-003 (an OpenAPI 3.1 document; SwaggerHub refuses `?resolved=true` for it, so fetch it unresolved). V3.2 bulk is taken to equal it.
+- `DiscoveryServiceSpecification/V3.2.0_SSP-001` contains the Concept Description Repository Signature profile (`GET /concept-descriptions/{cdIdentifier}/$signed`). Discovery V3.2 SSP-001 is taken to equal V3.1.3_SSP-001.
+
 ### Requirements
 
 - Every endpoint and every serialization modifier of every profile of each service is implemented (full coverage, including `$value`, `$metadata`, `$reference`, `$path`, `$attachment`, sync/async operation invocation).
@@ -58,6 +63,7 @@ A BOM module (`aas.clients.bom`) is created in phase 7, once all clients exist. 
 
 - Packages: `org.eclipse.slm.aas.clients.<service>` (for example `org.eclipse.slm.aas.clients.submodelrepository`); shared code in `org.eclipse.slm.aas.clients.core`.
 - The new client modules reuse the FQCNs of the old `aas.clients` module, for example `org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClientFactory` and `…SubmodelRegistryClient` exist in both. The old `aas.clients` module and the new client modules therefore must not be on the same classpath: whichever class loads first wins, and the other module breaks at runtime. Consumers migrate completely, in one step, from `aas.clients` to the new modules.
+- Deliberate exception to this rule: the new discovery client is `org.eclipse.slm.aas.clients.discovery.AasDiscoveryClient` (old: `…discovery.DiscoveryClient`) with the Spring factory `AasDiscoveryClientFactory`. The old class name clashes with Spring Cloud's `org.springframework.cloud.client.discovery.DiscoveryClient`, which the factory uses, so the new module does not reuse it. Consumers must rename the class when they migrate. The shell registry keeps the old names `AasRegistryClient` and `AasRegistryClientFactory`.
 - Feign versions are pinned in the root `<dependencyManagement>` (`feign-core`, `feign-jackson`, `feign-slf4j` at `${feign.version}`), because the imported `spring-cloud-dependencies` manages an older Feign that would otherwise win in downstream modules. Modules declare Feign dependencies without a version.
 - The old `aas.clients` module is removed together with all `basyx.*-client*` dependencies.
 - DTOs in `aas.model` that only the clients use (result types, filters, client exceptions) move into the respective client module. Types still needed by `aas.repositories` stay in `aas.model`.
@@ -84,6 +90,8 @@ The builder works without Spring. Each module also provides a thin Spring `@Comp
 - The `path` metadata of the discovered instance is normalised (a leading slash is added; null or blank is ignored).
 - The first instance is used, with no load balancing.
 - If the discovery client throws, the configured URL is used when one is set.
+
+Properties and Spring Cloud service ids: `aas.submodel-registry.url` / `submodel-registry`; `aas.aas-registry.url` / `aas-registry` (taken from the old factory); `aas.discovery.url` / `discovery` (new; the old discovery client had no factory).
 
 HTTP hardening in core:
 
@@ -128,6 +136,9 @@ HTTP hardening in core:
 - `getX(…)` returns the resource or throws. `findX(…)` (single-resource GETs only) returns `Optional<X>`; `Optional.empty()` only for 404. All other errors are thrown and never silently swallowed.
 - `upsertX(…)` convenience methods: POST, and on 409, PUT. The PUT path returns the given object, because PUT answers 204. A 404 on that PUT (a concurrent delete) surfaces as the resource-specific NotFound exception.
 - Callers always pass raw identifiers; the client Base64URL-encodes them.
+- Error bodies are parsed as a `Result` or as a bare JSON array of messages; BaSyx discovery (milestone-15) sends the latter.
+- Shell registry: a 404 when listing or creating submodel descriptors under a shell maps to `ShellDescriptorNotFoundException`; a 404 for one nested submodel descriptor maps to `ShellSubmodelDescriptorNotFoundException`, which carries both ids (the API does not say which of the two is missing). `putShellDescriptor` and `upsertShellDescriptor` reject a descriptor without an id before any request.
+- The Discovery Service has no PUT, and `AasDiscoveryClient` has no replace operation: V3.0 to V3.1.2 servers answer a second POST with 409, V3.1.3+ servers replace. Callers that need to replace asset links on any version call `deleteAssetLinks` and then `postAssetLinks` themselves (not atomic).
 
 ### 3.5 Paging
 
@@ -195,13 +206,23 @@ Details:
 
 ### 3.9 Shared utilities in core
 
-Feign factory (encoder and decoder based on the aas4j JSON serializer, error decoder, auth interceptor, optional trust-all SSL), Base64URL ID encoding, paging, modifiers (phase 4), ValueOnly (phase 3), profile and version infrastructure, `DescriptionClient`, exception hierarchy, `Attachment` (phase 4).
+Feign factory (encoder and decoder based on the aas4j JSON serializer, error decoder, auth interceptor, optional trust-all SSL), Base64URL ID encoding (including `SpecificAssetId`s for `assetIds` query parameters: Base64URL of their JSON), paging, modifiers (phase 4), ValueOnly (phase 3), profile and version infrastructure, `DescriptionClient`, exception hierarchy, `Attachment` (phase 4).
 
 **Feign factory options.** `AasFeignClientFactory.create(apiType, config)` uses `FeignOptions.defaults()`; `create(apiType, config, options)` takes a `FeignOptions` record `(boolean followRedirects, Encoder encoder, Decoder decoder)` with `defaults()` and `withFollowRedirects` / `withEncoder` / `withDecoder`. Examples: async status APIs use `withFollowRedirects(false)`; multipart uploads (phase 4) use `withEncoder(...)`. Error decoder, retry policy (never retry), timeouts, TLS and auth are deliberately not part of the options; they always come from `AasClientConfig`. A record was chosen over a `Consumer<Feign.Builder>` customizer because it exposes only the knobs clients need and cannot accidentally replace the error decoder or retryer.
 
 The default decoder (`AasDecoder`) hands `byte[]`, `String` and `InputStream` return types to Feign's `Decoder.Default` and everything else to Jackson with the AAS mapper. `InputStream` results are buffered in memory, because Feign closes the response after decoding; endpoints that must stream large payloads (AASX, attachments) need their own decoder plus Feign's `doNotCloseAfterDecode`, to be added in phase 4/6 if needed.
 
 **Internal classes.** Some classes are public only because client modules in other packages use them: `ProfileResolver`, `AasFeignClientFactory`, `FeignOptions`, `AasDecoder`, `AsyncResponses`, `PagedResultDto`, `QueryResultDto`, `DescriptionApi`, the `AasErrorDecoder` helpers, `ServiceUrlResolver`, `AasJson`. Their Javadoc carries the line "<b>Internal:</b> used by client implementations; not part of the public API and may change without notice." Packages are not moved; new infrastructure of this kind gets the same line.
+
+### 3.10 Registry and discovery specifics (phase 2)
+
+- `GET /shell-descriptors` filters: `assetKind` is sent in spec spelling (`Instance`, `Type`, `NotApplicable`); `assetType` is Base64URL-encoded (BaSyx answers 500 to a raw value; the old client sent it raw).
+- `GET /shell-descriptors/$recent-changes` exists only in V3.2 and only in SSP-001 (`RecentChangesFilter`: asset kind, asset type, asset ids, `createdFrom`, `updatedFrom`). `RecentChangesFilter` validates and encodes its asset ids at construction, so invalid input fails immediately.
+- `assetIds` query parameters are repeated (`assetIds=a&assetIds=b`), each the Base64URL (no padding) of the JSON `SpecificAssetId`. Empty lists are not sent.
+- Discovery lookups: `getAllShellIdsByAssetIds` (GET `/lookup/shells`, all versions, deprecated since V3.1) and `searchShellIdsByAssetLinks` (POST `/lookup/shellsByAssetLink`, V3.1+). The client does not switch between them. BaSyx milestone-15 implements only the GET and combines several asset ids with OR.
+- The discovery stream methods encode their asset ids, or snapshot their asset links, eagerly at call time, so invalid input fails immediately and every page uses the same filter.
+- Cursors are opaque: BaSyx registries return the Base64 of the next id, BaSyx discovery the raw last id.
+- Tested only against WireMock, because BaSyx milestone-15 answers 500/404: registry query, bulk and `$recent-changes`; discovery `shellsByAssetLink`.
 
 ## 4. Testing
 
@@ -236,7 +257,7 @@ Each phase gets its own implementation plan, branch and PR.
 4. **Service clients:** `submodel-service`, `shell-service`; adds `Modifiers` to core (moved here from phase 1), `$attachment` and multipart (`feign-form`), `$value`/`$metadata`, and operation invocation on top of the generic async types.
 5. **Repository clients:** `submodel-repository`, `shell-repository` (reusing the service clients).
 6. **AASX File Server and Concept Description Repository:** `aasx-file`, `concept-description-repository`.
-7. **Cleanup:** remove the old `aas.clients` module and the BaSyx client dependencies; remove the client-only DTOs from `aas.model`; create `aas.clients.bom`; update the README and write migration notes for dependent repositories. The migration notes must state that old `aas.clients` and the new modules share FQCNs (see §2), so a consumer replaces `aas.clients` completely and never uses both.
+7. **Cleanup:** remove the old `aas.clients` module and the BaSyx client dependencies; remove the client-only DTOs from `aas.model`; create `aas.clients.bom`; update the README and write migration notes for dependent repositories. The migration notes must state that old `aas.clients` and the new modules share FQCNs (see §2), so a consumer replaces `aas.clients` completely and never uses both. The migration notes must also list the rename of the discovery client: `org.eclipse.slm.aas.clients.discovery.DiscoveryClient` becomes `AasDiscoveryClient` (with the new Spring factory `AasDiscoveryClientFactory`, property `aas.discovery.url`, service id `discovery`), because the old name clashes with Spring Cloud's `DiscoveryClient`.
 
 ## 6. Conventions
 
