@@ -177,6 +177,7 @@ public class SubmodelRegistryClient extends AbstractAasClient {
      */
     public void putSubmodelDescriptor(SubmodelDescriptor descriptor) {
         Objects.requireNonNull(descriptor, "descriptor");
+        Objects.requireNonNull(descriptor.getId(), "descriptor.id");
         require(PUT_SUBMODEL_DESCRIPTOR_BY_ID);
         try {
             api.putSubmodelDescriptorById(IdEncoder.encode(descriptor.getId()), descriptor);
@@ -202,6 +203,7 @@ public class SubmodelRegistryClient extends AbstractAasClient {
      */
     public SubmodelDescriptor upsertSubmodelDescriptor(SubmodelDescriptor descriptor) {
         Objects.requireNonNull(descriptor, "descriptor");
+        Objects.requireNonNull(descriptor.getId(), "descriptor.id");
         require(POST_SUBMODEL_DESCRIPTOR);
         require(PUT_SUBMODEL_DESCRIPTOR_BY_ID);
         try {

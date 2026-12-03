@@ -1,6 +1,13 @@
 package org.eclipse.slm.aas.clients.core.http;
 
+import org.eclipse.digitaltwin.aas4j.v3.model.KeyTypes;
+import org.eclipse.digitaltwin.aas4j.v3.model.ReferenceTypes;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultKey;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultReference;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSpecificAssetId;
 import org.junit.jupiter.api.Test;
+
+import java.util.Base64;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -50,5 +57,45 @@ class IdEncoderTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("a*b")
                 .hasCauseInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void encodesSpecificAssetIdAsBase64UrlJson() {
+        var assetId = new DefaultSpecificAssetId.Builder().name("serial").value("sn-1").build();
+
+        // Base64URL of {"name":"serial","value":"sn-1"} without padding
+        assertThat(IdEncoder.encodeSpecificAssetId(assetId)).isEqualTo("eyJuYW1lIjoic2VyaWFsIiwidmFsdWUiOiJzbi0xIn0");
+    }
+
+    @Test
+    void encodesExternalSubjectIdOfSpecificAssetId() throws Exception {
+        var assetId = new DefaultSpecificAssetId.Builder()
+                .name("serial")
+                .value("sn-1")
+                .externalSubjectId(new DefaultReference.Builder()
+                        .type(ReferenceTypes.EXTERNAL_REFERENCE)
+                        .keys(new DefaultKey.Builder().type(KeyTypes.GLOBAL_REFERENCE).value("urn:ext").build())
+                        .build())
+                .build();
+
+        var encoded = IdEncoder.encodeSpecificAssetId(assetId);
+
+        assertThat(encoded).doesNotContain("=", "+", "/");
+        var json = AasJson.mapper().readTree(Base64.getUrlDecoder().decode(encoded));
+        assertThat(json.get("name").asText()).isEqualTo("serial");
+        assertThat(json.get("value").asText()).isEqualTo("sn-1");
+        assertThat(json.at("/externalSubjectId/type").asText()).isEqualTo("ExternalReference");
+        assertThat(json.at("/externalSubjectId/keys/0/value").asText()).isEqualTo("urn:ext");
+    }
+
+    @Test
+    void rejectsSpecificAssetIdWithoutNameOrValue() {
+        assertThatThrownBy(() -> IdEncoder.encodeSpecificAssetId(null))
+                .isInstanceOf(NullPointerException.class).hasMessage("specificAssetId");
+        assertThatThrownBy(() -> IdEncoder.encodeSpecificAssetId(new DefaultSpecificAssetId.Builder().value("v").build()))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("name");
+        assertThatThrownBy(() -> IdEncoder.encodeSpecificAssetId(
+                new DefaultSpecificAssetId.Builder().name("n").value(" ").build()))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("value");
     }
 }
