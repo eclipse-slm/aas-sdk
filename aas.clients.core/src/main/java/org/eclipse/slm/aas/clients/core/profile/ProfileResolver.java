@@ -11,7 +11,11 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Supplier;
 
-/** Turns a {@link ProfileSelection} into {@link ActiveProfiles}. */
+/**
+ * Turns a {@link ProfileSelection} into {@link ActiveProfiles}.
+ *
+ * <p><b>Internal:</b> used by client implementations; not part of the public API and may change without notice.
+ */
 public final class ProfileResolver {
 
     private static final Logger LOG = LoggerFactory.getLogger(ProfileResolver.class);

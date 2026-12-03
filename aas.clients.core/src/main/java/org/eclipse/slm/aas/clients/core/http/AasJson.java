@@ -8,6 +8,8 @@ import org.eclipse.digitaltwin.aas4j.v3.dataformat.json.SimpleAbstractTypeResolv
 /**
  * Jackson mapper configured like aas4j's JSON (de)serializer: it knows the AAS model interfaces,
  * their default implementations and the AAS enum spelling, and ignores unknown properties.
+ *
+ * <p><b>Internal:</b> used by client implementations; not part of the public API and may change without notice.
  */
 public final class AasJson {
 

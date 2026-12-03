@@ -4,7 +4,11 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.util.Optional;
 
-/** Wire format of AAS {@code PagedResult} responses. */
+/**
+ * Wire format of AAS {@code PagedResult} responses.
+ *
+ * <p><b>Internal:</b> used by client implementations; not part of the public API and may change without notice.
+ */
 public record PagedResultDto<T>(@JsonProperty("paging_metadata") PagingMetadata pagingMetadata,
                                 @JsonProperty("result") java.util.List<T> result) {
 

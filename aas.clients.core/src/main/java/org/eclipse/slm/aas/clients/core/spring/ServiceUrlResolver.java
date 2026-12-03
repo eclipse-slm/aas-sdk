@@ -12,6 +12,8 @@ import java.util.Map;
  * Resolves the base URL of a service: first via Spring Cloud {@link DiscoveryClient} (optional metadata
  * {@code path} is normalised and appended), then from the configured URL. Uses the first instance; no load
  * balancing. If the discovery client fails, the configured URL is used when set, otherwise the failure is rethrown.
+ *
+ * <p><b>Internal:</b> used by client implementations; not part of the public API and may change without notice.
  */
 public final class ServiceUrlResolver {
 
@@ -39,7 +41,7 @@ public final class ServiceUrlResolver {
                 return url;
             }
             if (instances != null) {
-                LOG.info("No instance of service '{}' found via discovery client, using configured URL", serviceId);
+                LOG.debug("No instance of service '{}' found via discovery client, using configured URL", serviceId);
             }
         }
         if (!hasConfigured) {

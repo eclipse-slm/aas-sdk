@@ -1,6 +1,11 @@
 package org.eclipse.slm.aas.clients.core.spring;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.cloud.client.DefaultServiceInstance;
 import org.springframework.cloud.client.ServiceInstance;
 import org.springframework.cloud.client.discovery.DiscoveryClient;
@@ -34,6 +39,29 @@ class ServiceUrlResolverTest {
                 .isEqualTo("http://configured");
         assertThat(ServiceUrlResolver.resolve("http://configured", null, "submodel-registry"))
                 .isEqualTo("http://configured");
+    }
+
+    @Test
+    void logsFallbackToConfiguredUrlOnlyAtDebug() {
+        var discovery = mock(DiscoveryClient.class);
+        when(discovery.getInstances("submodel-registry")).thenReturn(List.of());
+        var logger = (Logger) LoggerFactory.getLogger(ServiceUrlResolver.class);
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        var previousLevel = logger.getLevel();
+        logger.setLevel(Level.DEBUG);
+        logger.addAppender(appender);
+        try {
+            ServiceUrlResolver.resolve("http://configured", discovery, "submodel-registry");
+        } finally {
+            logger.detachAppender(appender);
+            logger.setLevel(previousLevel);
+        }
+
+        assertThat(appender.list)
+                .filteredOn(e -> e.getFormattedMessage().contains("using configured URL"))
+                .singleElement()
+                .satisfies(e -> assertThat(e.getLevel()).isEqualTo(Level.DEBUG));
     }
 
     @Test

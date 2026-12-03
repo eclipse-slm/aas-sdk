@@ -9,7 +9,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-/** Wire format of {@code QueryResult*} responses. */
+/**
+ * Wire format of {@code QueryResult*} responses.
+ *
+ * <p><b>Internal:</b> used by client implementations; not part of the public API and may change without notice.
+ */
 public record QueryResultDto(@JsonProperty("paging_metadata") PagingMetadata pagingMetadata,
                              @JsonProperty("result") List<JsonNode> result) {
 
