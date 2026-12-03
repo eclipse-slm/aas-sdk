@@ -55,6 +55,7 @@
     <modules>
         <module>aas.clients</module>
         <module>aas.clients.core</module>
+        <module>aas.clients.shell-registry</module>
         <module>aas.clients.submodel-registry</module>
         <module>aas.model</module>
         <module>aas.repositories</module>
