@@ -72,4 +72,79 @@ class AasErrorDecoderTest {
         assertThat(wrapped.getCause()).isSameAs(source);
         assertThat(wrapped.getMessage()).startsWith("Descriptor 'x' not found");
     }
+
+    @Test
+    void decodesBodyWithResponseCharset() {
+        var body = "{\"messages\":[{\"text\":\"äöü\"}]}";
+
+        var exception = (AasClientException) decoder.decode("Api#call()",
+                response(400, java.util.Map.of("Content-Type", "application/json; charset=ISO-8859-1"), body,
+                        java.nio.charset.StandardCharsets.ISO_8859_1));
+
+        assertThat(exception.getResponseBody()).isEqualTo(body);
+        assertThat(exception.getMessages()).singleElement().satisfies(m -> assertThat(m.text()).isEqualTo("äöü"));
+    }
+
+    @Test
+    void truncatesOversizedBody() {
+        var body = "a".repeat(AasErrorDecoder.MAX_BODY_BYTES + 100);
+
+        var exception = (AasClientException) decoder.decode("Api#call()", response(500, body));
+
+        assertThat(exception.getResponseBody())
+                .startsWith("a".repeat(AasErrorDecoder.MAX_BODY_BYTES))
+                .endsWith("…[truncated]")
+                .hasSize(AasErrorDecoder.MAX_BODY_BYTES + "…[truncated]".length());
+    }
+
+    @Test
+    void keepsBodyAtExactLimit() {
+        var body = "a".repeat(AasErrorDecoder.MAX_BODY_BYTES);
+
+        var exception = (AasClientException) decoder.decode("Api#call()", response(500, body));
+
+        assertThat(exception.getResponseBody()).isEqualTo(body);
+    }
+
+    @Test
+    void fallsBackToBodyWhenMessageTextsAreNull() {
+        var body = "{\"messages\":[{\"code\":\"500\"}]}";
+
+        var exception = (AasClientException) decoder.decode("Api#call()", response(500, body));
+
+        assertThat(exception.getMessages()).hasSize(1);
+        assertThat(exception.getMessage()).contains(body);
+    }
+
+    @Test
+    void toleratesUnparseableJson() {
+        var exception = (AasClientException) decoder.decode("Api#call()", response(400, "{\"messages\": [oops"));
+
+        assertThat(exception.getMessages()).isEmpty();
+        assertThat(exception.getResponseBody()).isEqualTo("{\"messages\": [oops");
+    }
+
+    @Test
+    void mapsMethodNotAllowedToGenericException() {
+        var exception = decoder.decode("Api#call()", response(405, null));
+
+        assertThat(exception).isExactlyInstanceOf(AasClientException.class);
+        assertThat(((AasClientException) exception).getStatus()).isEqualTo(405);
+    }
+
+    @Test
+    void exceptionWithMessagesIsSerializable() throws Exception {
+        var source = (AasClientException) decoder.decode("Api#call()", response(404,
+                "{\"messages\":[{\"code\":\"404\",\"text\":\"nope\"}]}"));
+
+        var bytes = new java.io.ByteArrayOutputStream();
+        try (var out = new java.io.ObjectOutputStream(bytes)) {
+            out.writeObject(source);
+        }
+        try (var in = new java.io.ObjectInputStream(new java.io.ByteArrayInputStream(bytes.toByteArray()))) {
+            var copy = (AasClientException) in.readObject();
+            assertThat(copy.getStatus()).isEqualTo(404);
+            assertThat(copy.getMessages()).isEqualTo(source.getMessages());
+        }
+    }
 }

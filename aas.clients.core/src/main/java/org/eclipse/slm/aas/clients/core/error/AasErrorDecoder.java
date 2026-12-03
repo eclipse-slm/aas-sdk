@@ -11,6 +11,10 @@ import java.util.List;
 /** Maps non-2xx responses to the {@link AasClientException} hierarchy. */
 public class AasErrorDecoder implements ErrorDecoder {
 
+    /** Maximum number of error body bytes that are read. */
+    public static final int MAX_BODY_BYTES = 1024 * 1024;
+    static final String TRUNCATED_MARKER = "…[truncated]";
+
     private final ObjectMapper mapper;
 
     public AasErrorDecoder(ObjectMapper mapper) {
@@ -51,13 +55,22 @@ public class AasErrorDecoder implements ErrorDecoder {
         }
     }
 
-    /** Reads the whole body as UTF-8; returns {@code null} if there is none or it cannot be read. */
+    /**
+     * Reads at most {@link #MAX_BODY_BYTES} of the body, decoded with the response charset (UTF-8 by default).
+     * A longer body is cut and marked with {@link #TRUNCATED_MARKER}. Returns {@code null} if there is no body
+     * or it cannot be read.
+     */
     public static String readBody(Response response) {
         if (response.body() == null) {
             return null;
         }
+        var charset = response.charset() != null ? response.charset() : StandardCharsets.UTF_8;
         try (var in = response.body().asInputStream()) {
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            var bytes = in.readNBytes(MAX_BODY_BYTES + 1);
+            if (bytes.length > MAX_BODY_BYTES) {
+                return new String(bytes, 0, MAX_BODY_BYTES, charset) + TRUNCATED_MARKER;
+            }
+            return new String(bytes, charset);
         } catch (IOException e) {
             return null;
         }

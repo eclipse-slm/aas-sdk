@@ -12,12 +12,19 @@ public final class IdEncoder {
 
     public static String encode(String identifier) {
         Objects.requireNonNull(identifier, "identifier");
+        if (identifier.isBlank()) {
+            throw new IllegalArgumentException("AAS identifiers must not be empty");
+        }
         return Base64.getUrlEncoder().withoutPadding()
                 .encodeToString(identifier.getBytes(StandardCharsets.UTF_8));
     }
 
     public static String decode(String encoded) {
         Objects.requireNonNull(encoded, "encoded");
-        return new String(Base64.getUrlDecoder().decode(encoded), StandardCharsets.UTF_8);
+        try {
+            return new String(Base64.getUrlDecoder().decode(encoded), StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Not a valid Base64URL identifier: '" + encoded + "'", e);
+        }
     }
 }

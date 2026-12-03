@@ -35,4 +35,20 @@ class IdEncoderTest {
     void rejectsNull() {
         assertThatThrownBy(() -> IdEncoder.encode(null)).isInstanceOf(NullPointerException.class);
     }
+
+    @Test
+    void rejectsEmptyAndBlank() {
+        assertThatThrownBy(() -> IdEncoder.encode("")).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("must not be empty");
+        assertThatThrownBy(() -> IdEncoder.encode("  ")).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("must not be empty");
+    }
+
+    @Test
+    void decodeReportsOffendingInput() {
+        assertThatThrownBy(() -> IdEncoder.decode("a*b"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("a*b")
+                .hasCauseInstanceOf(IllegalArgumentException.class);
+    }
 }
