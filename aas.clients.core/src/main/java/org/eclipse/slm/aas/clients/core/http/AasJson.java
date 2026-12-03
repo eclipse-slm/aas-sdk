@@ -1,0 +1,29 @@
+package org.eclipse.slm.aas.clients.core.http;
+
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.databind.json.JsonMapper;
+import org.eclipse.digitaltwin.aas4j.v3.dataformat.json.JsonMapperFactory;
+import org.eclipse.digitaltwin.aas4j.v3.dataformat.json.SimpleAbstractTypeResolverFactory;
+
+/**
+ * Jackson mapper configured like aas4j's JSON (de)serializer: it knows the AAS model interfaces,
+ * their default implementations and the AAS enum spelling, and ignores unknown properties.
+ */
+public final class AasJson {
+
+    private static final JsonMapper MAPPER = create();
+
+    private AasJson() {
+    }
+
+    /** Shared, fully configured mapper. Do not reconfigure it. */
+    public static JsonMapper mapper() {
+        return MAPPER;
+    }
+
+    public static JsonMapper create() {
+        var mapper = new JsonMapperFactory().create(new SimpleAbstractTypeResolverFactory().create());
+        mapper.disable(SerializationFeature.INDENT_OUTPUT);
+        return mapper;
+    }
+}
