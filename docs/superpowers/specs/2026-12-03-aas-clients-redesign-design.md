@@ -19,13 +19,16 @@ One client (and one Maven module) per service:
 | Asset Administration Shell Repository Service | `AssetAdministrationShellRepositoryServiceSpecification` V3.1.3_SSP-001 |
 | Asset Administration Shell Registry Service | `AssetAdministrationShellRegistryServiceSpecification` V3.1.3_SSP-001 |
 | AASX File Server Service | `AasxFileServerServiceSpecification` V3.1.3_SSP-001 |
+| Concept Description Repository Service | `ConceptDescriptionRepositoryServiceSpecification` V3.1.2_SSP-001 (full) and V3.1.3_SSP-002 (query) |
 
-Specs: `https://app.swaggerhub.com/apis/Plattform_i40/<SpecName>/V3.1.3_SSP-001` (and the corresponding V3.0.x versions).
+Specs: `https://app.swaggerhub.com/apis/Plattform_i40/<SpecName>/<Version>_<Profile>`. SwaggerHub publishes all profiles of each service for V3.0.x, V3.1.x and V3.2.0. The profile tables (section 3.3) are built from the latest patch version of each minor version.
+
+**SwaggerHub data error:** `ConceptDescriptionRepositoryServiceSpecification/V3.1.3_SSP-001` actually contains the *Asset Administration Shell Service* read profile. For the Concept Description Repository SSP-001 in V3.1, V3.1.2_SSP-001 is used as the reference instead. It has the same endpoints as V3.1.1 and V3.0.4.
 
 ### Requirements
 
 - Every endpoint and every serialization modifier of every profile of each service is implemented (full coverage, including `$value`, `$metadata`, `$reference`, `$path`, `$attachment`, sync/async operation invocation).
-- All API versions from V3.0 onwards are supported (currently V3.0 and V3.1; extensible).
+- All API versions from V3.0 onwards are supported (currently V3.0, V3.1 and V3.2; extensible).
 - Service profiles are handled: selected manually, detected automatically via `GET /description`, or not restricted at all.
 - Spring is a mandatory dependency, but limited to what is strictly needed.
 - Tests run against BaSyx components via Testcontainers.
@@ -34,7 +37,6 @@ Specs: `https://app.swaggerhub.com/apis/Plattform_i40/<SpecName>/V3.1.3_SSP-001`
 
 - Backwards compatibility with the existing `aas.clients` API. Dependent repositories migrate to the new structure in one step.
 - Server-side code (`aas.repositories`) is out of scope, apart from keeping the `aas.model` types it still uses.
-- Concept Description Repository client (not in the list above).
 - Reactive or async (`CompletableFuture`) client APIs. Clients are synchronous.
 
 ## 2. Module structure
@@ -49,6 +51,7 @@ aas.clients.shell-repository      → core, shell-service
 aas.clients.shell-registry        → core
 aas.clients.discovery             → core
 aas.clients.aasx-file             → core
+aas.clients.concept-description-repository → core
 aas.clients.bom                   (BOM for consumers)
 ```
 
@@ -77,7 +80,7 @@ The builder works without Spring. Each module also provides a thin Spring `@Comp
 
 ### 3.2 API versions
 
-- `enum ApiVersion { V3_0, V3_1 }`. New versions are added as enum constants.
+- `enum ApiVersion { V3_0, V3_1, V3_2 }`. New versions are added as enum constants.
 - Selection: explicit (`.apiVersion(V3_1)`), detected (from the profile URIs of `/description`), or the default: the latest version.
 - One public client API per service, independent of the version, using aas4j model types.
 - Internally, one version adapter per service: a Feign interface shared by all versions, plus an extending Feign interface for endpoints that differ or exist only in a later version. Calling an endpoint that the active version lacks throws `OperationNotSupportedByProfileException`.
@@ -165,12 +168,13 @@ Three levels per client:
 | discovery | `aas-discovery` |
 | submodel-repository, shell-repository | `aas-environment` |
 | submodel-service, shell-service | `aas-environment` via the `/submodels/{id}` and `/shells/{id}` superpaths; additionally a dedicated `submodel-service` image if BaSyx provides one (verify in phase 1) |
+| concept-description-repository | `aas-environment` (contains the CD repository) |
 | aasx-file | `aas-environment` if it exposes the AASX File Server API (verify in phase 1); otherwise WireMock only |
 
    - Container images are pinned to `2.0.0-milestone-15` (matching `basyx.version`) instead of `2.0.0-SNAPSHOT`.
    - Containers start once per test class (static `@Container`). Tests use unique IDs so that they stay independent.
    - One test per client checks `detectProfile()` against the real `/description` endpoint.
-2. **Contract tests with WireMock** (no Docker): request shape (path, Base64URL IDs, query parameters, headers, multipart), V3.1-only endpoints that BaSyx does not support, profile enforcement (exception thrown before the request is sent), the detection fallback, and the mapping of error status codes to exceptions.
+2. **Contract tests with WireMock** (no Docker): request shape (path, Base64URL IDs, query parameters, headers, multipart), V3.1- and V3.2-only endpoints that BaSyx does not support, profile enforcement (exception thrown before the request is sent), the detection fallback, and the mapping of error status codes to exceptions.
 3. **Unit tests**: ValueOnly serializer and mapper (round trips for all element types), profile URI parsing, profile catalog, paging.
 
 ## 5. Implementation phases
@@ -182,7 +186,7 @@ Each phase gets its own implementation plan, branch and PR.
 3. **ValueOnly** in core: serializer, `ValueNode` tree, mapper.
 4. **Service clients:** `submodel-service`, `shell-service` (modifiers, `$attachment`, operation invocation).
 5. **Repository clients:** `submodel-repository`, `shell-repository` (reusing the service clients).
-6. **AASX File Server:** `aasx-file`.
+6. **AASX File Server and Concept Description Repository:** `aasx-file`, `concept-description-repository`.
 7. **Cleanup:** remove the old `aas.clients` module and the BaSyx client dependencies; remove the client-only DTOs from `aas.model`; update the README and write migration notes for dependent repositories.
 
 ## 6. Conventions
