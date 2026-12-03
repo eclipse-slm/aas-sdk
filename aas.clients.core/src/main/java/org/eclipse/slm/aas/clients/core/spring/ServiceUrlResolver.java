@@ -2,11 +2,16 @@ package org.eclipse.slm.aas.clients.core.spring;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.cloud.client.ServiceInstance;
 import org.springframework.cloud.client.discovery.DiscoveryClient;
+
+import java.util.List;
+import java.util.Map;
 
 /**
  * Resolves the base URL of a service: first via Spring Cloud {@link DiscoveryClient} (optional metadata
- * {@code path} is appended), then from the configured URL.
+ * {@code path} is normalised and appended), then from the configured URL. Uses the first instance; no load
+ * balancing. If the discovery client fails, the configured URL is used when set, otherwise the failure is rethrown.
  */
 public final class ServiceUrlResolver {
 
@@ -16,21 +21,40 @@ public final class ServiceUrlResolver {
     }
 
     public static String resolve(String configuredUrl, DiscoveryClient discoveryClient, String serviceId) {
+        boolean hasConfigured = configuredUrl != null && !configuredUrl.isBlank();
         if (discoveryClient != null) {
-            var instances = discoveryClient.getInstances(serviceId);
-            if (!instances.isEmpty()) {
+            List<ServiceInstance> instances = null;
+            try {
+                instances = discoveryClient.getInstances(serviceId);
+            } catch (RuntimeException e) {
+                LOG.warn("Discovery client failed for service '{}': {}", serviceId, e.toString());
+                if (!hasConfigured) {
+                    throw e;
+                }
+            }
+            if (instances != null && !instances.isEmpty()) {
                 var instance = instances.get(0);
-                var path = instance.getMetadata() == null ? "" : instance.getMetadata().getOrDefault("path", "");
-                var url = instance.getUri().toString() + path;
+                var url = instance.getUri().toString() + normalisePath(instance.getMetadata());
                 LOG.debug("Using URL '{}' of service '{}' from discovery client", url, serviceId);
                 return url;
             }
-            LOG.debug("No instance of service '{}' found via discovery client", serviceId);
+            if (instances != null) {
+                LOG.info("No instance of service '{}' found via discovery client, using configured URL", serviceId);
+            }
         }
-        if (configuredUrl == null || configuredUrl.isBlank()) {
+        if (!hasConfigured) {
             throw new IllegalStateException("No URL configured for service '" + serviceId
                     + "' and no instance found via discovery client");
         }
         return configuredUrl;
+    }
+
+    private static String normalisePath(Map<String, String> metadata) {
+        var path = metadata == null ? null : metadata.get("path");
+        if (path == null || path.isBlank()) {
+            return "";
+        }
+        path = path.trim();
+        return path.startsWith("/") ? path : "/" + path;
     }
 }

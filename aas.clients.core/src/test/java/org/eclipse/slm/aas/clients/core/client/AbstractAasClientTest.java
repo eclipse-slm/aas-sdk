@@ -63,12 +63,16 @@ class AbstractAasClientTest {
                 .connectTimeout(Duration.ofSeconds(1))
                 .readTimeout(Duration.ofSeconds(2))
                 .apiVersion(ApiVersion.V3_0)
+                .disableSslCertificateValidation()
+                .profile(TestProfile.READ_V3_0)
+                .allowAllOperations()
                 .build();
 
         assertThat(client.baseUrl()).isEqualTo(wm.baseUrl());
         assertThat(client.config().auth()).isSameAs(auth);
         assertThat(client.config().connectTimeout()).isEqualTo(Duration.ofSeconds(1));
         assertThat(client.config().readTimeout()).isEqualTo(Duration.ofSeconds(2));
+        assertThat(client.config().disableSslCertificateValidation()).isTrue();
         assertThat(client.apiVersion()).isEqualTo(ApiVersion.V3_0);
         assertThat(client.activeProfiles().isUnrestricted()).isTrue();
         wm.verify(0, anyRequestedFor(anyUrl()));
@@ -90,6 +94,7 @@ class AbstractAasClientTest {
 
         var client = TestClient.builder(wm.baseUrl()).detectProfile().build();
 
+        wm.verify(1, getRequestedFor(urlEqualTo("/description")));
         assertThat(client.activeProfiles().profiles()).containsExactly(TestProfile.FULL_V3_1);
         assertThat(client.apiVersion()).isEqualTo(ApiVersion.V3_1);
         assertThat(client.getDescription().profiles()).hasSize(1);
@@ -102,5 +107,21 @@ class AbstractAasClientTest {
         assertThatThrownBy(() -> TestClient.builder(wm.baseUrl()).detectProfile(DetectionFallback.FAIL).build())
                 .isInstanceOf(ProfileDetectionException.class)
                 .hasMessageContaining("404");
+    }
+
+    @Test
+    void detectProfileDefaultFallbackIsUnrestrictedOn404() {
+        wm.stubFor(get("/description").willReturn(notFound()));
+
+        var client = TestClient.builder(wm.baseUrl()).detectProfile().build();
+
+        assertThat(client.activeProfiles().isUnrestricted()).isTrue();
+    }
+
+    @Test
+    void explicitProfileWithMismatchedApiVersionFails() {
+        assertThatThrownBy(() -> TestClient.builder(wm.baseUrl())
+                .profile(TestProfile.READ_V3_0).apiVersion(ApiVersion.V3_1).build())
+                .isInstanceOf(IllegalArgumentException.class);
     }
 }

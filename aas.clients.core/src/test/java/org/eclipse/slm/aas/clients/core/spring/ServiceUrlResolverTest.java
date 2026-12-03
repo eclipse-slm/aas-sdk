@@ -42,4 +42,71 @@ class ServiceUrlResolverTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("submodel-registry");
     }
+
+    private static DiscoveryClient discoveryWith(Map<String, String> metadata, boolean secure) {
+        var discovery = mock(DiscoveryClient.class);
+        when(discovery.getInstances("svc")).thenReturn(List.<ServiceInstance>of(
+                new DefaultServiceInstance("i1", "svc", "host", 8080, secure, metadata)));
+        return discovery;
+    }
+
+    @Test
+    void addsLeadingSlashAndTrimsPath() {
+        assertThat(ServiceUrlResolver.resolve(null, discoveryWith(Map.of("path", " api/v3.0 "), false), "svc"))
+                .isEqualTo("http://host:8080/api/v3.0");
+    }
+
+    @Test
+    void missingOrNullOrBlankPathGivesNoSuffix() {
+        assertThat(ServiceUrlResolver.resolve(null, discoveryWith(Map.of(), false), "svc"))
+                .isEqualTo("http://host:8080");
+        var withNull = new java.util.HashMap<String, String>();
+        withNull.put("path", null);
+        assertThat(ServiceUrlResolver.resolve(null, discoveryWith(withNull, false), "svc"))
+                .isEqualTo("http://host:8080");
+        assertThat(ServiceUrlResolver.resolve(null, discoveryWith(Map.of("path", "  "), false), "svc"))
+                .isEqualTo("http://host:8080");
+        assertThat(ServiceUrlResolver.resolve(null, discoveryWith(null, false), "svc"))
+                .isEqualTo("http://host:8080");
+    }
+
+    @Test
+    void secureInstanceUsesHttps() {
+        assertThat(ServiceUrlResolver.resolve(null, discoveryWith(Map.of(), true), "svc"))
+                .isEqualTo("https://host:8080");
+    }
+
+    @Test
+    void usesFirstOfMultipleInstances() {
+        var discovery = mock(DiscoveryClient.class);
+        when(discovery.getInstances("svc")).thenReturn(List.<ServiceInstance>of(
+                new DefaultServiceInstance("i1", "svc", "first", 1, false),
+                new DefaultServiceInstance("i2", "svc", "second", 2, false)));
+        assertThat(ServiceUrlResolver.resolve(null, discovery, "svc")).isEqualTo("http://first:1");
+    }
+
+    @Test
+    void failsWithNullUrlAndNoInstances() {
+        var discovery = mock(DiscoveryClient.class);
+        when(discovery.getInstances("svc")).thenReturn(List.of());
+        assertThatThrownBy(() -> ServiceUrlResolver.resolve(null, discovery, "svc"))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("svc");
+        assertThatThrownBy(() -> ServiceUrlResolver.resolve("  ", discovery, "svc"))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("svc");
+    }
+
+    @Test
+    void fallsBackToConfiguredUrlWhenDiscoveryFails() {
+        var discovery = mock(DiscoveryClient.class);
+        when(discovery.getInstances("svc")).thenThrow(new IllegalStateException("consul down"));
+        assertThat(ServiceUrlResolver.resolve("http://configured", discovery, "svc")).isEqualTo("http://configured");
+    }
+
+    @Test
+    void rethrowsDiscoveryFailureWithoutConfiguredUrl() {
+        var discovery = mock(DiscoveryClient.class);
+        when(discovery.getInstances("svc")).thenThrow(new IllegalStateException("consul down"));
+        assertThatThrownBy(() -> ServiceUrlResolver.resolve(null, discovery, "svc"))
+                .isInstanceOf(IllegalStateException.class).hasMessage("consul down");
+    }
 }

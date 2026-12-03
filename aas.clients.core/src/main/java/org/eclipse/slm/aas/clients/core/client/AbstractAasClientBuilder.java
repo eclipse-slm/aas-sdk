@@ -17,7 +17,7 @@ import java.util.List;
  * @param <B> the concrete builder type
  * @param <C> the client type
  */
-public abstract class AbstractAasClientBuilder<P extends ServiceProfile, B extends AbstractAasClientBuilder<P, B, C>, C> {
+public abstract class AbstractAasClientBuilder<P extends ServiceProfile, B extends AbstractAasClientBuilder<P, B, C>, C extends AbstractAasClient> {
 
     private final String baseUrl;
     private AuthRequestInterceptor auth;
