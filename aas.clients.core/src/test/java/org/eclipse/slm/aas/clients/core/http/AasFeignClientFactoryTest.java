@@ -17,6 +17,8 @@ import org.eclipse.slm.aas.clients.core.profile.ProfileSelection;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
@@ -115,7 +117,8 @@ class AasFeignClientFactoryTest {
         wm.stubFor(get("/redir").willReturn(aResponse().withStatus(302).withHeader("Location", wm.baseUrl() + "/target")));
         wm.stubFor(get("/target").willReturn(okJson("{}")));
 
-        assertThatThrownBy(() -> AasFeignClientFactory.create(RedirApi.class, config(wm.baseUrl()), false).redir())
+        assertThatThrownBy(() -> AasFeignClientFactory.create(RedirApi.class, config(wm.baseUrl()),
+                FeignOptions.defaults().withFollowRedirects(false)).redir())
                 .isInstanceOf(AasClientException.class)
                 .satisfies(e -> assertThat(((AasClientException) e).getStatus()).isEqualTo(302));
         wm.verify(0, getRequestedFor(urlEqualTo("/target")));
@@ -128,6 +131,71 @@ class AasFeignClientFactoryTest {
         AasFeignClientFactory.create(AcceptApi.class, config(wm.baseUrl())).accept();
 
         wm.verify(getRequestedFor(urlEqualTo("/accept")).withHeader("Accept", equalTo("text/plain")));
+    }
+
+    interface RawApi {
+        @RequestLine("GET /bytes")
+        byte[] bytes();
+
+        @RequestLine("GET /text")
+        String text();
+
+        @RequestLine("GET /stream")
+        InputStream stream();
+
+        @RequestLine("GET /model")
+        SubmodelDescriptor model();
+    }
+
+    @Test
+    void defaultDecoderPassesRawTypesThroughAndUsesJacksonOtherwise() throws Exception {
+        // A JSON body would be parsed by Jackson; raw types must receive it verbatim.
+        var json = "{\"id\":\"urn:x:1\"}";
+        wm.stubFor(get("/bytes").willReturn(aResponse().withStatus(200)
+                .withHeader("Content-Type", "application/octet-stream").withBody(new byte[] {1, 2, 3})));
+        wm.stubFor(get("/text").willReturn(okJson(json)));
+        wm.stubFor(get("/stream").willReturn(okJson(json)));
+        wm.stubFor(get("/model").willReturn(okJson(json)));
+
+        var api = AasFeignClientFactory.create(RawApi.class, config(wm.baseUrl()));
+
+        assertThat(api.bytes()).containsExactly(1, 2, 3);
+        assertThat(api.text()).isEqualTo(json);
+        try (var in = api.stream()) {
+            assertThat(new String(in.readAllBytes(), StandardCharsets.UTF_8)).isEqualTo(json);
+        }
+        assertThat(api.model().getId()).isEqualTo("urn:x:1");
+    }
+
+    @Test
+    void usesCustomEncoderAndDecoderFromOptions() {
+        wm.stubFor(post("/things").willReturn(okJson("{}")));
+        wm.stubFor(get("/things/x").willReturn(okJson("{}")));
+        var marker = new DefaultSubmodelDescriptor.Builder().id("custom").build();
+        var options = FeignOptions.defaults()
+                .withEncoder((object, bodyType, template) -> template.body("encoded-by-custom"))
+                .withDecoder((response, type) -> marker);
+
+        var api = AasFeignClientFactory.create(TestApi.class, config(wm.baseUrl()), options);
+        api.post(new DefaultSubmodelDescriptor.Builder().id("ignored").build());
+
+        assertThat(api.get("x")).isSameAs(marker);
+        wm.verify(postRequestedFor(urlEqualTo("/things")).withRequestBody(equalTo("encoded-by-custom")));
+    }
+
+    @Test
+    void feignOptionsDefaultsAndValidation() {
+        var defaults = FeignOptions.defaults();
+
+        assertThat(defaults.followRedirects()).isTrue();
+        assertThat(defaults.encoder()).isInstanceOf(AasJsonEncoder.class);
+        assertThat(defaults.decoder()).isInstanceOf(AasDecoder.class);
+        assertThat(defaults.withFollowRedirects(false).followRedirects()).isFalse();
+        assertThat(defaults.withFollowRedirects(false).encoder()).isSameAs(defaults.encoder());
+        assertThatThrownBy(() -> defaults.withEncoder(null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> defaults.withDecoder(null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> AasFeignClientFactory.create(TestApi.class, config(wm.baseUrl()), null))
+                .isInstanceOf(NullPointerException.class);
     }
 
     interface RedirApi {

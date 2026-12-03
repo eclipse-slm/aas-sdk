@@ -3,15 +3,19 @@ package org.eclipse.slm.aas.clients.core.http;
 import feign.Feign;
 import feign.Request;
 import feign.Retryer;
-import feign.jackson.JacksonDecoder;
 import org.eclipse.slm.aas.clients.core.error.AasErrorDecoder;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
-/** Creates Feign targets with AAS JSON handling, error mapping, auth and timeouts. */
+/**
+ * Creates Feign targets with AAS JSON handling, error mapping, auth and timeouts.
+ *
+ * <p><b>Internal:</b> used by client implementations; not part of the public API and may change without notice.
+ */
 public final class AasFeignClientFactory {
 
     private static final Logger LOG = LoggerFactory.getLogger(AasFeignClientFactory.class);
@@ -20,24 +24,24 @@ public final class AasFeignClientFactory {
     }
 
     public static <T> T create(Class<T> apiType, AasClientConfig config) {
-        return create(apiType, config, true);
+        return create(apiType, config, FeignOptions.defaults());
     }
 
     /**
-     * @param followRedirects {@code false} for endpoints where a redirect is part of the protocol
-     *                        (e.g. bulk status: 302 means "finished")
+     * @param options encoder, decoder and redirect handling for this API; see {@link FeignOptions}
      */
-    public static <T> T create(Class<T> apiType, AasClientConfig config, boolean followRedirects) {
+    public static <T> T create(Class<T> apiType, AasClientConfig config, FeignOptions options) {
+        Objects.requireNonNull(options, "options");
         var mapper = AasJson.mapper();
         var builder = Feign.builder()
-                .encoder(new AasJsonEncoder(mapper))
-                .decoder(new JacksonDecoder(mapper))
+                .encoder(options.encoder())
+                .decoder(options.decoder())
                 .errorDecoder(new AasErrorDecoder(mapper))
                 .retryer(Retryer.NEVER_RETRY)
                 .options(new Request.Options(
                         config.connectTimeout().toMillis(), TimeUnit.MILLISECONDS,
                         config.readTimeout().toMillis(), TimeUnit.MILLISECONDS,
-                        followRedirects))
+                        options.followRedirects()))
                 .requestInterceptor(template -> {
                     if (!template.headers().containsKey("Accept")) {
                         template.header("Accept", "application/json");

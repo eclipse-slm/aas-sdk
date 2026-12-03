@@ -13,6 +13,7 @@ import org.eclipse.slm.aas.clients.core.error.ConflictException;
 import org.eclipse.slm.aas.clients.core.error.NotFoundException;
 import org.eclipse.slm.aas.clients.core.http.AasClientConfig;
 import org.eclipse.slm.aas.clients.core.http.AasFeignClientFactory;
+import org.eclipse.slm.aas.clients.core.http.FeignOptions;
 import org.eclipse.slm.aas.clients.core.http.IdEncoder;
 import org.eclipse.slm.aas.clients.core.paging.Page;
 import org.eclipse.slm.aas.clients.core.paging.PageRequest;
@@ -51,7 +52,9 @@ public class SubmodelRegistryClient extends AbstractAasClient {
     SubmodelRegistryClient(AasClientConfig config) {
         super(config, List.of(SubmodelRegistryProfile.values()));
         this.api = AasFeignClientFactory.create(SubmodelRegistryApi.class, config);
-        this.bulkApi = AasFeignClientFactory.create(SubmodelRegistryBulkApi.class, config, false);
+        // 302 from the bulk status endpoint means "finished", so redirects must not be followed
+        this.bulkApi = AasFeignClientFactory.create(SubmodelRegistryBulkApi.class, config,
+                FeignOptions.defaults().withFollowRedirects(false));
     }
 
     /**
