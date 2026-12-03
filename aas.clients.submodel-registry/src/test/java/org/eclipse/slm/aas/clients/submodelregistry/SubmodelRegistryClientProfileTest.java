@@ -1,6 +1,7 @@
 package org.eclipse.slm.aas.clients.submodelregistry;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
+import org.eclipse.slm.aas.clients.core.async.AsyncHandle;
 import org.eclipse.slm.aas.clients.core.paging.PageRequest;
 import org.eclipse.slm.aas.clients.core.profile.OperationNotSupportedByProfileException;
 import org.eclipse.slm.aas.clients.core.query.AasQuery;
@@ -8,6 +9,7 @@ import org.eclipse.slm.aas.clients.core.version.ApiVersion;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
+import java.time.Duration;
 import java.util.List;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
@@ -35,7 +37,32 @@ class SubmodelRegistryClientProfileTest {
                 .isInstanceOf(OperationNotSupportedByProfileException.class);
         assertThatThrownBy(() -> client.upsertSubmodelDescriptor(descriptor("urn:x:1", "s1")))
                 .isInstanceOf(OperationNotSupportedByProfileException.class);
+        assertThatThrownBy(() -> client.putSubmodelDescriptor(descriptor("urn:x:1", "s1")))
+                .isInstanceOf(OperationNotSupportedByProfileException.class);
         assertThat(client.supports(SubmodelRegistryOperation.GET_SUBMODEL_DESCRIPTOR_BY_ID)).isTrue();
+        wm.verify(0, anyRequestedFor(anyUrl()));
+    }
+
+    @Test
+    void readProfileRejectsBulkWithoutSendingRequests() {
+        var client = SubmodelRegistryClient.builder(wm.baseUrl())
+                .profile(SubmodelRegistryProfile.SSP_002_V3_1)
+                .build();
+        var handle = new AsyncHandle("aDE");
+        var descriptors = List.of(descriptor("urn:x:1", "s1"));
+
+        assertThatThrownBy(() -> client.postSubmodelDescriptorsBulk(descriptors))
+                .isInstanceOf(OperationNotSupportedByProfileException.class);
+        assertThatThrownBy(() -> client.putSubmodelDescriptorsBulk(descriptors))
+                .isInstanceOf(OperationNotSupportedByProfileException.class);
+        assertThatThrownBy(() -> client.deleteSubmodelDescriptorsBulk(List.of("urn:x:1")))
+                .isInstanceOf(OperationNotSupportedByProfileException.class);
+        assertThatThrownBy(() -> client.getBulkStatus(handle))
+                .isInstanceOf(OperationNotSupportedByProfileException.class);
+        assertThatThrownBy(() -> client.getBulkResult(handle))
+                .isInstanceOf(OperationNotSupportedByProfileException.class);
+        assertThatThrownBy(() -> client.awaitBulkResult(handle, Duration.ofSeconds(1), Duration.ofMillis(10)))
+                .isInstanceOf(OperationNotSupportedByProfileException.class);
         wm.verify(0, anyRequestedFor(anyUrl()));
     }
 
