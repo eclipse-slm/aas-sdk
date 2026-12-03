@@ -260,4 +260,14 @@ class SubmodelRegistryClientRequestTest {
 
         assertThat(prefixed.getSubmodelDescriptor("urn:x:1").getId()).isEqualTo("urn:x:1");
     }
+
+    @Test
+    void descriptorWithoutIdSendsNoRequest() {
+        var noId = descriptor(null, "s1");
+        assertThatThrownBy(() -> client.putSubmodelDescriptor(noId))
+                .isInstanceOf(NullPointerException.class).hasMessage("descriptor.id");
+        assertThatThrownBy(() -> client.upsertSubmodelDescriptor(noId))
+                .isInstanceOf(NullPointerException.class).hasMessage("descriptor.id");
+        wm.verify(0, anyRequestedFor(anyUrl()));
+    }
 }
