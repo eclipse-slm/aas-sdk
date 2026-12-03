@@ -6,6 +6,7 @@ import feign.codec.ErrorDecoder;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -51,7 +52,9 @@ public class AasErrorDecoder implements ErrorDecoder {
     }
 
     /**
-     * Parses an AAS {@code Result} body; returns an empty list if the body is missing or not a Result.
+     * Parses the messages of an error body. Accepts an AAS {@code Result} ({@code {"messages":[...]}}) and a bare
+     * JSON array of messages, which BaSyx discovery (milestone-15) sends instead of a Result. Returns an empty
+     * list if the body is missing or neither of the two; {@code null} array entries are skipped.
      *
      * <p><b>Internal:</b> used by client implementations; not part of the public API and may change without notice.
      */
@@ -60,7 +63,21 @@ public class AasErrorDecoder implements ErrorDecoder {
             return List.of();
         }
         try {
-            return mapper.readValue(body, Result.class).messages();
+            var node = mapper.readTree(body);
+            if (node == null) {
+                return List.of();
+            }
+            if (node.isArray()) {
+                var messages = new ArrayList<Message>();
+                for (var element : node) {
+                    if (element != null && !element.isNull()) {
+                        messages.add(mapper.treeToValue(element, Message.class));
+                    }
+                }
+                return List.copyOf(messages);
+            }
+            var result = mapper.treeToValue(node, Result.class);
+            return result == null ? List.of() : result.messages();
         } catch (IOException | RuntimeException e) {
             return List.of();
         }

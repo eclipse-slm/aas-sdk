@@ -125,6 +125,38 @@ class AasErrorDecoderTest {
     }
 
     @Test
+    void parsesBareMessageArrayOfBasyxDiscovery() {
+        var body = """
+                [{"code":404,"messageType":"Error","correlationId":"AssetLinkDoesNotExistException-404",
+                "text":"Asset link for shell Id urn:x:1 does not exist","timestamp":"2026-12-03T22:24:14.853Z"}]
+                """;
+
+        var exception = (AasClientException) decoder.decode("Api#call()", response(404, body));
+
+        assertThat(exception).isExactlyInstanceOf(NotFoundException.class);
+        assertThat(exception.getMessages()).singleElement().satisfies(m -> {
+            assertThat(m.code()).isEqualTo("404");
+            assertThat(m.messageType()).isEqualTo("Error");
+            assertThat(m.correlationId()).isEqualTo("AssetLinkDoesNotExistException-404");
+            assertThat(m.text()).isEqualTo("Asset link for shell Id urn:x:1 does not exist");
+        });
+        assertThat(exception.getMessage()).contains("Asset link for shell Id urn:x:1 does not exist");
+    }
+
+    @Test
+    void skipsNullEntriesOfBareMessageArray() {
+        assertThat(decoder.parseMessages("[null,{\"text\":\"t\"}]")).extracting(Message::text).containsExactly("t");
+    }
+
+    @Test
+    void ignoresJsonThatIsNeitherResultNorMessageArray() {
+        assertThat(decoder.parseMessages("\"just a string\"")).isEmpty();
+        assertThat(decoder.parseMessages("null")).isEmpty();
+        assertThat(decoder.parseMessages("[1,2]")).isEmpty();
+        assertThat(decoder.parseMessages("[]")).isEmpty();
+    }
+
+    @Test
     void mapsMethodNotAllowedToGenericException() {
         var exception = decoder.decode("Api#call()", response(405, null));
 
