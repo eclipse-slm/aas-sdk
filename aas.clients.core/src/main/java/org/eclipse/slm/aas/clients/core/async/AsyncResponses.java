@@ -15,46 +15,67 @@ import java.util.Collection;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-/** Interprets the raw responses of the bulk endpoints (shared by all registries). */
-public final class BulkResponses {
+/**
+ * Interprets the raw responses of the asynchronous AAS endpoints: bulk requests of registries and
+ * repositories, and asynchronous operation invocation. All of them answer the request with 202 Accepted and
+ * a {@code Location} header, report progress on a status endpoint (200 with a {@link BaseOperationResult}
+ * while running, 302 when done) and deliver the outcome on a result endpoint.
+ *
+ * <p><b>Internal:</b> used by client implementations; not part of the public API and may change without notice.
+ */
+public final class AsyncResponses {
 
     private static final AasErrorDecoder ERROR_DECODER = new AasErrorDecoder(AasJson.mapper());
 
     private static final int MAX_FALLBACK_TEXT = 500;
 
-    private BulkResponses() {
+    private AsyncResponses() {
     }
 
-    /** POST/PUT/DELETE {@code /bulk/...}: expects 202 Accepted with a {@code Location} header. */
-    public static BulkHandle toHandle(String methodKey, Response response) {
+    /**
+     * Response of the request that starts the asynchronous work: expects 202 Accepted with a {@code Location}
+     * header. Other 2xx answers are a protocol violation ({@link IllegalStateException}); error statuses are
+     * mapped like any other AAS error.
+     */
+    public static AsyncHandle toHandle(String methodKey, Response response) {
         try (response) {
-            if (response.status() == 202) {
+            var status = response.status();
+            if (status == 202) {
                 var location = header(response, "Location")
                         .orElseThrow(() -> new IllegalStateException("202 Accepted without Location header"));
-                return BulkHandle.fromLocation(location);
+                return AsyncHandle.fromLocation(location);
+            }
+            if (status >= 200 && status < 300) {
+                throw new IllegalStateException("expected 202 Accepted, got " + status);
             }
             throw error(methodKey, response);
         }
     }
 
-    /** GET {@code /bulk/status/{handleId}} (redirects must not be followed). */
-    public static BulkStatus toStatus(String methodKey, Response response) {
+    /**
+     * Status endpoint, e.g. GET {@code /bulk/status/{handleId}} or {@code .../operation-status/{handleId}}.
+     * The Feign target must be created with redirects disabled, because 302 means "finished".
+     */
+    public static AsyncStatus toStatus(String methodKey, Response response) {
         try (response) {
             return switch (response.status()) {
-                case 200 -> new BulkStatus.Running(read(response, BaseOperationResult.class));
-                case 302, 303 -> new BulkStatus.Finished();
+                case 200 -> new AsyncStatus.Running(read(response, BaseOperationResult.class));
+                case 302, 303 -> new AsyncStatus.Finished();
                 case 204 -> throw new IllegalStateException(
-                        "bulk status redirect was followed; the status API must be created with followRedirects=false");
+                        "async status redirect was followed; the status API must be created with followRedirects=false");
                 default -> throw error(methodKey, response);
             };
         }
     }
 
-    /** GET {@code /bulk/result/{handleId}}. */
-    public static BulkResult toResult(String methodKey, Response response) {
+    /**
+     * Bulk result endpoint GET {@code /bulk/result/{handleId}}: 200/204 means every element was processed,
+     * 400 means the whole transaction was rolled back (reported in the result, not thrown).
+     */
+    public static BulkResult toBulkResult(String methodKey, Response response) {
         try (response) {
             return switch (response.status()) {
-                case 200, 204 -> new BulkResult(true, java.util.List.of());
+                case 200, 204 -> new BulkResult(true, List.of());
                 case 400 -> badRequestResult(AasErrorDecoder.readBody(response));
                 default -> throw error(methodKey, response);
             };
@@ -72,10 +93,13 @@ public final class BulkResponses {
 
     /**
      * Polls {@code status} every {@code pollInterval} (never sleeping past the deadline) until it is finished
-     * (HTTP 302, or an {@code executionState} that is final), then returns {@code result}.
+     * (HTTP 302, or an {@code executionState} that is final), then fetches and returns {@code result}.
+     *
+     * @param <R> type of the result, e.g. {@link BulkResult} or an operation result
+     * @throws AsyncTimeoutException if the request has not finished within {@code timeout}
      */
-    public static BulkResult await(Supplier<BulkStatus> status, Supplier<BulkResult> result,
-                                   Duration timeout, Duration pollInterval) {
+    public static <R> R await(Supplier<AsyncStatus> status, Supplier<R> result,
+                              Duration timeout, Duration pollInterval) {
         Objects.requireNonNull(timeout, "timeout");
         Objects.requireNonNull(pollInterval, "pollInterval");
         if (pollInterval.isZero() || pollInterval.isNegative()) {
@@ -88,10 +112,10 @@ public final class BulkResponses {
         ExecutionState lastState = null;
         while (true) {
             var current = status.get();
-            if (current instanceof BulkStatus.Finished) {
+            if (current instanceof AsyncStatus.Finished) {
                 return result.get();
             }
-            if (current instanceof BulkStatus.Running running && running.result() != null) {
+            if (current instanceof AsyncStatus.Running running && running.result() != null) {
                 lastState = running.result().executionState();
                 if (lastState != null && lastState.isFinal()) {
                     return result.get();
@@ -99,14 +123,14 @@ public final class BulkResponses {
             }
             var remaining = deadline - System.nanoTime();
             if (remaining <= 0) {
-                throw new AsyncTimeoutException("Bulk request not finished within " + timeout
+                throw new AsyncTimeoutException("Asynchronous request not finished within " + timeout
                         + (lastState == null ? "" : " (last execution state: " + lastState.value() + ")"));
             }
             try {
                 TimeUnit.NANOSECONDS.sleep(Math.min(pollInterval.toNanos(), remaining));
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                throw new IllegalStateException("Interrupted while waiting for bulk result", e);
+                throw new IllegalStateException("Interrupted while waiting for asynchronous result", e);
             }
         }
     }

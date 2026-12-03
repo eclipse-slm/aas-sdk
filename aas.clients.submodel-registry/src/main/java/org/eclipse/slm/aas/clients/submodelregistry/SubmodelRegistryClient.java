@@ -1,11 +1,11 @@
 package org.eclipse.slm.aas.clients.submodelregistry;
 
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelDescriptor;
+import org.eclipse.slm.aas.clients.core.async.AsyncHandle;
+import org.eclipse.slm.aas.clients.core.async.AsyncResponses;
+import org.eclipse.slm.aas.clients.core.async.AsyncStatus;
 import org.eclipse.slm.aas.clients.core.async.AsyncTimeoutException;
-import org.eclipse.slm.aas.clients.core.async.BulkHandle;
-import org.eclipse.slm.aas.clients.core.async.BulkResponses;
 import org.eclipse.slm.aas.clients.core.async.BulkResult;
-import org.eclipse.slm.aas.clients.core.async.BulkStatus;
 import org.eclipse.slm.aas.clients.core.client.AbstractAasClient;
 import org.eclipse.slm.aas.clients.core.client.AbstractAasClientBuilder;
 import org.eclipse.slm.aas.clients.core.error.AasClientException;
@@ -261,10 +261,10 @@ public class SubmodelRegistryClient extends AbstractAasClient {
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
      * @throws AasClientException                      on HTTP errors or if the response carries no handle
      */
-    public BulkHandle postSubmodelDescriptorsBulk(List<SubmodelDescriptor> descriptors) {
+    public AsyncHandle postSubmodelDescriptorsBulk(List<SubmodelDescriptor> descriptors) {
         Objects.requireNonNull(descriptors, "descriptors");
         require(POST_BULK_SUBMODEL_DESCRIPTORS);
-        return BulkResponses.toHandle("SubmodelRegistry#postBulk",
+        return AsyncResponses.toHandle("SubmodelRegistry#postBulk",
                 bulkApi.postBulkSubmodelDescriptors(descriptors));
     }
 
@@ -278,10 +278,10 @@ public class SubmodelRegistryClient extends AbstractAasClient {
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
      * @throws AasClientException                      on HTTP errors or if the response carries no handle
      */
-    public BulkHandle putSubmodelDescriptorsBulk(List<SubmodelDescriptor> descriptors) {
+    public AsyncHandle putSubmodelDescriptorsBulk(List<SubmodelDescriptor> descriptors) {
         Objects.requireNonNull(descriptors, "descriptors");
         require(PUT_BULK_SUBMODEL_DESCRIPTORS);
-        return BulkResponses.toHandle("SubmodelRegistry#putBulk",
+        return AsyncResponses.toHandle("SubmodelRegistry#putBulk",
                 bulkApi.putBulkSubmodelDescriptors(descriptors));
     }
 
@@ -295,10 +295,10 @@ public class SubmodelRegistryClient extends AbstractAasClient {
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
      * @throws AasClientException                      on HTTP errors or if the response carries no handle
      */
-    public BulkHandle deleteSubmodelDescriptorsBulk(List<String> submodelIds) {
+    public AsyncHandle deleteSubmodelDescriptorsBulk(List<String> submodelIds) {
         Objects.requireNonNull(submodelIds, "submodelIds");
         require(DELETE_BULK_SUBMODEL_DESCRIPTORS);
-        return BulkResponses.toHandle("SubmodelRegistry#deleteBulk",
+        return AsyncResponses.toHandle("SubmodelRegistry#deleteBulk",
                 bulkApi.deleteBulkSubmodelDescriptors(submodelIds));
     }
 
@@ -310,10 +310,10 @@ public class SubmodelRegistryClient extends AbstractAasClient {
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
      * @throws AasClientException                      on HTTP or transport errors
      */
-    public BulkStatus getBulkStatus(BulkHandle handle) {
+    public AsyncStatus getBulkStatus(AsyncHandle handle) {
         Objects.requireNonNull(handle, "handle");
         require(GET_BULK_ASYNC_STATUS);
-        return BulkResponses.toStatus("SubmodelRegistry#bulkStatus", bulkApi.getBulkAsyncStatus(handle.handleId()));
+        return AsyncResponses.toStatus("SubmodelRegistry#bulkStatus", bulkApi.getBulkAsyncStatus(handle.handleId()));
     }
 
     /**
@@ -324,10 +324,10 @@ public class SubmodelRegistryClient extends AbstractAasClient {
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
      * @throws AasClientException                      on HTTP or transport errors
      */
-    public BulkResult getBulkResult(BulkHandle handle) {
+    public BulkResult getBulkResult(AsyncHandle handle) {
         Objects.requireNonNull(handle, "handle");
         require(GET_BULK_ASYNC_RESULT);
-        return BulkResponses.toResult("SubmodelRegistry#bulkResult", bulkApi.getBulkAsyncResult(handle.handleId()));
+        return AsyncResponses.toBulkResult("SubmodelRegistry#bulkResult", bulkApi.getBulkAsyncResult(handle.handleId()));
     }
 
     /**
@@ -342,13 +342,13 @@ public class SubmodelRegistryClient extends AbstractAasClient {
      * @throws AasClientException                      on HTTP or transport errors
      * @throws AsyncTimeoutException                   if the operation has not finished within {@code timeout}
      */
-    public BulkResult awaitBulkResult(BulkHandle handle, Duration timeout, Duration pollInterval) {
+    public BulkResult awaitBulkResult(AsyncHandle handle, Duration timeout, Duration pollInterval) {
         Objects.requireNonNull(handle, "handle");
         Objects.requireNonNull(timeout, "timeout");
         Objects.requireNonNull(pollInterval, "pollInterval");
         require(GET_BULK_ASYNC_STATUS);
         require(GET_BULK_ASYNC_RESULT);
-        return BulkResponses.await(() -> getBulkStatus(handle), () -> getBulkResult(handle), timeout, pollInterval);
+        return AsyncResponses.await(() -> getBulkStatus(handle), () -> getBulkResult(handle), timeout, pollInterval);
     }
 
     // --- Builder --------------------------------------------------------------------------------

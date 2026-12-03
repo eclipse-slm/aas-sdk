@@ -3,12 +3,15 @@ package org.eclipse.slm.aas.clients.core.async;
 import java.util.Objects;
 
 /**
- * Handle of an asynchronous bulk request. {@code handleId} is used as-is in
- * {@code /bulk/status/{handleId}} and {@code /bulk/result/{handleId}} (the server returns it already encoded).
+ * Handle of an asynchronous AAS request (bulk request or asynchronous operation invocation). The server
+ * answers such a request with 202 Accepted and a {@code Location} header whose last path segment is the
+ * handle id. {@code handleId} is used as-is in the status and result paths, e.g.
+ * {@code /bulk/status/{handleId}} or {@code .../operation-status/{handleId}}, because the server returns it
+ * already encoded.
  */
-public record BulkHandle(String handleId) {
+public record AsyncHandle(String handleId) {
 
-    public BulkHandle {
+    public AsyncHandle {
         Objects.requireNonNull(handleId, "handleId");
         if (handleId.isBlank()) {
             throw new IllegalArgumentException("handleId must not be blank");
@@ -16,7 +19,7 @@ public record BulkHandle(String handleId) {
     }
 
     /** Takes the last path segment of a {@code Location} header (absolute or relative). */
-    public static BulkHandle fromLocation(String location) {
+    public static AsyncHandle fromLocation(String location) {
         if (location == null || location.isBlank()) {
             throw new IllegalStateException("Location header is missing or blank");
         }
@@ -31,6 +34,6 @@ public record BulkHandle(String handleId) {
         if (handleId.isEmpty()) {
             throw new IllegalStateException("Location header has no path to take a handle id from: " + location);
         }
-        return new BulkHandle(handleId);
+        return new AsyncHandle(handleId);
     }
 }

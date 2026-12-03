@@ -2,10 +2,10 @@ package org.eclipse.slm.aas.clients.submodelregistry;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelDescriptor;
-import org.eclipse.slm.aas.clients.core.async.BulkHandle;
+import org.eclipse.slm.aas.clients.core.async.AsyncHandle;
 import org.eclipse.slm.aas.clients.core.profile.OperationNotSupportedByProfileException;
 import org.eclipse.slm.aas.clients.core.version.ApiVersion;
-import org.eclipse.slm.aas.clients.core.async.BulkStatus;
+import org.eclipse.slm.aas.clients.core.async.AsyncStatus;
 import org.eclipse.slm.aas.clients.core.async.ExecutionState;
 import org.eclipse.slm.aas.clients.core.paging.PageRequest;
 import org.eclipse.slm.aas.clients.core.query.AasQuery;
@@ -63,7 +63,7 @@ class SubmodelRegistryClientQueryAndBulkTest {
 
         var handle = client.postSubmodelDescriptorsBulk(List.of(descriptor("urn:x:1", "a"), descriptor("urn:x:2", "b")));
 
-        assertThat(handle).isEqualTo(new BulkHandle("aDE"));
+        assertThat(handle).isEqualTo(new AsyncHandle("aDE"));
         wm.verify(postRequestedFor(urlEqualTo("/bulk/submodel-descriptors"))
                 .withRequestBody(matchingJsonPath("$[1].id", equalTo("urn:x:2"))));
     }
@@ -87,7 +87,7 @@ class SubmodelRegistryClientQueryAndBulkTest {
         wm.stubFor(get("/bulk/status/aDE").willReturn(aResponse().withStatus(302)
                 .withHeader("Location", "/bulk/result/aDE")));
 
-        assertThat(client.getBulkStatus(new BulkHandle("aDE"))).isInstanceOf(BulkStatus.Finished.class);
+        assertThat(client.getBulkStatus(new AsyncHandle("aDE"))).isInstanceOf(AsyncStatus.Finished.class);
         wm.verify(0, getRequestedFor(urlEqualTo("/bulk/result/aDE")));
     }
 
@@ -96,15 +96,15 @@ class SubmodelRegistryClientQueryAndBulkTest {
         wm.stubFor(get(urlEqualTo("/bulk/status/a%2Fb")).willReturn(okJson("{\"executionState\":\"Running\"}")));
         wm.stubFor(get(urlEqualTo("/bulk/result/a%2Fb")).willReturn(noContent()));
 
-        assertThat(client.getBulkStatus(new BulkHandle("a%2Fb"))).isInstanceOf(BulkStatus.Running.class);
-        assertThat(client.getBulkResult(new BulkHandle("a%2Fb")).success()).isTrue();
+        assertThat(client.getBulkStatus(new AsyncHandle("a%2Fb"))).isInstanceOf(AsyncStatus.Running.class);
+        assertThat(client.getBulkResult(new AsyncHandle("a%2Fb")).success()).isTrue();
     }
 
     @Test
     void awaitFailsFastWithoutRequestsWhenProfileLacksBulk() {
         var v30 = SubmodelRegistryClient.builder(wm.baseUrl()).apiVersion(ApiVersion.V3_0).build();
 
-        assertThatThrownBy(() -> v30.awaitBulkResult(new BulkHandle("aDE"), Duration.ofSeconds(1), Duration.ofMillis(10)))
+        assertThatThrownBy(() -> v30.awaitBulkResult(new AsyncHandle("aDE"), Duration.ofSeconds(1), Duration.ofMillis(10)))
                 .isInstanceOf(OperationNotSupportedByProfileException.class);
         wm.verify(0, anyRequestedFor(anyUrl()));
     }
@@ -113,7 +113,7 @@ class SubmodelRegistryClientQueryAndBulkTest {
     void statusRunning() {
         wm.stubFor(get("/bulk/status/aDE").willReturn(okJson("{\"executionState\":\"Running\",\"success\":false}")));
 
-        assertThat(client.getBulkStatus(new BulkHandle("aDE"))).isInstanceOfSatisfying(BulkStatus.Running.class,
+        assertThat(client.getBulkStatus(new AsyncHandle("aDE"))).isInstanceOfSatisfying(AsyncStatus.Running.class,
                 r -> assertThat(r.result().executionState()).isEqualTo(ExecutionState.RUNNING));
     }
 
@@ -127,7 +127,7 @@ class SubmodelRegistryClientQueryAndBulkTest {
                 .withHeader("Content-Type", "application/json")
                 .withBody("{\"messages\":[{\"messageType\":\"Error\",\"text\":\"urn:x:2 invalid\"}]}")));
 
-        var result = client.awaitBulkResult(new BulkHandle("aDE"), Duration.ofSeconds(5), Duration.ofMillis(10));
+        var result = client.awaitBulkResult(new AsyncHandle("aDE"), Duration.ofSeconds(5), Duration.ofMillis(10));
 
         assertThat(result.success()).isFalse();
         assertThat(result.messages()).extracting("text").containsExactly("urn:x:2 invalid");
@@ -138,6 +138,6 @@ class SubmodelRegistryClientQueryAndBulkTest {
     void successfulResult() {
         wm.stubFor(get("/bulk/result/aDE").willReturn(noContent()));
 
-        assertThat(client.getBulkResult(new BulkHandle("aDE")).success()).isTrue();
+        assertThat(client.getBulkResult(new AsyncHandle("aDE")).success()).isTrue();
     }
 }
