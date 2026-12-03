@@ -80,9 +80,21 @@ public class AasDiscoveryClient extends AbstractAasClient {
         Objects.requireNonNull(assetIds, "assetIds");
         Objects.requireNonNull(pageRequest, "pageRequest");
         require(GET_ALL_SHELL_IDS_BY_ASSET_LINK);
+        return getShellIdsPage(encodeAssetIds(assetIds), pageRequest);
+    }
+
+    private static List<String> encodeAssetIds(List<SpecificAssetId> assetIds) {
+        return assetIds.stream().map(IdEncoder::encodeSpecificAssetId).toList();
+    }
+
+    private Page<String> getShellIdsPage(List<String> encoded, PageRequest pageRequest) {
         // Feign renders an empty list as a dangling "?assetIds", so send null instead
-        var encoded = assetIds.isEmpty() ? null : assetIds.stream().map(IdEncoder::encodeSpecificAssetId).toList();
-        return api.getAllShellIdsByAssetLink(encoded, pageRequest.limit(), pageRequest.cursor()).toPage();
+        return api.getAllShellIdsByAssetLink(encoded.isEmpty() ? null : encoded, pageRequest.limit(),
+                pageRequest.cursor()).toPage();
+    }
+
+    private Page<String> searchShellIdsPage(List<AssetLink> assetLinks, PageRequest pageRequest) {
+        return api.searchAllShellIdsByAssetLink(pageRequest.limit(), pageRequest.cursor(), assetLinks).toPage();
     }
 
     /**
@@ -97,7 +109,8 @@ public class AasDiscoveryClient extends AbstractAasClient {
     public Stream<String> streamAllShellIdsByAssetIds(List<SpecificAssetId> assetIds) {
         Objects.requireNonNull(assetIds, "assetIds");
         require(GET_ALL_SHELL_IDS_BY_ASSET_LINK);
-        return Pages.streamAll(PageRequest.unpaged(), page -> getAllShellIdsByAssetIds(assetIds, page));
+        var encoded = encodeAssetIds(assetIds);
+        return Pages.streamAll(PageRequest.unpaged(), page -> getShellIdsPage(encoded, page));
     }
 
     /**
@@ -113,7 +126,8 @@ public class AasDiscoveryClient extends AbstractAasClient {
     public Stream<String> streamAllShellIdsByAssetIds(List<SpecificAssetId> assetIds, int pageSize) {
         Objects.requireNonNull(assetIds, "assetIds");
         require(GET_ALL_SHELL_IDS_BY_ASSET_LINK);
-        return Pages.streamAll(PageRequest.of(pageSize), page -> getAllShellIdsByAssetIds(assetIds, page));
+        var encoded = encodeAssetIds(assetIds);
+        return Pages.streamAll(PageRequest.of(pageSize), page -> getShellIdsPage(encoded, page));
     }
 
     // --- Search by asset links (POST /lookup/shellsByAssetLink, V3.1+) ---------------------------
@@ -133,8 +147,7 @@ public class AasDiscoveryClient extends AbstractAasClient {
         Objects.requireNonNull(assetLinks, "assetLinks");
         Objects.requireNonNull(pageRequest, "pageRequest");
         require(SEARCH_ALL_SHELL_IDS_BY_ASSET_LINK);
-        return api.searchAllShellIdsByAssetLink(pageRequest.limit(), pageRequest.cursor(), List.copyOf(assetLinks))
-                .toPage();
+        return searchShellIdsPage(List.copyOf(assetLinks), pageRequest);
     }
 
     /**
@@ -149,7 +162,8 @@ public class AasDiscoveryClient extends AbstractAasClient {
     public Stream<String> streamAllShellIdsByAssetLinks(List<AssetLink> assetLinks) {
         Objects.requireNonNull(assetLinks, "assetLinks");
         require(SEARCH_ALL_SHELL_IDS_BY_ASSET_LINK);
-        return Pages.streamAll(PageRequest.unpaged(), page -> searchShellIdsByAssetLinks(assetLinks, page));
+        var snapshot = List.copyOf(assetLinks);
+        return Pages.streamAll(PageRequest.unpaged(), page -> searchShellIdsPage(snapshot, page));
     }
 
     /**
@@ -165,7 +179,8 @@ public class AasDiscoveryClient extends AbstractAasClient {
     public Stream<String> streamAllShellIdsByAssetLinks(List<AssetLink> assetLinks, int pageSize) {
         Objects.requireNonNull(assetLinks, "assetLinks");
         require(SEARCH_ALL_SHELL_IDS_BY_ASSET_LINK);
-        return Pages.streamAll(PageRequest.of(pageSize), page -> searchShellIdsByAssetLinks(assetLinks, page));
+        var snapshot = List.copyOf(assetLinks);
+        return Pages.streamAll(PageRequest.of(pageSize), page -> searchShellIdsPage(snapshot, page));
     }
 
     // --- Asset links of one shell (/lookup/shells/{aasIdentifier}) --------------------------------
@@ -191,8 +206,9 @@ public class AasDiscoveryClient extends AbstractAasClient {
     }
 
     /**
-     * Like {@link #getAssetLinks(String)}, but returns empty on 404. Other errors are thrown. Requires SSP-001
-     * (V3.0+) or SSP-002 (V3.1+).
+     * Like {@link #getAssetLinks(String)}, but returns empty on 404. Other errors are thrown.
+     * Note that a 404 caused by a misconfigured base URL or an unimplemented endpoint also yields empty.
+     * Requires SSP-001 (V3.0+) or SSP-002 (V3.1+).
      *
      * @param aasId raw (not encoded) id of the shell
      * @return the asset links, or empty if the service answered 404
@@ -218,7 +234,9 @@ public class AasDiscoveryClient extends AbstractAasClient {
      * @return the asset links as stored by the server
      * @throws ConflictException                       if the shell already has asset links (V3.0 semantics)
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP or transport errors; V3.0 to V3.1.2 servers
+     *                                                 may answer 404 for an unknown shell, which surfaces as
+     *                                                 {@link NotFoundException}
      */
     public List<SpecificAssetId> postAssetLinks(String aasId, List<SpecificAssetId> assetLinks) {
         Objects.requireNonNull(aasId, "aasId");

@@ -252,6 +252,12 @@ class AasDiscoveryClientRequestTest {
                 .isInstanceOf(NullPointerException.class).hasMessage("assetLinks");
         assertThatThrownBy(() -> client.streamAllShellIdsByAssetLinks(null, 10))
                 .isInstanceOf(NullPointerException.class).hasMessage("assetLinks");
+        assertThatThrownBy(() -> client.streamAllShellIdsByAssetLinks(null))
+                .isInstanceOf(NullPointerException.class).hasMessage("assetLinks");
+        assertThatThrownBy(() -> client.streamAllShellIdsByAssetIds(null, 10))
+                .isInstanceOf(NullPointerException.class).hasMessage("assetIds");
+        assertThatThrownBy(() -> client.postAssetLinks(null, links))
+                .isInstanceOf(NullPointerException.class).hasMessage("aasId");
         assertThatThrownBy(() -> client.getAssetLinks(null))
                 .isInstanceOf(NullPointerException.class).hasMessage("aasId");
         assertThatThrownBy(() -> client.findAssetLinks(null))
@@ -272,6 +278,48 @@ class AasDiscoveryClientRequestTest {
         assertThatThrownBy(() -> AssetLink.of("n", "")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> AssetLink.of(null, "v")).isInstanceOf(NullPointerException.class).hasMessage("name");
         wm.verify(0, anyRequestedFor(anyUrl()));
+    }
+
+    @Test
+    void streamRejectsInvalidAssetIdsImmediately() {
+        var invalid = List.of(AssetIds.assetId("serial", " "));
+        assertThatThrownBy(() -> client.streamAllShellIdsByAssetIds(invalid))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> client.streamAllShellIdsByAssetIds(invalid, 10))
+                .isInstanceOf(IllegalArgumentException.class);
+        wm.verify(0, anyRequestedFor(anyUrl()));
+    }
+
+    @Test
+    void streamUsesSnapshotOfArgumentsTakenAtCreation() {
+        wm.stubFor(get(urlPathEqualTo("/lookup/shells")).withQueryParam("cursor", absent())
+                .willReturn(okJson("{\"paging_metadata\":{\"cursor\":\"c1\"},\"result\":[\"urn:x:aas:1\"]}")));
+        wm.stubFor(get(urlPathEqualTo("/lookup/shells")).withQueryParam("cursor", equalTo("c1"))
+                .willReturn(okJson("{\"paging_metadata\":{},\"result\":[\"urn:x:aas:2\"]}")));
+        var assetIds = new java.util.ArrayList<>(List.of(serial("sn-1")));
+
+        var stream = client.streamAllShellIdsByAssetIds(assetIds, 1);
+        assetIds.add(globalAssetId("urn:asset:1"));
+
+        assertThat(stream).containsExactly("urn:x:aas:1", "urn:x:aas:2");
+        wm.verify(2, getRequestedFor(urlPathEqualTo("/lookup/shells"))
+                .withQueryParam("assetIds", havingExactly(ENCODED_SERIAL)));
+    }
+
+    @Test
+    void searchStreamUsesSnapshotOfAssetLinks() {
+        wm.stubFor(post(urlPathEqualTo("/lookup/shellsByAssetLink")).withQueryParam("cursor", absent())
+                .willReturn(okJson("{\"paging_metadata\":{\"cursor\":\"c1\"},\"result\":[\"urn:x:aas:1\"]}")));
+        wm.stubFor(post(urlPathEqualTo("/lookup/shellsByAssetLink")).withQueryParam("cursor", equalTo("c1"))
+                .willReturn(okJson("{\"paging_metadata\":{},\"result\":[\"urn:x:aas:2\"]}")));
+        var links = new java.util.ArrayList<>(List.of(AssetLink.of("serial", "sn-1")));
+
+        var stream = client.streamAllShellIdsByAssetLinks(links, 1);
+        links.add(AssetLink.of("other", "x"));
+
+        assertThat(stream).containsExactly("urn:x:aas:1", "urn:x:aas:2");
+        wm.verify(2, postRequestedFor(urlPathEqualTo("/lookup/shellsByAssetLink"))
+                .withRequestBody(equalToJson("[{\"name\":\"serial\",\"value\":\"sn-1\"}]")));
     }
 
     @Test
