@@ -3,9 +3,11 @@ package org.eclipse.slm.aas.clients.core.client;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import org.eclipse.slm.aas.clients.core.auth.BearerTokenAuthRequestInterceptor;
 import org.eclipse.slm.aas.clients.core.http.AasClientConfig;
+import org.eclipse.slm.aas.clients.core.profile.ActiveProfiles;
 import org.eclipse.slm.aas.clients.core.profile.DetectionFallback;
 import org.eclipse.slm.aas.clients.core.profile.OperationNotSupportedByProfileException;
 import org.eclipse.slm.aas.clients.core.profile.ProfileDetectionException;
+import org.eclipse.slm.aas.clients.core.profile.ProfileSelection;
 import org.eclipse.slm.aas.clients.core.profile.TestOperation;
 import org.eclipse.slm.aas.clients.core.profile.TestProfile;
 import org.eclipse.slm.aas.clients.core.version.ApiVersion;
@@ -28,6 +30,10 @@ class AbstractAasClientTest {
     static final class TestClient extends AbstractAasClient {
         TestClient(AasClientConfig config) {
             super(config, List.of(TestProfile.values()));
+        }
+
+        TestClient(AasClientConfig config, ActiveProfiles activeProfiles) {
+            super(config, activeProfiles);
         }
 
         void write() {
@@ -116,6 +122,36 @@ class AbstractAasClientTest {
         var client = TestClient.builder(wm.baseUrl()).detectProfile().build();
 
         assertThat(client.activeProfiles().isUnrestricted()).isTrue();
+    }
+
+    @Test
+    void preResolvedProfilesSkipResolution() {
+        wm.stubFor(get("/description").willReturn(okJson(
+                "{\"profiles\":[\"https://admin-shell.io/aas/API/3/1/TestServiceSpecification/SSP-001\"]}")));
+        // Would trigger detection via /description if the profiles were resolved again
+        var config = new AasClientConfig(wm.baseUrl(), null, false, null, null, null,
+                new ProfileSelection.Detect(DetectionFallback.FAIL));
+        var resolved = ActiveProfiles.of(ApiVersion.V3_0, List.of(TestProfile.READ_V3_0));
+
+        var client = new TestClient(config, resolved);
+
+        wm.verify(0, anyRequestedFor(anyUrl()));
+        assertThat(client.activeProfiles()).isSameAs(resolved);
+        assertThat(client.apiVersion()).isEqualTo(ApiVersion.V3_0);
+        assertThat(client.config()).isSameAs(config);
+        assertThat(client.supports(TestOperation.READ)).isTrue();
+        assertThatThrownBy(client::write).isInstanceOf(OperationNotSupportedByProfileException.class);
+        assertThat(client.getDescription().profiles()).hasSize(1);
+    }
+
+    @Test
+    void preResolvedProfilesConstructorRejectsNull() {
+        var config = new AasClientConfig(wm.baseUrl(), null, false, null, null, null, null);
+
+        assertThatThrownBy(() -> new TestClient(config, (ActiveProfiles) null))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> new TestClient(null, ActiveProfiles.unrestricted(ApiVersion.V3_0)))
+                .isInstanceOf(NullPointerException.class);
     }
 
     @Test
