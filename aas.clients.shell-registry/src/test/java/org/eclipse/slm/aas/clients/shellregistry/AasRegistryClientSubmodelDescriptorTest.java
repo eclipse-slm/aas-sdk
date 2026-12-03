@@ -243,4 +243,14 @@ class AasRegistryClientSubmodelDescriptorTest {
                 .isInstanceOf(NullPointerException.class).hasMessage("submodelId");
         wm.verify(0, anyRequestedFor(anyUrl()));
     }
+
+    @Test
+    void submodelDescriptorWithoutIdSendsNoRequest() {
+        var noId = submodel(null, "s1");
+        assertThatThrownBy(() -> client.putSubmodelDescriptor("urn:x:aas:1", noId))
+                .isInstanceOf(NullPointerException.class).hasMessage("descriptor.id");
+        assertThatThrownBy(() -> client.upsertSubmodelDescriptor("urn:x:aas:1", noId))
+                .isInstanceOf(NullPointerException.class).hasMessage("descriptor.id");
+        wm.verify(0, anyRequestedFor(anyUrl()));
+    }
 }

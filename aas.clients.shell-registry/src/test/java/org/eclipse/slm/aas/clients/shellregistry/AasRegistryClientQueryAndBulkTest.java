@@ -131,10 +131,19 @@ class AasRegistryClientQueryAndBulkTest {
                 .isInstanceOf(NullPointerException.class).hasMessage("filter");
         assertThatThrownBy(() -> RecentChangesFilter.none().withAssetType(""))
                 .isInstanceOf(IllegalArgumentException.class);
-        var withoutValue = RecentChangesFilter.none()
-                .withAssetIds(List.of(new DefaultSpecificAssetId.Builder().name("serial").build()));
-        assertThatThrownBy(() -> client.getRecentlyChangedShellDescriptors(withoutValue, PageRequest.unpaged()))
+        wm.verify(0, anyRequestedFor(anyUrl()));
+    }
+
+    @Test
+    void recentChangesFilterRejectsBlankAssetIdNameOrValueAtConstruction() {
+        var withoutValue = List.<org.eclipse.digitaltwin.aas4j.v3.model.SpecificAssetId>of(
+                new DefaultSpecificAssetId.Builder().name("serial").build());
+        var blankName = List.<org.eclipse.digitaltwin.aas4j.v3.model.SpecificAssetId>of(
+                new DefaultSpecificAssetId.Builder().name(" ").value("sn-1").build());
+        assertThatThrownBy(() -> RecentChangesFilter.none().withAssetIds(withoutValue))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("value");
+        assertThatThrownBy(() -> new RecentChangesFilter(null, null, blankName, null, null))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("name");
         wm.verify(0, anyRequestedFor(anyUrl()));
     }
 

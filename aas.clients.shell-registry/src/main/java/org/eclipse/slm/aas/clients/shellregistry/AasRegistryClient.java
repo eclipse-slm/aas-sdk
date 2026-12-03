@@ -110,7 +110,8 @@ public class AasRegistryClient extends AbstractAasClient {
 
     /**
      * Lazily streams all shell descriptors using the server's default page size. Pages are fetched while the
-     * stream is consumed. Requires SSP-001, SSP-002 or SSP-005.
+     * stream is consumed. Requires SSP-001, SSP-002 or SSP-005 (V3.0+;
+     * SSP-005 from V3.1).
      *
      * @return the stream of all descriptors
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
@@ -123,7 +124,7 @@ public class AasRegistryClient extends AbstractAasClient {
 
     /**
      * Lazily streams all shell descriptors, fetching {@code pageSize} per request. Requires SSP-001, SSP-002 or
-     * SSP-005.
+     * SSP-005 (V3.0+; SSP-005 from V3.1).
      *
      * @param pageSize number of descriptors requested per page
      * @return the stream of all descriptors
@@ -137,7 +138,8 @@ public class AasRegistryClient extends AbstractAasClient {
 
     /**
      * Lazily streams all shell descriptors that match {@code filter}, using the server's default page size.
-     * Requires SSP-001, SSP-002 or SSP-005.
+     * Requires SSP-001, SSP-002 or SSP-005 (V3.0+;
+     * SSP-005 from V3.1).
      *
      * @param filter asset kind and asset type to filter by
      * @return the stream of matching descriptors
@@ -152,7 +154,8 @@ public class AasRegistryClient extends AbstractAasClient {
 
     /**
      * Lazily streams all shell descriptors that match {@code filter}, fetching {@code pageSize} per request.
-     * Requires SSP-001, SSP-002 or SSP-005.
+     * Requires SSP-001, SSP-002 or SSP-005 (V3.0+;
+     * SSP-005 from V3.1).
      *
      * @param filter   asset kind and asset type to filter by
      * @param pageSize number of descriptors requested per page
@@ -168,7 +171,8 @@ public class AasRegistryClient extends AbstractAasClient {
     }
 
     /**
-     * Returns the descriptor of a shell. Requires SSP-001, SSP-002 or SSP-005.
+     * Returns the descriptor of a shell. Requires SSP-001, SSP-002 or SSP-005 (V3.0+;
+     * SSP-005 from V3.1).
      *
      * @param aasId raw (not encoded) id of the shell
      * @return the descriptor
@@ -188,7 +192,8 @@ public class AasRegistryClient extends AbstractAasClient {
 
     /**
      * Like {@link #getShellDescriptor(String)}, but returns empty on 404. Other errors are thrown. Note that a
-     * 404 caused by a misconfigured base URL also yields empty. Requires SSP-001, SSP-002 or SSP-005.
+     * 404 caused by a misconfigured base URL also yields empty. Requires SSP-001, SSP-002 or SSP-005 (V3.0+;
+     * SSP-005 from V3.1).
      *
      * @param aasId raw (not encoded) id of the shell
      * @return the descriptor, or empty if the registry answered 404
@@ -233,6 +238,7 @@ public class AasRegistryClient extends AbstractAasClient {
      */
     public void putShellDescriptor(AssetAdministrationShellDescriptor descriptor) {
         Objects.requireNonNull(descriptor, "descriptor");
+        Objects.requireNonNull(descriptor.getId(), "descriptor.id");
         require(PUT_SHELL_DESCRIPTOR_BY_ID);
         try {
             api.putShellDescriptorById(IdEncoder.encode(descriptor.getId()), descriptor);
@@ -258,6 +264,7 @@ public class AasRegistryClient extends AbstractAasClient {
      */
     public AssetAdministrationShellDescriptor upsertShellDescriptor(AssetAdministrationShellDescriptor descriptor) {
         Objects.requireNonNull(descriptor, "descriptor");
+        Objects.requireNonNull(descriptor.getId(), "descriptor.id");
         require(POST_SHELL_DESCRIPTOR);
         require(PUT_SHELL_DESCRIPTOR_BY_ID);
         try {
@@ -421,6 +428,7 @@ public class AasRegistryClient extends AbstractAasClient {
     public void putSubmodelDescriptor(String aasId, SubmodelDescriptor descriptor) {
         Objects.requireNonNull(aasId, "aasId");
         Objects.requireNonNull(descriptor, "descriptor");
+        Objects.requireNonNull(descriptor.getId(), "descriptor.id");
         require(PUT_SUBMODEL_DESCRIPTOR_BY_ID);
         try {
             api.putSubmodelDescriptorById(IdEncoder.encode(aasId), IdEncoder.encode(descriptor.getId()), descriptor);
@@ -447,6 +455,7 @@ public class AasRegistryClient extends AbstractAasClient {
     public SubmodelDescriptor upsertSubmodelDescriptor(String aasId, SubmodelDescriptor descriptor) {
         Objects.requireNonNull(aasId, "aasId");
         Objects.requireNonNull(descriptor, "descriptor");
+        Objects.requireNonNull(descriptor.getId(), "descriptor.id");
         require(POST_SUBMODEL_DESCRIPTOR);
         require(PUT_SUBMODEL_DESCRIPTOR_BY_ID);
         try {

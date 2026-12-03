@@ -26,10 +26,12 @@ public record ShellDescriptorFilter(AssetKind assetKind, String assetType) {
         return new ShellDescriptorFilter(null, null);
     }
 
+    /** Returns a copy with the given asset kind. */
     public ShellDescriptorFilter withAssetKind(AssetKind assetKind) {
         return new ShellDescriptorFilter(assetKind, assetType);
     }
 
+    /** Returns a copy with the given (raw) asset type. */
     public ShellDescriptorFilter withAssetType(String assetType) {
         return new ShellDescriptorFilter(assetKind, assetType);
     }

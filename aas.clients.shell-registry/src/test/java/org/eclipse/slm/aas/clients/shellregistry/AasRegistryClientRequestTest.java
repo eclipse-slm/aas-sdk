@@ -317,4 +317,14 @@ class AasRegistryClientRequestTest {
 
         assertThat(prefixed.getShellDescriptor("urn:x:aas:1").getId()).isEqualTo("urn:x:aas:1");
     }
+
+    @Test
+    void shellDescriptorWithoutIdSendsNoRequest() {
+        var noId = shell(null, "a1");
+        assertThatThrownBy(() -> client.putShellDescriptor(noId))
+                .isInstanceOf(NullPointerException.class).hasMessage("descriptor.id");
+        assertThatThrownBy(() -> client.upsertShellDescriptor(noId))
+                .isInstanceOf(NullPointerException.class).hasMessage("descriptor.id");
+        wm.verify(0, anyRequestedFor(anyUrl()));
+    }
 }
