@@ -13,7 +13,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/** Turns a Spring {@link ServerRequest} into the core's {@link AasRequest}. */
+/**
+ * Turns a Spring {@link ServerRequest} into the core's {@link AasRequest}.
+ *
+ * <p>Bearer token precedence: the token of an OAuth2 token authentication (JWT or opaque, validated by Spring
+ * Security) wins; if there is none, the {@code Authorization: Bearer} request header is used as it is, so that
+ * applications behind a gateway can forward the caller's token. Whoever authenticates the caller must do so before
+ * the request reaches the endpoint; the SDK only passes the token on.
+ */
 final class SpringAasRequests {
 
     private static final boolean OAUTH2_RESOURCE_SERVER_PRESENT = ClassUtils.isPresent(
@@ -38,7 +45,8 @@ final class SpringAasRequests {
         return AasRequest.builder().method(servlet.getMethod()).rawPath(rawPath(request))
                 .rawQuery(servlet.getQueryString()).headers(headers).baseUrl(baseUrl(servlet))
                 .principal(principal.orElse(null))
-                .bearerToken(principal.flatMap(SpringAasRequests::bearerToken).orElse(null))
+                .bearerToken(principal.flatMap(SpringAasRequests::bearerToken)
+                        .or(() -> bearerTokenHeader(headers)).orElse(null))
                 .body(servlet::getInputStream).build();
     }
 
@@ -56,6 +64,30 @@ final class SpringAasRequests {
         }
         return URI.create(scheme + "://" + host + (defaultPort || port < 0 ? "" : ":" + port)
                 + servlet.getContextPath());
+    }
+
+    /**
+     * The token of an {@code Authorization: Bearer <token>} header (scheme case-insensitive), the fallback for
+     * applications whose callers are authenticated by something other than Spring Security's OAuth2 resource
+     * server, for example a gateway. The SDK does not validate this token; it only forwards it.
+     */
+    private static Optional<String> bearerTokenHeader(Map<String, List<String>> headers) {
+        for (var entry : headers.entrySet()) {
+            if (!entry.getKey().equalsIgnoreCase("Authorization")) {
+                continue;
+            }
+            for (var value : entry.getValue()) {
+                var trimmed = value.strip();
+                if (trimmed.length() > 7 && trimmed.regionMatches(true, 0, "Bearer", 0, 6)
+                        && Character.isWhitespace(trimmed.charAt(6))) {
+                    var token = trimmed.substring(7).strip();
+                    if (!token.isEmpty()) {
+                        return Optional.of(token);
+                    }
+                }
+            }
+        }
+        return Optional.empty();
     }
 
     private static Optional<String> bearerToken(Principal principal) {

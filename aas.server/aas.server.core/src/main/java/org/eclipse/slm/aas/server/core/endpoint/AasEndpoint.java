@@ -2,6 +2,7 @@ package org.eclipse.slm.aas.server.core.endpoint;
 
 import org.eclipse.slm.aas.core.id.IdEncoder;
 import org.eclipse.slm.aas.core.version.ApiVersion;
+import org.eclipse.slm.aas.server.core.internal.routing.RouteParser;
 import org.eclipse.slm.aas.server.core.provider.RequestContext;
 import org.eclipse.slm.aas.server.core.provider.SubmodelProvider;
 
@@ -107,6 +108,15 @@ public final class AasEndpoint {
     /** {@link #submodelUrl(URI, Map, String)} with the base URL and path variables of the current request. */
     public String submodelUrl(RequestContext ctx, String submodelId) {
         return submodelUrl(ctx.externalBaseUrl(), ctx.pathVariables(), submodelId);
+    }
+
+    /**
+     * Whether a request could belong to this endpoint and to {@code other}, see
+     * {@link BasePath#conflictsWith(BasePath, java.util.function.Predicate)}. Adapters refuse to serve such endpoints
+     * together.
+     */
+    public boolean conflictsWith(AasEndpoint other) {
+        return basePath.conflictsWith(other.basePath, RouteParser::isApiRoot);
     }
 
     @Override

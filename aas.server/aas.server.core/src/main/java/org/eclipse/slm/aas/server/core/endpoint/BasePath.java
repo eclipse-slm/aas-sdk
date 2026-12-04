@@ -114,6 +114,35 @@ public final class BasePath {
     }
 
     /**
+     * Whether a request could belong to both base paths, so that two endpoints with these base paths would be
+     * ambiguous. That is the case if they are identical (variables match anything) or if one is the prefix of the
+     * other (on segment boundaries, variables match anything) and the longer one continues with an API root or a
+     * variable: then a request such as {@code /api/submodels} could be meant for either. A prefix whose
+     * continuation is another literal (for example {@code /resources} and {@code /resources/types}) is no
+     * conflict, because the shorter base path only claims paths that continue with an API root.
+     *
+     * @param other   the other base path
+     * @param apiRoot whether a literal segment is the first segment of an API ({@code submodels}, …)
+     */
+    public boolean conflictsWith(BasePath other, java.util.function.Predicate<String> apiRoot) {
+        Objects.requireNonNull(other, "other");
+        var common = Math.min(segments.size(), other.segments.size());
+        for (var i = 0; i < common; i++) {
+            var a = segments.get(i);
+            var b = other.segments.get(i);
+            if (a.literal() != null && b.literal() != null && !a.literal().equals(b.literal())) {
+                return false;
+            }
+        }
+        if (segments.size() == other.segments.size()) {
+            return true;
+        }
+        var longer = segments.size() > other.segments.size() ? this : other;
+        var next = longer.segments.get(common);
+        return next.variable() != null || apiRoot.test(next.literal());
+    }
+
+    /**
      * The base path with all variables replaced by their percent-encoded values.
      *
      * @throws IllegalArgumentException if a variable has no value or a blank one, so that no URL with a

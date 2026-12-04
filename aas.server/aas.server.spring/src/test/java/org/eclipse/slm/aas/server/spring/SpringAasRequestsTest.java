@@ -29,4 +29,42 @@ class SpringAasRequestsTest {
         assertThat(SpringAasRequests.baseUrl(request("https", "::1", 8443, "")))
                 .isEqualTo(URI.create("https://[::1]:8443"));
     }
+
+    private static org.eclipse.slm.aas.server.core.http.AasRequest from(MockHttpServletRequest request) {
+        return SpringAasRequests.from(org.springframework.web.servlet.function.ServerRequest.create(request,
+                java.util.List.<org.springframework.http.converter.HttpMessageConverter<?>>of()));
+    }
+
+    @Test
+    void theBearerTokenFallsBackToTheAuthorizationHeader() {
+        var request = request("http", "localhost", 8080, "");
+        request.addHeader("Authorization", "Bearer abc.def");
+        assertThat(from(request).bearerToken()).contains("abc.def");
+
+        var lower = request("http", "localhost", 8080, "");
+        lower.addHeader("Authorization", "bearer  tok ");
+        assertThat(from(lower).bearerToken()).contains("tok");
+
+        for (var other : new String[] {"Basic dXNlcjpwdw==", "Bearer", "Bearer ", "Token abc"}) {
+            var unrelated = request("http", "localhost", 8080, "");
+            unrelated.addHeader("Authorization", other);
+            assertThat(from(unrelated).bearerToken()).as(other).isEmpty();
+        }
+        assertThat(from(request("http", "localhost", 8080, "")).bearerToken()).isEmpty();
+    }
+
+    @Test
+    void anOAuth2TokenAuthenticationTakesPrecedenceOverTheHeader() {
+        var request = request("http", "localhost", 8080, "");
+        request.addHeader("Authorization", "Bearer from-header");
+        var jwt = org.springframework.security.oauth2.jwt.Jwt.withTokenValue("from-authentication")
+                .header("alg", "none").subject("alice").build();
+        request.setUserPrincipal(new org.springframework.security.oauth2.server.resource.authentication
+                .JwtAuthenticationToken(jwt));
+
+        var aas = from(request);
+
+        assertThat(aas.bearerToken()).contains("from-authentication");
+        assertThat(aas.principal()).isPresent();
+    }
 }

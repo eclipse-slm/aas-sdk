@@ -29,11 +29,25 @@ public final class AasRouterFunctions {
      * One route per endpoint, in the given order.
      *
      * @throws IllegalArgumentException if {@code endpoints} is empty
+     * @throws IllegalStateException    if two endpoints have identical or overlapping base paths (see
+     *                                  {@link AasEndpoint#conflictsWith(AasEndpoint)}): the request would belong to
+     *                                  both, so the application does not start instead of answering from the wrong
+     *                                  one
      */
     public static RouterFunction<ServerResponse> of(List<AasEndpoint> endpoints) {
         Objects.requireNonNull(endpoints, "endpoints");
         if (endpoints.isEmpty()) {
             throw new IllegalArgumentException("At least one AasEndpoint is required");
+        }
+        for (var i = 0; i < endpoints.size(); i++) {
+            for (var j = i + 1; j < endpoints.size(); j++) {
+                if (endpoints.get(i).conflictsWith(endpoints.get(j))) {
+                    throw new IllegalStateException("The base paths of two AasEndpoints overlap: '"
+                            + endpoints.get(i).basePath() + "' (" + endpoints.get(i).apiVersion() + ") and '"
+                            + endpoints.get(j).basePath() + "' (" + endpoints.get(j).apiVersion()
+                            + "); a request could belong to both. Give each endpoint its own base path.");
+                }
+            }
         }
         RouterFunction<ServerResponse> routes = null;
         for (var endpoint : endpoints) {

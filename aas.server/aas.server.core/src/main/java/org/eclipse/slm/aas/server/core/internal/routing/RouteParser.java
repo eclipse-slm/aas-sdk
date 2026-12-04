@@ -22,11 +22,25 @@ public final class RouteParser {
         this.apiVersion = apiVersion;
     }
 
-    /** Whether the first segment below the base path belongs to an AAS API served by this phase. */
+    /** Whether the segment is the first segment of an AAS API of any version served by this phase. */
     public static boolean isApiRoot(String firstSegment) {
+        return rootSince(firstSegment) != null;
+    }
+
+    /**
+     * Whether the first segment below the base path belongs to an API root that exists in this parser's version:
+     * {@code query} exists from V3.1, so a V3.0 endpoint does not claim {@code {base}/query/**}.
+     */
+    public boolean claims(String firstSegment) {
+        var since = rootSince(firstSegment);
+        return since != null && apiVersion.isAtLeast(since);
+    }
+
+    private static ApiVersion rootSince(String firstSegment) {
         return switch (firstSegment) {
-            case "submodels", "description", "serialization", "query" -> true;
-            default -> false;
+            case "submodels", "description", "serialization" -> ApiVersion.V3_0;
+            case "query" -> ApiVersion.V3_1;
+            default -> null;
         };
     }
 

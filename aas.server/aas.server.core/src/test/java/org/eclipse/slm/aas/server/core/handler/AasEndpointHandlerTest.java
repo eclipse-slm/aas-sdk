@@ -67,6 +67,18 @@ class AasEndpointHandlerTest {
     }
 
     @Test
+    void onlyClaimsRoutePrefixesThatExistInTheVersionAndNeverTrailingSlashes() {
+        assertThat(handler(ApiVersion.V3_0, provider).matches("/api/t1/query/submodels")).isFalse();
+        assertThat(handler(ApiVersion.V3_0, provider).matches("/api/t1/query")).isFalse();
+        assertThat(handler(ApiVersion.V3_1, provider).matches("/api/t1/query/submodels")).isTrue();
+        assertThat(handler.matches("/api/t1/query/submodels")).isTrue();
+        // a trailing slash is not an API path: it falls through to the application
+        assertThat(handler.matches("/api/t1/submodels/")).isFalse();
+        assertThat(handler.matches("/api/t1/description/")).isFalse();
+        assertThat(handler.handle(AasRequest.of("GET", "/api/t1/submodels/")).status()).isEqualTo(404);
+    }
+
+    @Test
     void descriptionAnnouncesTheReadProfile() {
         var response = get("/description");
 

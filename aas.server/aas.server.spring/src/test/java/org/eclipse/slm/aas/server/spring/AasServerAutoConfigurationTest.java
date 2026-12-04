@@ -46,4 +46,13 @@ class AasServerAutoConfigurationTest {
                 .withBean("aasRouterFunction", RouterFunction.class, () -> own)
                 .run(context -> assertThat(context.getBean("aasRouterFunction")).isSameAs(own));
     }
+
+    @Test
+    void failsTheStartupForEndpointsWithOverlappingBasePaths() {
+        web.withBean("one", AasEndpoint.class, () -> AasEndpoint.builder("/api").submodels(new FixtureProvider()).build())
+                .withBean("two", AasEndpoint.class,
+                        () -> AasEndpoint.builder("/api/{tenant}").submodels(new FixtureProvider()).build())
+                .run(context -> assertThat(context).hasFailed().getFailure().rootCause()
+                        .isInstanceOf(IllegalStateException.class).hasMessageContaining("/api/{tenant}"));
+    }
 }

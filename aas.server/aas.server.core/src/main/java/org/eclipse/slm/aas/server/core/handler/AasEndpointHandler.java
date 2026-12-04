@@ -55,8 +55,9 @@ public final class AasEndpointHandler {
 
     /**
      * Whether a request path belongs to this endpoint: it starts with the base path, followed by one of the API
-     * roots this endpoint serves ({@code submodels}, {@code description}, {@code serialization}, {@code query}).
-     * Other paths, including other paths below the base path, are left to the application.
+     * roots that exist in the endpoint's API version ({@code submodels}, {@code description},
+     * {@code serialization}, and from V3.1 {@code query}). Other paths, including other paths below the base path
+     * and paths with a trailing slash, are left to the application.
      *
      * @param rawPath the percent-encoded path within the application
      */
@@ -67,7 +68,7 @@ public final class AasEndpointHandler {
         }
         var match = endpoint.basePath().match(segments.get());
         return match.isPresent() && segments.get().size() > match.get().consumed()
-                && RouteParser.isApiRoot(segments.get().get(match.get().consumed()));
+                && parser.claims(segments.get().get(match.get().consumed()));
     }
 
     /** Answers a request; never throws. {@code HEAD} is answered like {@code GET}, without the body. */

@@ -9,6 +9,7 @@ import org.springframework.web.servlet.function.ServerRequest;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class AasRouterFunctionsTest {
 
@@ -57,6 +58,39 @@ class AasRouterFunctionsTest {
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentType()).startsWith("application/json");
         assertThat(response.getContentAsString()).contains("\"messages\"").contains("\"code\":\"400\"");
+    }
+
+    @Test
+    void refusesEndpointsWithIdenticalOrOverlappingBasePaths() {
+        var provider = new FixtureProvider();
+        for (var pair : List.of(List.of("/api", "/api"), List.of("/api/{tenant}", "/api/x"),
+                List.of("/api", "/api/submodels"), List.of("/api", "/api/{tenant}"))) {
+            var endpoints = List.of(AasEndpoint.builder(pair.get(0)).submodels(provider).build(),
+                    AasEndpoint.builder(pair.get(1)).submodels(provider).build());
+
+            assertThatThrownBy(() -> AasRouterFunctions.of(endpoints)).as(pair.toString())
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining(pair.get(0))
+                    .hasMessageContaining(pair.get(1)).hasMessageContaining("overlap");
+        }
+        // base paths that only share a prefix are fine
+        AasRouterFunctions.of(List.of(AasEndpoint.builder("/resources").submodels(provider).build(),
+                AasEndpoint.builder("/resources/types").submodels(provider).build()));
+    }
+
+    @Test
+    void doesNotClaimQueryPathsOfEndpointsWithoutTheQueryProfile() {
+        var v30 = org.eclipse.slm.aas.server.core.endpoint.AasEndpoint.builder("/v30")
+                .apiVersion(org.eclipse.slm.aas.core.version.ApiVersion.V3_0).submodels(new FixtureProvider()).build();
+        var v31 = AasEndpoint.builder("/v31").apiVersion(org.eclipse.slm.aas.core.version.ApiVersion.V3_1)
+                .submodels(new FixtureProvider()).build();
+        var both = AasRouterFunctions.of(List.of(v30, v31));
+        var claimsV30 = both.route(ServerRequest.create(new MockHttpServletRequest("POST", "/v30/query/submodels"),
+                List.<HttpMessageConverter<?>>of())).isPresent();
+        var claimsV31 = both.route(ServerRequest.create(new MockHttpServletRequest("POST", "/v31/query/submodels"),
+                List.<HttpMessageConverter<?>>of())).isPresent();
+
+        assertThat(claimsV30).isFalse();
+        assertThat(claimsV31).isTrue();
     }
 
     @Test

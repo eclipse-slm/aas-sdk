@@ -49,4 +49,28 @@ class AasEndpointTest {
         assertThatThrownBy(() -> AasEndpoint.builder("/api").externalBaseUrl(URI.create("/relative")))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    private AasEndpoint at(String basePath) {
+        return AasEndpoint.builder(basePath).submodels(provider).build();
+    }
+
+    @Test
+    void endpointsConflictWhenARequestCouldBelongToBoth() {
+        // identical, also with variables as wildcards
+        assertThat(at("/api").conflictsWith(at("/api"))).isTrue();
+        assertThat(at("/api/{tenant}").conflictsWith(at("/api/x"))).isTrue();
+        assertThat(at("/api/{a}").conflictsWith(at("/api/{b}"))).isTrue();
+        // one is the prefix of the other and the longer one continues with an API root or a variable
+        assertThat(at("/api").conflictsWith(at("/api/submodels"))).isTrue();
+        assertThat(at("/api/submodels").conflictsWith(at("/api"))).isTrue();
+        assertThat(at("/api").conflictsWith(at("/api/{tenant}"))).isTrue();
+        assertThat(at("").conflictsWith(at("/description"))).isTrue();
+        assertThat(at("").conflictsWith(at("/api"))).isFalse();
+        // a prefix whose continuation is no API root cannot take over the requests of the longer base path
+        assertThat(at("/resources").conflictsWith(at("/resources/types"))).isFalse();
+        assertThat(at("/resources/types").conflictsWith(at("/resources"))).isFalse();
+        assertThat(at("/resources/{id}").conflictsWith(at("/resources/types"))).isTrue();
+        assertThat(at("/a/{x}/b").conflictsWith(at("/a/{y}/c"))).isFalse();
+        assertThat(at("/v1").conflictsWith(at("/v2"))).isFalse();
+    }
 }
