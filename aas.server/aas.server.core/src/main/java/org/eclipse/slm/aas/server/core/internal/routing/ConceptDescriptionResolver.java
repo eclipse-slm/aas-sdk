@@ -21,9 +21,13 @@ public final class ConceptDescriptionResolver {
         this.providers = List.copyOf(providers);
     }
 
+    /** The provider of a concept description id: the first that handles it. */
+    public Optional<ConceptDescriptionProvider> providerFor(String conceptDescriptionId) {
+        return providers.stream().filter(p -> p.handles(conceptDescriptionId)).findFirst();
+    }
+
     /** The concept description, or empty if no provider handles the id or it does not have it. */
     public Optional<ConceptDescription> conceptDescription(String conceptDescriptionId, RequestContext ctx) {
-        return providers.stream().filter(p -> p.handles(conceptDescriptionId)).findFirst()
-                .flatMap(p -> p.getConceptDescription(conceptDescriptionId, ctx));
+        return providerFor(conceptDescriptionId).flatMap(p -> p.getConceptDescription(conceptDescriptionId, ctx));
     }
 }

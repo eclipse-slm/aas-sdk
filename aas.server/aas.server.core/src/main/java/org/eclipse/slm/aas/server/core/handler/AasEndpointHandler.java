@@ -14,6 +14,7 @@ import org.eclipse.slm.aas.server.core.internal.handler.QueryParameters;
 import org.eclipse.slm.aas.server.core.internal.handler.ServiceReads;
 import org.eclipse.slm.aas.server.core.internal.handler.ShellReads;
 import org.eclipse.slm.aas.server.core.internal.handler.AttachmentWrites;
+import org.eclipse.slm.aas.server.core.internal.handler.ConceptDescriptionWrites;
 import org.eclipse.slm.aas.server.core.internal.handler.ShellWrites;
 import org.eclipse.slm.aas.server.core.internal.handler.SubmodelReads;
 import org.eclipse.slm.aas.server.core.internal.handler.SubmodelWrites;
@@ -51,6 +52,7 @@ public final class AasEndpointHandler {
     private final ShellWrites shellWrites;
     private final ShellReads shellReads;
     private final ConceptDescriptionReads conceptDescriptionReads;
+    private final ConceptDescriptionWrites conceptDescriptionWrites;
     private final ServiceReads serviceReads;
     private final ErrorResponses errors;
 
@@ -77,8 +79,10 @@ public final class AasEndpointHandler {
         this.shellReads = new ShellReads(endpoint, shellResolver, shellLister,
                 new SubmodelReferences(endpoint.submodelProviders(), policy));
         this.shellWrites = new ShellWrites(endpoint, shellResolver, shellReads, submodelWrites);
-        this.conceptDescriptionReads = new ConceptDescriptionReads(endpoint.apiVersion(),
-                new ConceptDescriptionResolver(endpoint.conceptDescriptionProviders()), conceptDescriptionLister);
+        var conceptDescriptionResolver = new ConceptDescriptionResolver(endpoint.conceptDescriptionProviders());
+        this.conceptDescriptionReads = new ConceptDescriptionReads(endpoint.apiVersion(), conceptDescriptionResolver,
+                conceptDescriptionLister);
+        this.conceptDescriptionWrites = new ConceptDescriptionWrites(endpoint, conceptDescriptionResolver);
         this.serviceReads = new ServiceReads(endpoint, shellReads, shellLister, resolver, lister,
                 conceptDescriptionLister);
     }
@@ -196,6 +200,8 @@ public final class AasEndpointHandler {
         return switch (route.kind()) {
             case SHELLS, SHELL, ASSET_INFORMATION, THUMBNAIL, SUBMODEL_REFS, SUBMODEL_REF ->
                     shellWrites.write(route, method, request, ctx);
+            case CONCEPT_DESCRIPTIONS, CONCEPT_DESCRIPTION -> conceptDescriptionWrites.write(route, method, request,
+                    ctx);
             case SUBMODELS, SUBMODEL, ELEMENTS, ELEMENT -> {
                 if (route.scope() != Route.Scope.REPOSITORY) {
                     shellReads.requireReference(route, ctx);

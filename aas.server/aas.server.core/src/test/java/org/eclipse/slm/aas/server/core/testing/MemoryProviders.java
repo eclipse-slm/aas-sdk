@@ -1,17 +1,20 @@
 package org.eclipse.slm.aas.server.core.testing;
 
 import org.eclipse.digitaltwin.aas4j.v3.model.AssetAdministrationShell;
+import org.eclipse.digitaltwin.aas4j.v3.model.ConceptDescription;
 import org.eclipse.digitaltwin.aas4j.v3.model.File;
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
 import org.eclipse.slm.aas.core.attachment.Attachment;
 import org.eclipse.slm.aas.core.paging.Page;
 import org.eclipse.slm.aas.core.paging.PageRequest;
 import org.eclipse.slm.aas.server.core.provider.AttachmentProvider;
+import org.eclipse.slm.aas.server.core.provider.ConceptDescriptionFilter;
 import org.eclipse.slm.aas.server.core.provider.IdShortPath;
 import org.eclipse.slm.aas.server.core.provider.PutResult;
 import org.eclipse.slm.aas.server.core.provider.RequestContext;
 import org.eclipse.slm.aas.server.core.provider.ShellFilter;
 import org.eclipse.slm.aas.server.core.provider.ThumbnailProvider;
+import org.eclipse.slm.aas.server.core.provider.WritableConceptDescriptionProvider;
 import org.eclipse.slm.aas.server.core.provider.WritableShellProvider;
 import org.eclipse.slm.aas.server.core.provider.SubmodelFilter;
 import org.eclipse.slm.aas.server.core.provider.WritableSubmodelProvider;
@@ -148,6 +151,48 @@ public final class MemoryProviders {
         @Override
         public boolean deleteThumbnail(String shellId, RequestContext ctx) {
             return thumbnails.remove(shellId) != null;
+        }
+    }
+
+    /** A writable concept description provider for the ids that start with {@code prefix}. */
+    public static class ConceptDescriptions implements WritableConceptDescriptionProvider {
+
+        private final String prefix;
+        public final Map<String, ConceptDescription> store = new ConcurrentSkipListMap<>();
+
+        public ConceptDescriptions(String prefix, ConceptDescription... conceptDescriptions) {
+            this.prefix = prefix;
+            for (var conceptDescription : conceptDescriptions) {
+                store.put(conceptDescription.getId(), conceptDescription);
+            }
+        }
+
+        @Override
+        public boolean handles(String conceptDescriptionId) {
+            return conceptDescriptionId.startsWith(prefix);
+        }
+
+        @Override
+        public Optional<ConceptDescription> getConceptDescription(String conceptDescriptionId, RequestContext ctx) {
+            return Optional.ofNullable(store.get(conceptDescriptionId));
+        }
+
+        @Override
+        public Page<ConceptDescription> listConceptDescriptions(ConceptDescriptionFilter filter, PageRequest page,
+                                                                RequestContext ctx) {
+            return new Page<>(List.copyOf(store.values()), Optional.empty());
+        }
+
+        @Override
+        public PutResult putConceptDescription(String conceptDescriptionId, ConceptDescription conceptDescription,
+                                               RequestContext ctx) {
+            return store.put(conceptDescriptionId, conceptDescription) == null ? PutResult.CREATED
+                    : PutResult.REPLACED;
+        }
+
+        @Override
+        public boolean deleteConceptDescription(String conceptDescriptionId, RequestContext ctx) {
+            return store.remove(conceptDescriptionId) != null;
         }
     }
 }
