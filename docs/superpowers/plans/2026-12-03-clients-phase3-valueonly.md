@@ -48,9 +48,9 @@ Inside a submodel, collection, `statements` or `annotations`, an element is writ
 | Blob | `{"contentType": "…", "value": "<Base64>"}` (standard Base64, value optional, e.g. with `extent=WithoutBlobValue`) | V3.0/V3.0.1: `value` required; V3.0.2+: optional | as File |
 | ReferenceElement | the Reference in format "Normal": `{"type": "ModelReference", "keys": [...]}` (+ `referredSemanticId`) | V3.0 OpenAPI `ReferenceValue` = `{type, keys}`; V3.1.3+ uses the full `Reference` incl. `referredSemanticId` (changelog #521). We always write what aas4j writes | null → left out / `null` |
 | RelationshipElement | `{"first": <Reference>, "second": <Reference>}` | same | missing reference left out |
-| AnnotatedRelationshipElement | as Relationship plus `"annotations"` | **V3.0: `annotations` is an array of one-member objects** `[{"AppliedRule": "…"}, {"Weight": 7}]`; **V3.1+: one object** `{"AppliedRule": "…", "Weight": 7}`. (Pre-V3.0.2 key was `annotation`.) The IDTA-01001 annex example still shows the array form even in V3.2 | no annotation values → `annotations` left out |
+| AnnotatedRelationshipElement | as Relationship plus `"annotations"` | **V3.0: `annotations` is an array of one-member objects** `[{"AppliedRule": "…"}, {"Weight": 7}]`; **V3.1+: one object** `{"AppliedRule": "…", "Weight": 7}`. (Pre-V3.0.2 key was `annotation`.) The IDTA-01001 annex example still shows the array form even in V3.2 | no annotation values → `annotations` left out; `withLegacyAnnotationKey(true)` writes the key `annotation` (same shape) |
 | Entity | `{"statements": …, "entityType": "SelfManagedEntity", "globalAssetId": "<string>", "specificAssetIds": [ … ]}`, all optional | **V3.0: `statements` is an array of one-member objects; V3.1+: one object.** `globalAssetId` is a **string** in every version (some Part 1 examples still show a Reference object; the schemas say string). `entityType` required in V3.0 OpenAPI, optional later | members without value are left out |
-| SpecificAssetId (in Entity) | OpenAPI (all versions): `SpecificAssetIdValue` "key-attribute as JSON-property name, value as value" → `{"serial": "sn-1"}`; Part 1 schema: `{(.*?): string}`; Part 1 *text*: format "Normal" (`{"name": …, "value": …}`) — the sources contradict each other | same | we **write** `{"<name>": "<value>"}` plus `"externalSubjectId": <Reference>` when set (exactly what BaSyx writes); we **read** both forms |
+| SpecificAssetId (in Entity) | OpenAPI (all versions): `SpecificAssetIdValue` "key-attribute as JSON-property name, value as value" → `{"serial": "sn-1"}`; Part 1 schema: `{(.*?): string}`; Part 1 *text*: format "Normal" (`{"name": …, "value": …}`) — the sources contradict each other | same | we **write** `{"<name>": "<value>"}` plus `"externalSubjectId": <Reference>` when set (exactly what BaSyx writes); we **read** both forms (deliberate decision, see design decision 10) |
 | BasicEventElement | `{"observed": <Reference>}` | same | missing `observed` left out |
 | SubmodelElementCollection | object keyed by idShort of its children | same | empty → `{}` (always written; Part 2 annex shows `"RotationSpeed": {}` for level=core) |
 | SubmodelElementList | array of the children's values in order; children's idShorts are ignored | V3.2 adds: "all elements within a SubmodelElementList shall be displayed even if they are empty (handled as if they are mandatory)" | empty → `[]`; empty items → `null`/`[]`/`{}`, never dropped (keeps indices; we apply the V3.2 rule to all versions). A list whose items have no ValueOnly form (Operations) is left out |
@@ -79,6 +79,8 @@ Reading JSON numbers back into aas4j strings: integer types → exact integer di
 6. **Lenient scalar accessors:** `asInt()`, `asLong()`, `asBigInteger()`, `asDecimal()`, `asDouble()` and `asBoolean()` also parse a `TextValue`, so generic users get `5000` from BaSyx's `"5000"`.
 7. **Feign:** `AasDecoder` decodes a `ValueOnly` return type with `ValueOnly.parse` (empty body → `null`); `AasJsonEncoder` writes a `ValueOnly` body with `toJson()`. Nothing else changes. `ValueNode` as a return type is not supported (phase 4 returns `ValueOnly`).
 8. **Element lists:** `toValueOnly(List<? extends SubmodelElement>)` and `applyValues(List<? extends SubmodelElement>, ValueOnly)` handle "several elements as one object keyed by idShort", which phase 4 needs for `inputArguments`/`outputArguments` of `…/invoke/$value` and for the `result` object of `GET …/submodel-elements/$value`.
+9. **Legacy annotation key:** `withLegacyAnnotationKey(true)` (opt-in, off by default, immutable copy like `withPropertyValuesAsStrings`) writes AnnotatedRelationshipElement annotations under the pre-V3.0.2 key `annotation` instead of `annotations`. The shape still follows the API version (list of one-member objects for V3.0, one object for V3.1+). Needed for BaSyx milestone-15, whose `PATCH …/$value` answers 500 to `annotations`. Reading accepts both keys regardless of the option (unchanged).
+10. **Specific asset ids (deliberate):** written in the short form `{"<name>": "<value>"}` plus `"externalSubjectId"` when set; read in that form and in format "Normal" (`{"name": …, "value": …}`). This follows the OpenAPI schemas (`SpecificAssetIdValue`, all versions), the Part 1 JSON schema and BaSyx, **not** the Part 1 text (which says format "Normal"). BaSyx misreads the Normal form on PATCH, so writing it would corrupt data there.
 
 ### BaSyx facts (`eclipsebasyx/aas-environment:2.0.0-milestone-15`, probed with curl on 2026-12-03)
 
@@ -108,11 +110,13 @@ PATCH `…/submodel-elements/{path}/$value` (204 unless noted):
 - **`PATCH /submodels/{id}/$value` is broken:** a ValueOnly object → 400 ("missing type id property 'modelType'"); BaSyx expects a JSON array of *normal* SubmodelElements and then **replaces all elements of the submodel** with them (`[{"modelType":"Property","idShort":"PInt","valueType":"xs:int","value":"7000"}]` → 204, afterwards `$value` is `{"PInt":"7000"}`).
 - `GET /submodels/$value` (V3.1+ only) → 400.
 
-Consequences for this phase: the BaSyx GET payload is a test fixture (Task 6) and must apply cleanly onto its reference model except for the Blob (raw text is not Base64 → `ValueOnlyMappingException` at `Lib`, by design: silently decoding garbage would corrupt data) and the dropped `referredSemanticId`. For PATCH against BaSyx, phase 4 must use `ValueOnlyMapper.forVersion(V3_0).withPropertyValuesAsStrings(true)`, patch per element, and cannot patch lists, annotated relationships (key `annotations`) or whole submodels — phase 4 integration tests must take that into account.
+Consequences for this phase: the BaSyx GET payload is a test fixture (Task 6) and must apply cleanly onto its reference model except for the Blob (raw text is not Base64 → `ValueOnlyMappingException` at `Lib`, by design: silently decoding garbage would corrupt data) and the dropped `referredSemanticId`. For PATCH against BaSyx, phase 4 must use `ValueOnlyMapper.forVersion(V3_0).withPropertyValuesAsStrings(true).withLegacyAnnotationKey(true)`, patch per element (annotated relationships, collections and entities with **all** their children), and cannot patch lists or whole submodels — phase 4 integration tests must take that into account.
 
 ### Feign fact for phase 4 (found while writing Task 7)
 
-Feign's default client (`Client.Default`, `HttpURLConnection`; also used by `InsecureClient`) rejects PATCH: `feign.RetryableException: Invalid HTTP method: PATCH`. Phase 3 therefore tests the `ValueOnly` encoder with `POST …/invoke/$value`. Phase 4 must switch the core Feign factory to a client that supports PATCH (e.g. `feign-java11`'s `Http2Client` or `feign-hc5`) before adding any `patch…` method. Task 8 records this in the spec.
+Feign's default client (`Client.Default`, `HttpURLConnection`; also used by `InsecureClient`) rejects PATCH: `feign.RetryableException: Invalid HTTP method: PATCH`. Phase 3 therefore tests the `ValueOnly` encoder with `POST …/invoke/$value`.
+
+Decision for phase 4 (recorded in the spec by Task 8; **phase 3 adds no dependency and changes no client code**): before adding any `patch…` method, phase 4 switches the core Feign factory to **`feign-hc5`** (`feign.hc5.ApacheHttp5Client`, Apache HttpClient 5). `feign-hc5` becomes a new core dependency, pinned to `${feign.version}` in the root `<dependencyManagement>` like `feign-core`, `feign-jackson` and `feign-slf4j` (and in the phase 7 BOM). `InsecureClient` (trust-all SSL) is rebuilt on HttpClient 5: an `SSLContext` with a trust-all `X509TrustManager` and `NoopHostnameVerifier`. Connect and read timeouts keep coming from `AasClientConfig`.
 
 ## File structure
 
@@ -156,7 +160,7 @@ Every "Run" step below uses this pattern (no `-q`, so the test counts are visibl
 mvn -pl aas.clients.core -am test -Dtest=<TestClass> -Dsurefire.failIfNoSpecifiedTests=false -Dgpg.skip=true 2>&1 | grep -E 'Tests run:|FAIL|ERROR|BUILD' | tail -15
 ```
 
-"Expected: N tests pass" means the last `Tests run:` line reports `Tests run: N, Failures: 0, Errors: 0, Skipped: 0` and the output ends with `BUILD SUCCESS`. Before this phase, `aas.clients.core` has 147 tests; after it, 302.
+"Expected: N tests pass" means the last `Tests run:` line reports `Tests run: N, Failures: 0, Errors: 0, Skipped: 0` and the output ends with `BUILD SUCCESS`. Before this phase, `aas.clients.core` has 147 tests; after it, 305.
 
 ---
 
@@ -1927,6 +1931,31 @@ class ValueOnlyMapperWriteTest {
     }
 
     @Test
+    void writesAnnotationsUnderTheKeyAnnotationsByDefault() {
+        var values = mapper.toValueOnly(annotatedRelationship("A"));
+
+        assertThat(mapper.legacyAnnotationKey()).isFalse();
+        assertThat(values.root().has("annotations")).isTrue();
+        assertThat(values.root().has("annotation")).isFalse();
+        assertThat(values.get("annotations.Weight").asInt()).isEqualTo(7);
+    }
+
+    @Test
+    void canWriteTheLegacyAnnotationKeyForServersThatNeedIt() {
+        var legacy = ValueOnlyMapper.forVersion(ApiVersion.V3_0).withLegacyAnnotationKey(true);
+        var values = legacy.toValueOnly(allTypes());
+
+        assertThat(legacy.legacyAnnotationKey()).isTrue();
+        assertThat(legacy.withPropertyValuesAsStrings(true).legacyAnnotationKey()).isTrue();
+        assertThat(mapper.withPropertyValuesAsStrings(true).withLegacyAnnotationKey(true).propertyValuesAsStrings())
+                .isTrue();
+        assertThat(values.get("ARel").has("annotations")).isFalse();
+        assertThat(values.get("ARel.annotation[1].Weight").asInt()).isEqualTo(7);
+        assertThat(mapper.withLegacyAnnotationKey(true).toValueOnly(annotatedRelationship("A")).toJson())
+                .endsWith("\"annotation\":{\"AppliedRule\":\"TechnicalCurrentFlowDirection\",\"Weight\":7}}");
+    }
+
+    @Test
     void writesAnEmptyObjectForASubmodelWithoutElements() {
         assertThat(mapper.toValueOnly(new DefaultSubmodel.Builder().id("urn:x:empty").build()).toJson())
                 .isEqualTo("{}");
@@ -2030,10 +2059,12 @@ final class ValueOnlySerializer {
 
     private final ApiVersion version;
     private final boolean propertyValuesAsStrings;
+    private final boolean legacyAnnotationKey;
 
-    ValueOnlySerializer(ApiVersion version, boolean propertyValuesAsStrings) {
+    ValueOnlySerializer(ApiVersion version, boolean propertyValuesAsStrings, boolean legacyAnnotationKey) {
         this.version = version;
         this.propertyValuesAsStrings = propertyValuesAsStrings;
+        this.legacyAnnotationKey = legacyAnnotationKey;
     }
 
     /** Operations, Capabilities and lists of them have no ValueOnly form. */
@@ -2186,11 +2217,12 @@ final class ValueOnlySerializer {
         return new ValueNode.ObjectValue(firstAndSecond(relationship));
     }
 
+    /** {@code annotations}, or the pre-V3.0.2 key {@code annotation} if requested; the shape follows the version. */
     private ValueNode annotated(AnnotatedRelationshipElement annotated, IdShortPath path) {
         var members = firstAndSecond(annotated);
         var annotations = elements(annotated.getAnnotations(), path);
         if (annotations.size() > 0) {
-            members.put("annotations", versionedObject(annotations));
+            members.put(legacyAnnotationKey ? "annotation" : "annotations", versionedObject(annotations));
         }
         return new ValueNode.ObjectValue(members);
     }
@@ -2289,6 +2321,7 @@ import java.util.Objects;
  *
  * <p><b>Versions:</b> V3.0 writes Entity {@code statements} and AnnotatedRelationshipElement
  * {@code annotations} as lists of one-member objects, V3.1 and later as one object.
+ * {@link #withLegacyAnnotationKey(boolean)} writes the key {@code annotation} instead.
  *
  * <p>Instances are immutable and thread-safe.
  */
@@ -2296,22 +2329,27 @@ public final class ValueOnlyMapper {
 
     private final ApiVersion apiVersion;
     private final boolean propertyValuesAsStrings;
+    private final boolean legacyAnnotationKey;
     private final ValueOnlySerializer serializer;
 
-    private ValueOnlyMapper(ApiVersion apiVersion, boolean propertyValuesAsStrings) {
+    private ValueOnlyMapper(ApiVersion apiVersion, boolean propertyValuesAsStrings, boolean legacyAnnotationKey) {
         this.apiVersion = Objects.requireNonNull(apiVersion, "apiVersion");
         this.propertyValuesAsStrings = propertyValuesAsStrings;
-        this.serializer = new ValueOnlySerializer(apiVersion, propertyValuesAsStrings);
+        this.legacyAnnotationKey = legacyAnnotationKey;
+        this.serializer = new ValueOnlySerializer(apiVersion, propertyValuesAsStrings, legacyAnnotationKey);
     }
 
-    /** Mapper for {@link ApiVersion#latest()} with typed property values. */
+    /** Mapper for {@link ApiVersion#latest()} with typed property values and the key {@code annotations}. */
     public static ValueOnlyMapper create() {
         return forVersion(ApiVersion.latest());
     }
 
-    /** Mapper that writes the ValueOnly form of {@code apiVersion}, with typed property values. */
+    /**
+     * Mapper that writes the ValueOnly form of {@code apiVersion}, with typed property values and the key
+     * {@code annotations}.
+     */
     public static ValueOnlyMapper forVersion(ApiVersion apiVersion) {
-        return new ValueOnlyMapper(apiVersion, false);
+        return new ValueOnlyMapper(apiVersion, false, false);
     }
 
     /**
@@ -2320,7 +2358,18 @@ public final class ValueOnlyMapper {
      * BaSyx 2.0.0-milestone-15, whose {@code PATCH …/$value} answers 500 to a JSON number or boolean.
      */
     public ValueOnlyMapper withPropertyValuesAsStrings(boolean propertyValuesAsStrings) {
-        return new ValueOnlyMapper(apiVersion, propertyValuesAsStrings);
+        return new ValueOnlyMapper(apiVersion, propertyValuesAsStrings, legacyAnnotationKey);
+    }
+
+    /**
+     * Copy of this mapper that writes the annotations of an AnnotatedRelationshipElement under the key
+     * {@code annotation} (before V3.0.2) instead of {@code annotations}; their shape still follows the API
+     * version. The spec requires {@code annotations}; use this only for servers that need the old key, such as
+     * BaSyx 2.0.0-milestone-15, whose {@code PATCH …/$value} answers 500 to {@code annotations}. Reading
+     * accepts both keys whatever this option says.
+     */
+    public ValueOnlyMapper withLegacyAnnotationKey(boolean legacyAnnotationKey) {
+        return new ValueOnlyMapper(apiVersion, propertyValuesAsStrings, legacyAnnotationKey);
     }
 
     public ApiVersion apiVersion() {
@@ -2329,6 +2378,10 @@ public final class ValueOnlyMapper {
 
     public boolean propertyValuesAsStrings() {
         return propertyValuesAsStrings;
+    }
+
+    public boolean legacyAnnotationKey() {
+        return legacyAnnotationKey;
     }
 
     /**
@@ -2370,7 +2423,7 @@ public final class ValueOnlyMapper {
 - [ ] **Step 6: Run the test to verify it passes**
 
 Run: `mvn -pl aas.clients.core -am test -Dtest=ValueOnlyMapperWriteTest -Dsurefire.failIfNoSpecifiedTests=false -Dgpg.skip=true 2>&1 | grep -E 'Tests run:|FAIL|ERROR|BUILD' | tail -15`
-Expected: 14 tests pass.
+Expected: 16 tests pass.
 
 - [ ] **Step 7: Commit**
 
@@ -2536,6 +2589,22 @@ class ValueOnlyMapperApplyTest {
         assertThat(weight(fromList)).isEqualTo("9");
         assertThat(((Property) fromList.getAnnotations().get(0)).getValue()).isEqualTo("R");
         assertThat(weight(mapper.applyValues(annotatedRelationship("A"), ValueOnly.parse(basyxForm)))).isEqualTo("10");
+    }
+
+    @Test
+    void roundTripsTheLegacyAnnotationKey() {
+        var changed = mapper.applyValues(annotatedRelationship("A"), ValueOnly.parse("{\"annotations\":{\"Weight\":8}}"));
+
+        for (var version : ApiVersion.values()) {
+            var legacy = ValueOnlyMapper.forVersion(version).withLegacyAnnotationKey(true);
+            var written = legacy.toValueOnly(changed);
+
+            assertThat(written.root().has("annotation")).as(version.toString()).isTrue();
+            assertThat(legacy.applyValues(annotatedRelationship("A"), written)).as(version.toString()).isEqualTo(changed);
+            assertThat(legacy.applyValues(allTypes(), legacy.toValueOnly(allTypes()))).as(version.toString())
+                    .isEqualTo(allTypes());
+        }
+        assertThat(weight(changed)).isEqualTo("8");
     }
 
     private static String weight(AnnotatedRelationshipElement element) {
@@ -3063,7 +3132,8 @@ import java.util.Objects;
  * longer than the reference throw {@link ValueOnlyMappingException} with the idShort path.
  *
  * <p><b>Versions:</b> V3.0 writes Entity {@code statements} and AnnotatedRelationshipElement
- * {@code annotations} as lists of one-member objects, V3.1 and later as one object. Reading accepts both
+ * {@code annotations} as lists of one-member objects, V3.1 and later as one object.
+ * {@link #withLegacyAnnotationKey(boolean)} writes the key {@code annotation} instead. Reading accepts both
  * forms on every version, plus BaSyx's legacy {@code annotation} key and Property values sent as strings.
  *
  * <p>Instances are immutable and thread-safe.
@@ -3072,23 +3142,28 @@ public final class ValueOnlyMapper {
 
     private final ApiVersion apiVersion;
     private final boolean propertyValuesAsStrings;
+    private final boolean legacyAnnotationKey;
     private final ValueOnlySerializer serializer;
     private final ValueOnlyApplier applier = new ValueOnlyApplier();
 
-    private ValueOnlyMapper(ApiVersion apiVersion, boolean propertyValuesAsStrings) {
+    private ValueOnlyMapper(ApiVersion apiVersion, boolean propertyValuesAsStrings, boolean legacyAnnotationKey) {
         this.apiVersion = Objects.requireNonNull(apiVersion, "apiVersion");
         this.propertyValuesAsStrings = propertyValuesAsStrings;
-        this.serializer = new ValueOnlySerializer(apiVersion, propertyValuesAsStrings);
+        this.legacyAnnotationKey = legacyAnnotationKey;
+        this.serializer = new ValueOnlySerializer(apiVersion, propertyValuesAsStrings, legacyAnnotationKey);
     }
 
-    /** Mapper for {@link ApiVersion#latest()} with typed property values. */
+    /** Mapper for {@link ApiVersion#latest()} with typed property values and the key {@code annotations}. */
     public static ValueOnlyMapper create() {
         return forVersion(ApiVersion.latest());
     }
 
-    /** Mapper that writes the ValueOnly form of {@code apiVersion}, with typed property values. */
+    /**
+     * Mapper that writes the ValueOnly form of {@code apiVersion}, with typed property values and the key
+     * {@code annotations}.
+     */
     public static ValueOnlyMapper forVersion(ApiVersion apiVersion) {
-        return new ValueOnlyMapper(apiVersion, false);
+        return new ValueOnlyMapper(apiVersion, false, false);
     }
 
     /**
@@ -3097,7 +3172,18 @@ public final class ValueOnlyMapper {
      * BaSyx 2.0.0-milestone-15, whose {@code PATCH …/$value} answers 500 to a JSON number or boolean.
      */
     public ValueOnlyMapper withPropertyValuesAsStrings(boolean propertyValuesAsStrings) {
-        return new ValueOnlyMapper(apiVersion, propertyValuesAsStrings);
+        return new ValueOnlyMapper(apiVersion, propertyValuesAsStrings, legacyAnnotationKey);
+    }
+
+    /**
+     * Copy of this mapper that writes the annotations of an AnnotatedRelationshipElement under the key
+     * {@code annotation} (before V3.0.2) instead of {@code annotations}; their shape still follows the API
+     * version. The spec requires {@code annotations}; use this only for servers that need the old key, such as
+     * BaSyx 2.0.0-milestone-15, whose {@code PATCH …/$value} answers 500 to {@code annotations}. Reading
+     * accepts both keys whatever this option says.
+     */
+    public ValueOnlyMapper withLegacyAnnotationKey(boolean legacyAnnotationKey) {
+        return new ValueOnlyMapper(apiVersion, propertyValuesAsStrings, legacyAnnotationKey);
     }
 
     public ApiVersion apiVersion() {
@@ -3106,6 +3192,10 @@ public final class ValueOnlyMapper {
 
     public boolean propertyValuesAsStrings() {
         return propertyValuesAsStrings;
+    }
+
+    public boolean legacyAnnotationKey() {
+        return legacyAnnotationKey;
     }
 
     /**
@@ -3205,7 +3295,7 @@ public final class ValueOnlyMapper {
 - [ ] **Step 5: Run the tests to verify they pass**
 
 Run: `mvn -pl aas.clients.core -am test -Dtest='ValueOnlyMapperApplyTest,ValueOnlyMapperWriteTest' -Dsurefire.failIfNoSpecifiedTests=false -Dgpg.skip=true 2>&1 | grep -E 'Tests run:|FAIL|ERROR|BUILD' | tail -15`
-Expected: 55 tests pass (`ValueOnlyMapperApplyTest` 41: 13 plain tests, 3 versions, 25 rejected payloads; `ValueOnlyMapperWriteTest` 14).
+Expected: 58 tests pass (`ValueOnlyMapperApplyTest` 42: 14 plain tests, 3 versions, 25 rejected payloads; `ValueOnlyMapperWriteTest` 16).
 
 - [ ] **Step 6: Commit**
 
@@ -3680,6 +3770,9 @@ class ValueOnlyFixturesTest {
         assertThat(basyxMapper.toValueOnly(element(reference, "Coll")).toJson())
                 .isEqualTo("{\"Inner\":\"2.5\",\"Nested\":{\"Deep\":\"false\"}}");
         assertThat(basyxMapper.toValueOnly(element(reference, "RangeInt")).toJson()).isEqualTo("{\"min\":3,\"max\":15}");
+        var annotated = basyxMapper.withLegacyAnnotationKey(true).toValueOnly(element(reference, "ARel"));
+        assertThat(annotated.get("annotation").toJson())
+                .isEqualTo("[{\"AppliedRule\":\"TechnicalCurrentFlowDirection\"},{\"Weight\":\"7\"}]");
     }
 }
 ```
@@ -3955,7 +4048,7 @@ Replace everything from the heading `### 3.7 ValueOnly` up to (not including) th
 ValueOnly ("Format Value") is defined in IDTA-01002 Part 2 clause 11.4 for V3.0 and in IDTA-01001 Part 1 ("Format Value (Value-Only Serialization) in JSON") from V3.1 on. The JSON alone is ambiguous (for example `{"min":1,"max":2}` may be a `Range` or a collection of two properties). Core therefore provides two ways to handle it, in package `org.eclipse.slm.aas.clients.core.valueonly` (aas4j 2.0.2 has no ValueOnly support, so it is implemented in core):
 
 1. **Generic (default):** `ValueOnly` is an immutable wrapper around a root `ValueNode` with `parse(String)`, `toJson()`, `root()`, and `get(String)`/`find(String)` by idShort path (`"a.b[0].c"`, `"[1]"` for a root list; purely structural navigation). `ValueNode` is a sealed tree of records: `ObjectValue` (keeps member order, equality ignores it), `ListValue`, `ScalarValue` (`TextValue`, `NumberValue` with an exact `BigDecimal`, `BooleanValue`) and `NullValue`, with `get(String)`, `get(int)`, `find`, `has`, `size`, `isObject()` …, `asText()`, `asInt()`, `asLong()`, `asBigInteger()`, `asDecimal()`, `asDouble()` and `asBoolean()`. The numeric and boolean accessors also parse text, because BaSyx sends every property value as a string. A package-private Jackson streaming codec keeps numbers exact and rejects duplicate keys. `ValueNode` and `ValueOnly` depend neither on Feign nor on aas4j. This always works.
-2. **Typed:** `ValueOnlyMapper` (immutable; `create()` for the latest version, `forVersion(ApiVersion)`, `withPropertyValuesAsStrings(boolean)`):
+2. **Typed:** `ValueOnlyMapper` (immutable; `create()` for the latest version, `forVersion(ApiVersion)`, `withPropertyValuesAsStrings(boolean)`, `withLegacyAnnotationKey(boolean)`):
    - `toValueOnly(Submodel)` gives the object keyed by idShort, `toValueOnly(SubmodelElement)` the **bare** value of one element (`5000`, not `{"idShort": 5000}`; spec and BaSyx agree), `toValueOnly(List<? extends SubmodelElement>)` one object keyed by idShort (operation arguments).
    - `applyValues(Submodel | T extends SubmodelElement | List<? extends SubmodelElement>, ValueOnly)` merges the values onto a **deep copy** of a reference model and never modifies the reference. The reference must have the full element structure: a normal GET or a template. `$metadata` is not enough for submodels, collections, lists, entities and annotated relationships, because format "Metadata" leaves out their children.
    - Errors: `ValueOnlyMappingException` with `getIdShortPath()` (e.g. `Coll.L[1]`; empty for the root) for unknown idShorts, unknown members of composite values, keys of Operations/Capabilities, JSON types that do not fit, invalid `xs:` values, invalid Base64 or references, and lists longer than the reference. Members missing from the payload keep their reference value; JSON `null` clears a value.
@@ -3964,19 +4057,44 @@ Rules (details and sources in the phase 3 plan):
 
 - Property and Range values get the JSON type of their `valueType`: numeric `xs:` types → number, `xs:boolean` → boolean (`1`/`0` converted), everything else → string. `INF`/`NaN` cannot be written. JSON numbers are read back as exact integer digits (integer types), plain decimals (`xs:decimal`) or `BigDecimal.toString()` (`xs:double`/`xs:float`); JSON strings are accepted for every type but validated for numeric and boolean types.
 - Inside objects, elements without a value, Operations and Capabilities are left out; collections and lists are always written (`{}`/`[]`). Inside lists every item is written (`null` for a Property without value) so that indices stay stable (V3.2 rule, applied to all versions). A list of Operations is left out.
-- MultiLanguageProperty: `[{"de":"…"},{"en":"…"}]` (reading also accepts one object with several languages). File/Blob: `{"contentType","value"}`, Blob value Base64, missing parts left out. References in format "Normal". Entity `globalAssetId` is a string; `specificAssetIds` are written as `{"<name>":"<value>"}` plus `externalSubjectId` when set and read in that form or in format "Normal".
+- MultiLanguageProperty: `[{"de":"…"},{"en":"…"}]` (reading also accepts one object with several languages). File/Blob: `{"contentType","value"}`, Blob value Base64, missing parts left out. References in format "Normal". Entity `globalAssetId` is a string; `specificAssetIds` are written as `{"<name>":"<value>"}` plus `externalSubjectId` when set and read in that form or in format "Normal". This is a deliberate decision: it follows the OpenAPI schemas (`SpecificAssetIdValue`) and BaSyx, not the Part 1 text, which describes format "Normal" (BaSyx misreads that form on PATCH).
 - **Versions:** V3.0 writes Entity `statements` and AnnotatedRelationshipElement `annotations` as lists of one-member objects; V3.1 and later as one object. Reading accepts both on every version, plus the legacy key `annotation`. The mapper gets the version as a parameter because the client knows its active `ApiVersion`; the payload cannot tell.
 - `withPropertyValuesAsStrings(true)` writes `"5000"` instead of `5000`, for servers that reject typed values (BaSyx milestone-15).
+- `withLegacyAnnotationKey(true)` writes AnnotatedRelationshipElement annotations under the pre-V3.0.2 key `annotation` instead of `annotations`, in the shape of the API version, for servers that need it (BaSyx milestone-15). Off by default; reading accepts both keys either way.
 - Feign: `AasDecoder` decodes a `ValueOnly` return type, `AasJsonEncoder` writes `ValueOnly` bodies (see 3.9).
 
 Covered element types: Property, MultiLanguageProperty, Range, File, Blob, ReferenceElement, RelationshipElement, AnnotatedRelationshipElement, Entity, SubmodelElementCollection, SubmodelElementList, BasicEventElement. Operation and Capability have no values in the ValueOnly format.
 
-**BaSyx milestone-15 deviations (relevant for phase 4 tests):** `GET /submodels/{id}/$value` answers 500 if the submodel contains an Operation or Capability; Property values are always strings and `null` is sent for missing values; Blob values are raw text, not Base64 (the mapper rejects them); `referredSemanticId` is dropped; ARE uses the key `annotation` and Entity `statements` the V3.0 list form. `PATCH …/$value` accepts only string property values, needs all children of collections, entities and annotated relationships (and partially applies failed requests), cannot patch lists (501/500), misreads Normal-form specific asset ids, and `PATCH /submodels/{id}/$value` expects normal SubmodelElements and replaces all elements.
+**BaSyx milestone-15 deviations (relevant for phase 4 tests):** `GET /submodels/{id}/$value` answers 500 if the submodel contains an Operation or Capability; Property values are always strings and `null` is sent for missing values; Blob values are raw text, not Base64 (the mapper rejects them); `referredSemanticId` is dropped; ARE uses the key `annotation` and Entity `statements` the V3.0 list form. `PATCH …/$value` accepts only string property values and only the key `annotation`, needs all children of collections, entities and annotated relationships (and partially applies failed requests), cannot patch lists (501/500), misreads Normal-form specific asset ids, and `PATCH /submodels/{id}/$value` expects normal SubmodelElements and replaces all elements. Phase 4 patches BaSyx per element with `ValueOnlyMapper.forVersion(V3_0).withPropertyValuesAsStrings(true).withLegacyAnnotationKey(true)`.
 
-**Phase 4 prerequisite:** Feign's default client (`HttpURLConnection`, also used by `InsecureClient`) rejects `PATCH` ("Invalid HTTP method: PATCH"). Before adding `patch…` methods, the core Feign factory must use a client that supports PATCH (e.g. `feign-java11` or `feign-hc5`).
+**Phase 4 prerequisite (HTTP client for PATCH):** Feign's default client (`HttpURLConnection`, also used by `InsecureClient`) rejects `PATCH` ("Invalid HTTP method: PATCH"). Before adding `patch…` methods, phase 4 switches the core Feign factory to **`feign-hc5`** (`ApacheHttp5Client`, Apache HttpClient 5). `InsecureClient` (trust-all SSL) is rebuilt on HttpClient 5: an `SSLContext` with a trust-all `X509TrustManager` and `NoopHostnameVerifier`. Connect and read timeouts keep coming from `AasClientConfig`. `feign-hc5` is a new core dependency from phase 4 on (see section 2).
 ```
 
-- [ ] **Step 2: Fix the operation paths (section 3.8)**
+- [ ] **Step 2: Record `feign-hc5` as a phase 4 core dependency (sections 2 and 5)**
+
+In section 2, make these three replacements:
+
+- In the BOM paragraph, replace `` (`feign-core`, `feign-jackson`, and `feign-form` once added) `` with `` (`feign-core`, `feign-jackson`, and `feign-form` and `feign-hc5` once added) ``.
+- In the bullet that starts with `- Feign versions are pinned in the root`, replace `` (`feign-core`, `feign-jackson`, `feign-slf4j` at `${feign.version}`) `` with `` (`feign-core`, `feign-jackson`, `feign-slf4j` at `${feign.version}`; `feign-hc5` is added there in phase 4) ``.
+- In the bullet that starts with `- Dependencies of `core`:`, replace the sentence `` `feign-form` is added in phase 4 together with the first multipart endpoint. `` with:
+
+```markdown
+`feign-form` is added in phase 4 together with the first multipart endpoint, and `feign-hc5` (Apache HttpClient 5) in phase 4 together with the first PATCH endpoint, because Feign's default client rejects PATCH (see 3.7).
+```
+
+In section 5, replace the phase 4 item
+
+```markdown
+4. **Service clients:** `submodel-service`, `shell-service`; adds `Modifiers` to core (moved here from phase 1), `$attachment` and multipart (`feign-form`), `$value`/`$metadata`, and operation invocation on top of the generic async types.
+```
+
+with
+
+```markdown
+4. **Service clients:** `submodel-service`, `shell-service`; adds `Modifiers` to core (moved here from phase 1), `$attachment` and multipart (`feign-form`), `$value`/`$metadata`, and operation invocation on top of the generic async types. Switches the core Feign client to `feign-hc5` (PATCH support) and rebuilds `InsecureClient` on HttpClient 5 (trust-all `SSLContext`, `NoopHostnameVerifier`; timeouts from `AasClientConfig`).
+```
+
+- [ ] **Step 3: Fix the operation paths (section 3.8)**
 
 Replace the bullet
 
@@ -3990,7 +4108,7 @@ with
 - ValueOnly variants: `…/invoke/$value`, `…/invoke-async/$value` (body `OperationRequestValueOnly`: `inputArguments`/`inoutputArguments` are ValueOnly objects keyed by idShort, see `ValueOnlyMapper.toValueOnly(List)`), `…/operation-results/{handleId}/$value`. The path segment is `invoke`, not `$invoke`.
 ```
 
-- [ ] **Step 3: Record the decoder behaviour (section 3.9)**
+- [ ] **Step 4: Record the decoder behaviour (section 3.9)**
 
 In the paragraph that starts with `The default decoder (`AasDecoder`) hands`, replace the sentence ending ` and everything else to Jackson with the AAS mapper.` so that the paragraph's first two sentences read:
 
@@ -4000,7 +4118,7 @@ The default decoder (`AasDecoder`) hands `byte[]`, `String` and `InputStream` re
 
 Leave the rest of the paragraph (from `` `InputStream` results are buffered in memory`` on) unchanged.
 
-- [ ] **Step 4: Update the unit-test level (section 4)**
+- [ ] **Step 5: Update the unit-test level (section 4)**
 
 Replace the line
 
@@ -4014,12 +4132,12 @@ with
 3. **Unit tests**: ValueOnly tree, JSON codec and idShort paths; `ValueOnlyMapper` write and apply round trips for all element types on every API version, error cases, and fixtures from the IDTA-01001/IDTA-01002 examples and from recorded BaSyx milestone-15 responses (`aas.clients.core/src/test/resources/valueonly/`); profile URI parsing, profile catalog, paging.
 ```
 
-- [ ] **Step 5: Run the whole build**
+- [ ] **Step 6: Run the whole build**
 
 Run: `mvn clean verify -Dgpg.skip=true 2>&1 | grep -E 'Tests run:.*Fail|Reactor Summary|SUCCESS|FAILURE|BUILD' | tail -25`
-Expected: the reactor summary lists `SUCCESS` for every module and ends with `BUILD SUCCESS`; the `aas.clients.core` line `Tests run: 302, Failures: 0, Errors: 0, Skipped: 0`. This needs Docker and takes several minutes.
+Expected: the reactor summary lists `SUCCESS` for every module and ends with `BUILD SUCCESS`; the `aas.clients.core` line `Tests run: 305, Failures: 0, Errors: 0, Skipped: 0`. This needs Docker and takes several minutes.
 
-- [ ] **Step 6: Check that no attribution slipped into commits and nothing unrelated was committed**
+- [ ] **Step 7: Check that no attribution slipped into commits and nothing unrelated was committed**
 
 Run: `git log main..HEAD --format=%B | grep -ci -E 'co-authored-by|generated with|claude'`
 Expected: `0`
@@ -4027,7 +4145,7 @@ Expected: `0`
 Run: `git status --short`
 Expected: only `?? .claude/` and `?? docs/superpowers/plans/2026-09-17-aas-operation-invoke.md` (plus the spec, until the next step commits it).
 
-- [ ] **Step 7: Commit**
+- [ ] **Step 8: Commit**
 
 ```bash
 git add docs/superpowers/specs/2026-12-03-aas-clients-redesign-design.md
