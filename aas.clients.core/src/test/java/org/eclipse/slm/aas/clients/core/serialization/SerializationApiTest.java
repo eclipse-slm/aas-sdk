@@ -47,4 +47,13 @@ class SerializationApiTest {
         assertThat(json.contentType()).startsWith("application/json");
         wm.verify(getRequestedFor(urlEqualTo("/serialization")).withHeader("Accept", equalTo("application/json")));
     }
+
+    @Test
+    void emptyIdListsAreNotSent() {
+        wm.stubFor(get(urlPathEqualTo("/serialization")).willReturn(okJson("{}")));
+
+        api().generateSerialization(List.of(), List.of(), true, SerializationFormat.JSON.mediaType(ApiVersion.V3_0));
+
+        wm.verify(getRequestedFor(urlEqualTo("/serialization?includeConceptDescriptions=true")));
+    }
 }

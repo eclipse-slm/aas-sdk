@@ -7,6 +7,7 @@ import feign.form.FormEncoder;
 import org.eclipse.slm.aas.clients.core.attachment.Attachment;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URLDecoder;
 import java.nio.charset.Charset;
 import java.util.Collection;
@@ -60,16 +61,32 @@ public final class AttachmentCodec {
     /**
      * Builds an attachment from a successful download response: the whole body, the {@code Content-Type}
      * header and the file name from {@code Content-Disposition} ({@code filename*} preferred over
-     * {@code filename}). The response is not closed; Feign closes it after decoding.
+     * {@code filename}; sanitized, see {@link #fileName(String)}). The body is buffered completely in memory.
      */
     public static Attachment fromResponse(Response response) throws IOException {
-        var bytes = response.body() == null ? new byte[0] : response.body().asInputStream().readAllBytes();
-        return Attachment.of(bytes, header(response, "Content-Type"),
-                fileName(header(response, "Content-Disposition")));
+        var contentType = header(response, "Content-Type");
+        var fileName = fileName(header(response, "Content-Disposition"));
+        if (response.body() == null) {
+            return Attachment.of(new byte[0], contentType, fileName);
+        }
+        try {
+            // reads the stream once into the attachment's own array (no defensive copy)
+            return Attachment.of(response.body().asInputStream(), contentType, fileName);
+        } catch (UncheckedIOException e) {
+            throw e.getCause();
+        }
     }
 
-    /** Extracts the file name of a {@code Content-Disposition} header value, or {@code null}. */
+    /**
+     * Extracts the file name of a {@code Content-Disposition} header value, or {@code null}. The server-supplied
+     * name is reduced to a plain file name: only the part after the last {@code /} or {@code \} is kept and
+     * control characters are removed; {@code null} if nothing usable remains (empty, {@code .} or {@code ..}).
+     */
     static String fileName(String contentDisposition) {
+        return sanitize(rawFileName(contentDisposition));
+    }
+
+    private static String rawFileName(String contentDisposition) {
         if (contentDisposition == null) {
             return null;
         }
@@ -87,6 +104,16 @@ public final class AttachmentCodec {
             return plain.group(1) != null ? plain.group(1).replaceAll("\\\\(.)", "$1") : plain.group(2);
         }
         return null;
+    }
+
+    private static String sanitize(String fileName) {
+        if (fileName == null) {
+            return null;
+        }
+        var base = fileName.substring(Math.max(fileName.lastIndexOf('/'), fileName.lastIndexOf('\\')) + 1);
+        var clean = base.codePoints().filter(c -> !Character.isISOControl(c))
+                .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append).toString().strip();
+        return clean.isEmpty() || clean.equals(".") || clean.equals("..") ? null : clean;
     }
 
     private static String header(Response response, String name) {

@@ -123,4 +123,54 @@ class AttachmentCodecTest {
         assertThat(AttachmentCodec.fileName("attachment")).isNull();
         assertThat(AttachmentCodec.fileName(null)).isNull();
     }
+
+    @Test
+    void sanitizesServerSuppliedFileNames() {
+        assertThat(AttachmentCodec.fileName("attachment; filename=\"../../etc/passwd\"")).isEqualTo("passwd");
+        assertThat(AttachmentCodec.fileName("attachment; filename=\"C:\\\\temp\\\\evil.exe\"")).isEqualTo("evil.exe");
+        assertThat(AttachmentCodec.fileName("attachment; filename*=UTF-8''..%2F..%2Fx.pdf")).isEqualTo("x.pdf");
+        assertThat(AttachmentCodec.fileName("attachment; filename*=UTF-8''a%0D%0Ab%00c.txt")).isEqualTo("abc.txt");
+        assertThat(AttachmentCodec.fileName("attachment; filename=\"dir/\"")).isNull();
+        assertThat(AttachmentCodec.fileName("attachment; filename=\"..\"")).isNull();
+        assertThat(AttachmentCodec.fileName("attachment; filename=\".\"")).isNull();
+        assertThat(AttachmentCodec.fileName("attachment; filename*=UTF-8''%E2%82%AC.pdf")).isEqualTo("\u20ac.pdf");
+    }
+
+    @Test
+    void downloadUsesSanitizedFileName() {
+        wm.stubFor(get("/files/Evil/attachment").willReturn(aResponse().withStatus(200)
+                .withHeader("Content-Disposition", "attachment; filename=\"../secret/x.bin\"")
+                .withBody(new byte[] {1})));
+
+        assertThat(api().get("Evil").fileName()).contains("x.bin");
+    }
+
+    @Test
+    void uploadsNonAsciiFileNamesAsUtf8() {
+        wm.stubFor(put("/files/Doc/attachment").willReturn(noContent()));
+        var attachment = Attachment.of(new byte[] {1}, "application/pdf", "Prüfbericht €.pdf");
+
+        api().put("Doc", AttachmentCodec.requireFileName(attachment), AttachmentCodec.toFormData(attachment));
+
+        var body = wm.findAll(putRequestedFor(urlEqualTo("/files/Doc/attachment"))).get(0).getBody();
+        var utf8 = "Prüfbericht €.pdf".getBytes(StandardCharsets.UTF_8);
+        // the fileName field and the filename parameter of the file part both carry the UTF-8 bytes
+        assertThat(indexOf(body, utf8, 0)).isNotNegative();
+        assertThat(indexOf(body, utf8, indexOf(body, utf8, 0) + 1)).isNotNegative();
+        wm.verify(putRequestedFor(urlEqualTo("/files/Doc/attachment"))
+                .withRequestBodyPart(aMultipart().withName("fileName").withBody(equalTo("Prüfbericht €.pdf")).build()));
+    }
+
+    private static int indexOf(byte[] haystack, byte[] needle, int from) {
+        outer:
+        for (var i = from; i <= haystack.length - needle.length; i++) {
+            for (var j = 0; j < needle.length; j++) {
+                if (haystack[i + j] != needle[j]) {
+                    continue outer;
+                }
+            }
+            return i;
+        }
+        return -1;
+    }
 }

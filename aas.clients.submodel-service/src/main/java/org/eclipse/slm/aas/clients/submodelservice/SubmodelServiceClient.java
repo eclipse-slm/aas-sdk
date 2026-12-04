@@ -19,6 +19,7 @@ import org.eclipse.slm.aas.clients.core.http.AasFeignClientFactory;
 import org.eclipse.slm.aas.clients.core.http.AttachmentCodec;
 import org.eclipse.slm.aas.clients.core.http.FeignOptions;
 import org.eclipse.slm.aas.clients.core.http.IdEncoder;
+import org.eclipse.slm.aas.clients.core.http.ModifierChecks;
 import org.eclipse.slm.aas.clients.core.modifier.Modifiers;
 import org.eclipse.slm.aas.clients.core.modifier.Modifiers.Level;
 import org.eclipse.slm.aas.clients.core.operation.OperationRequestValueOnly;
@@ -178,7 +179,7 @@ public class SubmodelServiceClient extends AbstractAasClient {
      * @throws AasClientException                      on HTTP or transport errors
      */
     public Submodel getSubmodel(Modifiers modifiers) {
-        Objects.requireNonNull(modifiers, "modifiers").check("GET /submodel", ALL_LEVELS, true);
+        ModifierChecks.check(modifiers, "GET /submodel", ALL_LEVELS, true);
         require(GET_SUBMODEL);
         return api.getSubmodel(modifiers.levelParameter(), modifiers.extentParameter());
     }
@@ -253,7 +254,7 @@ public class SubmodelServiceClient extends AbstractAasClient {
      * @throws AasClientException                      on HTTP or transport errors
      */
     public ValueOnly getSubmodelValue(Modifiers modifiers) {
-        Objects.requireNonNull(modifiers, "modifiers").check("GET /submodel/$value", ALL_LEVELS, true);
+        ModifierChecks.check(modifiers, "GET /submodel/$value", ALL_LEVELS, true);
         require(GET_SUBMODEL_VALUE);
         return api.getSubmodelValue(modifiers.levelParameter(), modifiers.extentParameter());
     }
@@ -302,7 +303,7 @@ public class SubmodelServiceClient extends AbstractAasClient {
      * @throws AasClientException                      on HTTP or transport errors
      */
     public List<String> getSubmodelPath(Modifiers modifiers) {
-        Objects.requireNonNull(modifiers, "modifiers").check("GET /submodel/$path", ALL_LEVELS, false);
+        ModifierChecks.check(modifiers, "GET /submodel/$path", ALL_LEVELS, false);
         require(GET_SUBMODEL_PATH);
         return api.getSubmodelPath(modifiers.levelParameter());
     }
@@ -330,7 +331,7 @@ public class SubmodelServiceClient extends AbstractAasClient {
      */
     public Page<SubmodelElement> getAllSubmodelElements(PageRequest pageRequest, Modifiers modifiers) {
         Objects.requireNonNull(pageRequest, "pageRequest");
-        Objects.requireNonNull(modifiers, "modifiers").check("GET /submodel/submodel-elements", ALL_LEVELS, true);
+        ModifierChecks.check(modifiers, "GET /submodel/submodel-elements", ALL_LEVELS, true);
         require(GET_ALL_SUBMODEL_ELEMENTS);
         return api.getAllSubmodelElements(pageRequest.limit(), pageRequest.cursor(),
                 modifiers.levelParameter(), modifiers.extentParameter()).toPage();
@@ -398,8 +399,7 @@ public class SubmodelServiceClient extends AbstractAasClient {
      */
     public SubmodelElementsValuePage getAllSubmodelElementsValue(PageRequest pageRequest, Modifiers modifiers) {
         Objects.requireNonNull(pageRequest, "pageRequest");
-        Objects.requireNonNull(modifiers, "modifiers")
-                .check("GET /submodel/submodel-elements/$value", ALL_LEVELS, true);
+        ModifierChecks.check(modifiers, "GET /submodel/submodel-elements/$value", ALL_LEVELS, true);
         require(GET_ALL_SUBMODEL_ELEMENTS_VALUE);
         return api.getAllSubmodelElementsValue(pageRequest.limit(), pageRequest.cursor(),
                 modifiers.levelParameter(), modifiers.extentParameter()).toPage();
@@ -441,8 +441,7 @@ public class SubmodelServiceClient extends AbstractAasClient {
      */
     public Page<String> getAllSubmodelElementsPath(PageRequest pageRequest, Modifiers modifiers) {
         Objects.requireNonNull(pageRequest, "pageRequest");
-        Objects.requireNonNull(modifiers, "modifiers")
-                .check("GET /submodel/submodel-elements/$path", ALL_LEVELS, false);
+        ModifierChecks.check(modifiers, "GET /submodel/submodel-elements/$path", ALL_LEVELS, false);
         require(GET_ALL_SUBMODEL_ELEMENTS_PATH);
         return api.getAllSubmodelElementsPath(pageRequest.limit(), pageRequest.cursor(),
                 modifiers.levelParameter()).toPage();
@@ -489,8 +488,7 @@ public class SubmodelServiceClient extends AbstractAasClient {
      */
     public SubmodelElement getSubmodelElement(String idShortPath, Modifiers modifiers) {
         var path = checkPath(idShortPath);
-        Objects.requireNonNull(modifiers, "modifiers")
-                .check("GET /submodel/submodel-elements/{idShortPath}", ALL_LEVELS, true);
+        ModifierChecks.check(modifiers, "GET /submodel/submodel-elements/{idShortPath}", ALL_LEVELS, true);
         require(GET_SUBMODEL_ELEMENT_BY_PATH);
         return onElement(path, () -> api.getSubmodelElement(path, modifiers.levelParameter(),
                 modifiers.extentParameter()));
@@ -634,8 +632,7 @@ public class SubmodelServiceClient extends AbstractAasClient {
      */
     public ValueOnly getSubmodelElementValue(String idShortPath, Modifiers modifiers) {
         var path = checkPath(idShortPath);
-        Objects.requireNonNull(modifiers, "modifiers")
-                .check("GET /submodel/submodel-elements/{idShortPath}/$value", ALL_LEVELS, true);
+        ModifierChecks.check(modifiers, "GET /submodel/submodel-elements/{idShortPath}/$value", ALL_LEVELS, true);
         require(GET_SUBMODEL_ELEMENT_BY_PATH_VALUE);
         return onElement(path, () -> api.getSubmodelElementValue(path, modifiers.levelParameter(),
                 modifiers.extentParameter()));
@@ -698,8 +695,7 @@ public class SubmodelServiceClient extends AbstractAasClient {
      */
     public List<String> getSubmodelElementPath(String idShortPath, Modifiers modifiers) {
         var path = checkPath(idShortPath);
-        Objects.requireNonNull(modifiers, "modifiers")
-                .check("GET /submodel/submodel-elements/{idShortPath}/$path", ALL_LEVELS, false);
+        ModifierChecks.check(modifiers, "GET /submodel/submodel-elements/{idShortPath}/$path", ALL_LEVELS, false);
         require(GET_SUBMODEL_ELEMENT_BY_PATH_PATH);
         return onElement(path, () -> api.getSubmodelElementPath(path, modifiers.levelParameter()));
     }

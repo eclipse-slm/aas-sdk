@@ -1,7 +1,6 @@
 package org.eclipse.slm.aas.clients.core.modifier;
 
 import java.util.Objects;
-import java.util.Set;
 
 /**
  * Serialization modifiers {@code level} and {@code extent} of the AAS API (IDTA-01002 Part 2). Immutable.
@@ -88,27 +87,5 @@ public record Modifiers(Level level, Extent extent) {
     /** Value of the {@code extent} query parameter, or {@code null} if it is not sent. */
     public String extentParameter() {
         return extent == null ? null : extent.value();
-    }
-
-    /**
-     * Checks these modifiers against what an endpoint allows.
-     *
-     * <p><b>Internal:</b> used by client implementations; not part of the public API and may change without notice.
-     *
-     * @param endpoint      endpoint name for the error message, e.g. {@code GET /submodel/$path}
-     * @param allowedLevels the levels the endpoint accepts (empty: no {@code level} parameter)
-     * @param extentAllowed whether the endpoint accepts {@code extent}
-     * @return these modifiers
-     * @throws IllegalArgumentException if a modifier is set that the endpoint does not accept
-     */
-    public Modifiers check(String endpoint, Set<Level> allowedLevels, boolean extentAllowed) {
-        if (level != null && !allowedLevels.contains(level)) {
-            throw new IllegalArgumentException(endpoint + " does not accept level=" + level.value()
-                    + (allowedLevels.isEmpty() ? "" : "; allowed: " + allowedLevels.stream().map(Level::value).toList()));
-        }
-        if (extent != null && !extentAllowed) {
-            throw new IllegalArgumentException(endpoint + " does not accept extent=" + extent.value());
-        }
-        return this;
     }
 }

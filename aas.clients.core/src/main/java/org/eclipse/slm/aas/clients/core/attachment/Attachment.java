@@ -14,8 +14,12 @@ import java.util.Optional;
  * Immutable.
  *
  * <p>The content is held in memory. {@link #of(InputStream, String, String)} reads the stream completely
- * and closes it; downloads are buffered as well. Feign buffers every request body anyway, so streaming would
- * not save memory for uploads; for very large downloads see the javadoc of the client method.
+ * and closes it. Downloads (attachments, thumbnails and serializations including AASX packages) are buffered
+ * completely in memory as well, so their size is limited by the heap. Feign buffers every request body anyway,
+ * so streaming would not save memory for uploads.
+ *
+ * <p>The file name of a downloaded attachment comes from the server's {@code Content-Disposition} header and is
+ * sanitized: only the part after the last {@code /} or {@code \} is kept and control characters are removed.
  */
 public final class Attachment {
 
@@ -37,6 +41,7 @@ public final class Attachment {
      * @param contentType MIME type, e.g. {@code application/pdf}; {@code null} or blank gives
      *                    {@value #DEFAULT_CONTENT_TYPE}
      * @param fileName    file name such as {@code manual.pdf}, or {@code null}
+     * @throws NullPointerException if {@code content} is {@code null}
      */
     public static Attachment of(byte[] content, String contentType, String fileName) {
         Objects.requireNonNull(content, "content");
@@ -46,6 +51,10 @@ public final class Attachment {
     /**
      * Reads {@code content} completely and closes it.
      *
+     * @param content     the stream to read; closed afterwards
+     * @param contentType MIME type, or {@code null} for {@value #DEFAULT_CONTENT_TYPE}
+     * @param fileName    file name, or {@code null}
+     * @throws NullPointerException if {@code content} is {@code null}
      * @throws UncheckedIOException if the stream cannot be read
      */
     public static Attachment of(InputStream content, String contentType, String fileName) {

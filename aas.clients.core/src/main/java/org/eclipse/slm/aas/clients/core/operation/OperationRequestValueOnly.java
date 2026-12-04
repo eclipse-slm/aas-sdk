@@ -29,13 +29,23 @@ public record OperationRequestValueOnly(
         @JsonProperty("clientTimeoutDuration") @JsonSerialize(using = ToStringSerializer.class)
         Duration clientTimeoutDuration) {
 
+    /**
+     * @throws IllegalArgumentException if {@code clientTimeoutDuration} is zero or negative
+     */
     public OperationRequestValueOnly {
         if (clientTimeoutDuration != null && (clientTimeoutDuration.isNegative() || clientTimeoutDuration.isZero())) {
             throw new IllegalArgumentException("clientTimeoutDuration must be positive, was " + clientTimeoutDuration);
         }
     }
 
-    /** Only input arguments and a timeout. */
+    /**
+     * Only input arguments and a timeout.
+     *
+     * @param inputArguments        values of the input variables, or {@code null}
+     * @param clientTimeoutDuration how long the client waits, or {@code null}
+     * @return the request
+     * @throws IllegalArgumentException if {@code clientTimeoutDuration} is zero or negative
+     */
     public static OperationRequestValueOnly of(ValueOnly inputArguments, Duration clientTimeoutDuration) {
         return new OperationRequestValueOnly(inputArguments, null, clientTimeoutDuration);
     }
