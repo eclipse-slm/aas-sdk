@@ -1,17 +1,292 @@
-{"modelType":"Submodel","id":"urn:aas-sdk:test:sm:fixture","idShort":"Fixture","kind":"Instance",
- "semanticId":{"type":"ExternalReference","keys":[{"type":"GlobalReference","value":"urn:aas-sdk:test:semantic:fixture"}]},
- "submodelElements":[
-  {"modelType":"Property","idShort":"Temperature","valueType":"xs:double","value":"21.5"},
-  {"modelType":"Property","idShort":"Count","valueType":"xs:int","value":"42"},
-  {"modelType":"Property","idShort":"Enabled","valueType":"xs:boolean","value":"true"},
-  {"modelType":"MultiLanguageProperty","idShort":"Name","value":[{"language":"en","text":"Pump"},{"language":"de","text":"Pumpe"}]},
-  {"modelType":"Range","idShort":"Limits","valueType":"xs:int","min":"0","max":"100"},
-  {"modelType":"File","idShort":"Manual","contentType":"application/pdf","value":"/docs/manual.pdf"},
-  {"modelType":"ReferenceElement","idShort":"Ref","value":{"type":"ExternalReference","keys":[{"type":"GlobalReference","value":"urn:x"}]}},
-  {"modelType":"SubmodelElementCollection","idShort":"Nameplate","value":[
-     {"modelType":"Property","idShort":"Serial","valueType":"xs:string","value":"SN-1"},
-     {"modelType":"SubmodelElementCollection","idShort":"Address","value":[{"modelType":"Property","idShort":"City","valueType":"xs:string","value":"Berlin"}]}]},
-  {"modelType":"SubmodelElementList","idShort":"Readings","orderRelevant":true,"typeValueListElement":"Property","valueTypeListElement":"xs:int","value":[
-     {"modelType":"Property","valueType":"xs:int","value":"1"},{"modelType":"Property","valueType":"xs:int","value":"2"}]},
-  {"modelType":"Entity","idShort":"Device","entityType":"SelfManagedEntity","globalAssetId":"urn:asset:1","statements":[{"modelType":"Property","idShort":"Status","valueType":"xs:string","value":"ok"}]}
- ]}
+{
+ "modelType": "Submodel",
+ "id": "urn:aas-sdk:test:sm:fixture",
+ "idShort": "Fixture",
+ "kind": "Instance",
+ "semanticId": {
+  "type": "ExternalReference",
+  "keys": [
+   {
+    "type": "GlobalReference",
+    "value": "urn:aas-sdk:test:semantic:fixture"
+   }
+  ]
+ },
+ "submodelElements": [
+  {
+   "modelType": "Property",
+   "idShort": "Temperature",
+   "valueType": "xs:double",
+   "value": "21.5"
+  },
+  {
+   "modelType": "Property",
+   "idShort": "Count",
+   "valueType": "xs:int",
+   "value": "42"
+  },
+  {
+   "modelType": "Property",
+   "idShort": "Enabled",
+   "valueType": "xs:boolean",
+   "value": "true"
+  },
+  {
+   "modelType": "MultiLanguageProperty",
+   "idShort": "Name",
+   "value": [
+    {
+     "language": "en",
+     "text": "Pump"
+    },
+    {
+     "language": "de",
+     "text": "Pumpe"
+    }
+   ]
+  },
+  {
+   "modelType": "Range",
+   "idShort": "Limits",
+   "valueType": "xs:int",
+   "min": "0",
+   "max": "100"
+  },
+  {
+   "modelType": "File",
+   "idShort": "Manual",
+   "contentType": "application/pdf",
+   "value": "/docs/manual.pdf"
+  },
+  {
+   "modelType": "ReferenceElement",
+   "idShort": "Ref",
+   "value": {
+    "type": "ExternalReference",
+    "keys": [
+     {
+      "type": "GlobalReference",
+      "value": "urn:x"
+     }
+    ]
+   }
+  },
+  {
+   "modelType": "SubmodelElementCollection",
+   "idShort": "Nameplate",
+   "value": [
+    {
+     "modelType": "Property",
+     "idShort": "Serial",
+     "valueType": "xs:string",
+     "value": "SN-1"
+    },
+    {
+     "modelType": "SubmodelElementCollection",
+     "idShort": "Address",
+     "value": [
+      {
+       "modelType": "Property",
+       "idShort": "City",
+       "valueType": "xs:string",
+       "value": "Berlin"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "modelType": "SubmodelElementList",
+   "idShort": "Readings",
+   "orderRelevant": true,
+   "typeValueListElement": "Property",
+   "valueTypeListElement": "xs:int",
+   "value": [
+    {
+     "modelType": "Property",
+     "valueType": "xs:int",
+     "value": "1"
+    },
+    {
+     "modelType": "Property",
+     "valueType": "xs:int",
+     "value": "2"
+    }
+   ]
+  },
+  {
+   "modelType": "Entity",
+   "idShort": "Device",
+   "entityType": "SelfManagedEntity",
+   "globalAssetId": "urn:asset:1",
+   "statements": [
+    {
+     "modelType": "Property",
+     "idShort": "Status",
+     "valueType": "xs:string",
+     "value": "ok"
+    }
+   ]
+  },
+  {
+   "modelType": "Blob",
+   "idShort": "Image",
+   "contentType": "image/png",
+   "value": "cG5n"
+  },
+  {
+   "modelType": "Operation",
+   "idShort": "Reset",
+   "inputVariables": [
+    {
+     "value": {
+      "modelType": "Property",
+      "idShort": "Force",
+      "valueType": "xs:boolean"
+     }
+    }
+   ],
+   "outputVariables": [
+    {
+     "value": {
+      "modelType": "Blob",
+      "idShort": "Report",
+      "contentType": "text/plain",
+      "value": "b2s="
+     }
+    }
+   ]
+  },
+  {
+   "modelType": "Capability",
+   "idShort": "Weld"
+  },
+  {
+   "modelType": "RelationshipElement",
+   "idShort": "Link",
+   "first": {
+    "type": "ModelReference",
+    "keys": [
+     {
+      "type": "Submodel",
+      "value": "urn:aas-sdk:test:sm:fixture"
+     },
+     {
+      "type": "Property",
+      "value": "Temperature"
+     }
+    ]
+   },
+   "second": {
+    "type": "ModelReference",
+    "keys": [
+     {
+      "type": "Submodel",
+      "value": "urn:aas-sdk:test:sm:fixture"
+     },
+     {
+      "type": "Property",
+      "value": "Count"
+     }
+    ]
+   }
+  },
+  {
+   "modelType": "AnnotatedRelationshipElement",
+   "idShort": "Annotated",
+   "first": {
+    "type": "ModelReference",
+    "keys": [
+     {
+      "type": "Submodel",
+      "value": "urn:aas-sdk:test:sm:fixture"
+     },
+     {
+      "type": "Property",
+      "value": "Temperature"
+     }
+    ]
+   },
+   "second": {
+    "type": "ModelReference",
+    "keys": [
+     {
+      "type": "Submodel",
+      "value": "urn:aas-sdk:test:sm:fixture"
+     },
+     {
+      "type": "Property",
+      "value": "Count"
+     }
+    ]
+   },
+   "annotations": [
+    {
+     "modelType": "Property",
+     "idShort": "Note",
+     "valueType": "xs:string",
+     "value": "checked"
+    },
+    {
+     "modelType": "MultiLanguageProperty",
+     "idShort": "Remark",
+     "value": [
+      {
+       "language": "en",
+       "text": "fine"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "modelType": "BasicEventElement",
+   "idShort": "Alarm",
+   "observed": {
+    "type": "ModelReference",
+    "keys": [
+     {
+      "type": "Submodel",
+      "value": "urn:aas-sdk:test:sm:fixture"
+     },
+     {
+      "type": "Property",
+      "value": "Temperature"
+     }
+    ]
+   },
+   "direction": "output",
+   "state": "on"
+  },
+  {
+   "modelType": "SubmodelElementList",
+   "idShort": "Rows",
+   "orderRelevant": true,
+   "typeValueListElement": "SubmodelElementCollection",
+   "value": [
+    {
+     "modelType": "SubmodelElementCollection",
+     "value": [
+      {
+       "modelType": "Property",
+       "idShort": "Cell",
+       "valueType": "xs:string",
+       "value": "r0"
+      }
+     ]
+    },
+    {
+     "modelType": "SubmodelElementCollection",
+     "value": [
+      {
+       "modelType": "Property",
+       "idShort": "Cell",
+       "valueType": "xs:string",
+       "value": "r1"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

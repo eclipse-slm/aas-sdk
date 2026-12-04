@@ -16,16 +16,19 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Serves {@code fixtures/fixture-submodel.json} and an empty second submodel; the SDK pages the list. Remembers the
- * last request context.
+ * Serves {@code fixtures/fixture-submodel.json}, an empty second submodel and, reachable by id only (not listed),
+ * {@link #COMPARABLE_ID}: the fixture without the elements whose ValueOnly BaSyx does not produce like the
+ * specification (see {@code BasyxComparisonTest}). The SDK pages the list. Remembers the last request context.
  */
 public class FixtureProvider implements SubmodelProvider {
 
     public static final String FIXTURE_ID = "urn:aas-sdk:test:sm:fixture";
     public static final String SECOND_ID = "urn:aas-sdk:test:sm:second";
+    public static final String COMPARABLE_ID = "urn:aas-sdk:test:sm:comparable";
 
     private final List<Submodel> submodels = List.of(fixture(),
             new DefaultSubmodel.Builder().id(SECOND_ID).idShort("Second").build());
+    private final Submodel comparable = comparable();
     public final AtomicReference<RequestContext> lastContext = new AtomicReference<>();
 
     public static Submodel fixture() {
@@ -36,14 +39,32 @@ public class FixtureProvider implements SubmodelProvider {
         }
     }
 
+    /**
+     * The fixture without {@code Image} (BaSyx writes the Blob value of ValueOnly as text), {@code Reset} and
+     * {@code Weld} (BaSyx answers 500 for the ValueOnly of operations and capabilities) and {@code Annotated}
+     * (BaSyx names the ValueOnly {@code annotation}), with another id and no semanticId.
+     */
+    public static Submodel comparable() {
+        var copy = fixture();
+        copy.setId(COMPARABLE_ID);
+        copy.setIdShort("Comparable");
+        copy.setSemanticId(null);
+        copy.getSubmodelElements().removeIf(e -> List.of("Image", "Reset", "Weld", "Annotated")
+                .contains(e.getIdShort()));
+        return copy;
+    }
+
     @Override
     public boolean handles(String submodelId) {
-        return submodels.stream().anyMatch(s -> s.getId().equals(submodelId));
+        return COMPARABLE_ID.equals(submodelId) || submodels.stream().anyMatch(s -> s.getId().equals(submodelId));
     }
 
     @Override
     public Optional<Submodel> getSubmodel(String submodelId, RequestContext ctx) {
         lastContext.set(ctx);
+        if (COMPARABLE_ID.equals(submodelId)) {
+            return Optional.of(comparable);
+        }
         return submodels.stream().filter(s -> s.getId().equals(submodelId)).findFirst();
     }
 

@@ -60,14 +60,15 @@ class SubmodelRepositoryContractTest {
     void readsSubmodelsAndTheirRepresentations(String basePath, ApiVersion version) {
         var client = client(basePath);
 
-        assertThat(client.getSubmodel(FIXTURE_ID)).isEqualTo(FixtureProvider.fixture());
+        assertThat(client.getSubmodel(FIXTURE_ID, Modifiers.of(Modifiers.Extent.WITH_BLOB_VALUE)))
+                .isEqualTo(FixtureProvider.fixture());
         assertThat(client.findSubmodel("urn:missing")).isEmpty();
         var submodel = client.submodel(FIXTURE_ID);
         assertThat(submodel.getSubmodelMetadata().getSubmodelElements()).isEmpty();
         assertThat(submodel.getSubmodelValue().get("Nameplate.Address.City").toString()).contains("Berlin");
         assertThat(submodel.getSubmodelReference().getKeys().getFirst().getType()).isEqualTo(KeyTypes.SUBMODEL);
-        assertThat(submodel.getSubmodelPath(Modifiers.of(Modifiers.Level.CORE))).hasSize(10).contains("Nameplate", "Device");
-        assertThat(submodel.getSubmodel(Modifiers.of(Modifiers.Level.CORE)).getSubmodelElements()).hasSize(10);
+        assertThat(submodel.getSubmodelPath(Modifiers.of(Modifiers.Level.CORE))).hasSize(17).contains("Nameplate", "Device");
+        assertThat(submodel.getSubmodel(Modifiers.of(Modifiers.Level.CORE)).getSubmodelElements()).hasSize(17);
     }
 
     @ParameterizedTest
@@ -88,7 +89,7 @@ class SubmodelRepositoryContractTest {
         assertThat(client.getAllSubmodelsValue(SubmodelFilter.none(), PageRequest.unpaged()).items()).hasSize(2);
         assertThat(client.getAllSubmodelsReference(SubmodelFilter.none(), PageRequest.unpaged()).items()).hasSize(2);
         assertThat(client.getAllSubmodelsPath(bySemanticId, PageRequest.unpaged(), Modifiers.of(Modifiers.Level.CORE)).items())
-                .hasSize(10);
+                .hasSize(17);
     }
 
     @ParameterizedTest
@@ -96,11 +97,11 @@ class SubmodelRepositoryContractTest {
     void readsSubmodelElements(String basePath, ApiVersion version) {
         var submodel = client(basePath).submodel(FIXTURE_ID);
 
-        assertThat(submodel.streamAllSubmodelElements(3)).extracting(SubmodelElement::getIdShort).hasSize(10)
+        assertThat(submodel.streamAllSubmodelElements(3)).extracting(SubmodelElement::getIdShort).hasSize(17)
                 .startsWith("Temperature", "Count", "Enabled");
         var values = submodel.getAllSubmodelElementsValue(PageRequest.of(4));
         assertThat(values.hasNext()).isTrue();
-        assertThat(submodel.getAllSubmodelElementsMetadata(PageRequest.unpaged()).items()).hasSize(10);
+        assertThat(submodel.getAllSubmodelElementsMetadata(PageRequest.unpaged()).items()).hasSize(17);
         assertThat(submodel.getAllSubmodelElementsReference(PageRequest.of(2)).items()).hasSize(2);
         assertThat(submodel.getAllSubmodelElementsPath(PageRequest.unpaged()).items())
                 .contains("Nameplate.Address.City", "Readings[1]", "Device.Status");

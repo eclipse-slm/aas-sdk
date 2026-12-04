@@ -43,6 +43,17 @@ public class TestApplication {
     }
 
     @Bean
+    PagedProvider pagedProvider() {
+        return new PagedProvider();
+    }
+
+    /** Two providers: {@link FixtureProvider} (the SDK pages) and {@link PagedProvider} (native paging). */
+    @Bean
+    AasEndpoint multiEndpoint(FixtureProvider fixtures, PagedProvider paged) {
+        return AasEndpoint.builder("/multi").apiVersion(ApiVersion.V3_2).submodels(fixtures, paged).build();
+    }
+
+    @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         return http.authorizeHttpRequests(requests -> requests.anyRequest().permitAll())
                 .csrf(csrf -> csrf.disable())
