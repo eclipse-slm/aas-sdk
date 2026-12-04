@@ -1,0 +1,124 @@
+package org.eclipse.slm.aas.server.core.handler;
+
+import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
+import org.eclipse.slm.aas.server.core.error.AasServerException;
+import org.eclipse.slm.aas.server.core.error.MethodNotAllowedException;
+import org.eclipse.slm.aas.server.core.error.NotFoundException;
+import org.eclipse.slm.aas.server.core.error.NotImplementedException;
+import org.eclipse.slm.aas.server.core.http.AasRequest;
+import org.eclipse.slm.aas.server.core.http.AasResponse;
+import org.eclipse.slm.aas.server.core.internal.error.ErrorResponses;
+import org.eclipse.slm.aas.server.core.internal.handler.PathSegments;
+import org.eclipse.slm.aas.server.core.internal.handler.QueryParameters;
+import org.eclipse.slm.aas.server.core.internal.handler.ServiceReads;
+import org.eclipse.slm.aas.server.core.internal.handler.SubmodelReads;
+import org.eclipse.slm.aas.server.core.provider.RequestContext;
+import org.eclipse.slm.aas.server.core.internal.routing.RouteParser;
+import org.eclipse.slm.aas.server.core.internal.routing.SubmodelLister;
+import org.eclipse.slm.aas.server.core.internal.routing.SubmodelResolver;
+
+import java.util.Objects;
+
+/**
+ * Serves one {@link AasEndpoint} for any adapter: {@link #matches(String)} tells the adapter which requests belong
+ * to the endpoint, {@link #handle(AasRequest)} answers them. Never throws: every error becomes a response with a
+ * specification {@code Result} body (400, 401, 403, 404, 405, 409, 501, or 500 with a correlation id). Thread-safe.
+ */
+public final class AasEndpointHandler {
+
+    private final AasEndpoint endpoint;
+    private final RouteParser parser;
+    private final SubmodelReads submodelReads;
+    private final ServiceReads serviceReads;
+    private final ErrorResponses errors;
+
+    /** A handler with the system clock and random correlation ids for 500 responses. */
+    public static AasEndpointHandler of(AasEndpoint endpoint) {
+        return new AasEndpointHandler(endpoint, new ErrorResponses());
+    }
+
+    /** For tests (same package): with a fixed clock and correlation ids. */
+    AasEndpointHandler(AasEndpoint endpoint, ErrorResponses errors) {
+        this.endpoint = Objects.requireNonNull(endpoint, "endpoint");
+        this.errors = Objects.requireNonNull(errors, "errors");
+        this.parser = new RouteParser(endpoint.apiVersion());
+        var resolver = new SubmodelResolver(endpoint.submodelProviders());
+        var lister = new SubmodelLister(endpoint.submodelProviders(), endpoint.listErrorPolicy());
+        this.submodelReads = new SubmodelReads(endpoint.apiVersion(), resolver, lister);
+        this.serviceReads = new ServiceReads(endpoint, resolver, lister);
+    }
+
+    /** The endpoint this handler serves. */
+    public AasEndpoint endpoint() {
+        return endpoint;
+    }
+
+    /**
+     * Whether a request path belongs to this endpoint: it starts with the base path, followed by one of the API
+     * roots that exist in the endpoint's API version ({@code submodels}, {@code description},
+     * {@code serialization}, and from V3.1 {@code query}). Other paths, including other paths below the base path
+     * and paths with a trailing slash, are left to the application.
+     *
+     * @param rawPath the percent-encoded path within the application
+     */
+    public boolean matches(String rawPath) {
+        var segments = PathSegments.decode(rawPath);
+        if (segments.isEmpty()) {
+            return false;
+        }
+        var match = endpoint.basePath().match(segments.get());
+        return match.isPresent() && segments.get().size() > match.get().consumed()
+                && parser.claims(segments.get().get(match.get().consumed()));
+    }
+
+    /** Answers a request; never throws. {@code HEAD} is answered like {@code GET}, without the body. */
+    public AasResponse handle(AasRequest request) {
+        var head = request.method().equals("HEAD");
+        var response = answer(request);
+        return head ? response.withoutBody() : response;
+    }
+
+    private AasResponse answer(AasRequest request) {
+        try {
+            var notFound = new NotFoundException("No AAS API resource at '" + request.rawPath() + "'");
+            var segments = PathSegments.decode(request.rawPath()).orElseThrow(() -> notFound);
+            var match = endpoint.basePath().match(segments).orElseThrow(() -> notFound);
+            var below = segments.subList(match.consumed(), segments.size());
+            // the method is checked on the shape of the path, before ids and idShort paths are decoded, so that a
+            // method the server does not serve is answered 405/501 even if the ids in the path are malformed
+            var shape = parser.shape(below).orElseThrow(() -> notFound);
+            switch (shape.disposition(request.method())) {
+                case NOT_ALLOWED -> throw new MethodNotAllowedException(request.method(), shape.methods());
+                case NOT_IMPLEMENTED -> throw new NotImplementedException(shape.describe(request.method())
+                        + " is not implemented by this server");
+                case SERVE -> {
+                }
+            }
+            var route = parser.parse(below).orElseThrow(() -> notFound);
+            var query = QueryParameters.parse(request.rawQuery());
+            var ctx = RequestContext.builder().apiVersion(endpoint.apiVersion())
+                    .externalBaseUrl(endpoint.externalBaseUrl().orElse(request.baseUrl()))
+                    .pathVariables(match.variables()).principal(request.principal().orElse(null))
+                    .bearerToken(request.bearerToken().orElse(null)).build();
+            return switch (route.kind()) {
+                case DESCRIPTION -> serviceReads.description();
+                case SERIALIZATION -> serviceReads.serialization(query, request.header("Accept"), ctx);
+                default -> submodelReads.read(route, query, ctx);
+            };
+        } catch (AasServerException e) {
+            return errors.of(e);
+        } catch (Exception e) {
+            // checked exceptions of providers too; Errors (OutOfMemoryError, ...) are left alone
+            return errors.internalError(e);
+        }
+    }
+
+    /**
+     * The answer for a failure outside of {@link #handle(AasRequest)}, e.g. an adapter that cannot build the
+     * {@link AasRequest}: the status and message of an {@link AasServerException}, otherwise a 500 with a
+     * correlation id. Never throws.
+     */
+    public AasResponse errorResponse(Exception failure) {
+        return failure instanceof AasServerException e ? errors.of(e) : errors.internalError(failure);
+    }
+}

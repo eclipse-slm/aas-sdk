@@ -58,6 +58,7 @@
         <module>aas.model</module>
         <module>aas.repositories</module>
         <module>aas.test</module>
+        <module>aas.server</module>
         <module>aas.bom</module>
     </modules>
 

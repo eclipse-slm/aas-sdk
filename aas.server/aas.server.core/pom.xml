@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.eclipse.slm</groupId>
+        <artifactId>aas.server.parent</artifactId>
+        <version>1.1.0-SNAPSHOT</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>aas.server.core</artifactId>
+    <packaging>jar</packaging>
+
+    <name>Eclipse SLM AAS SDK Server - Core</name>
+    <description>Framework-neutral core of the AAS server: provider SPI, endpoints, routing, request handling, serialisation, errors and URL building. No Spring, no servlet API.</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
+            <artifactId>aas.core</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <!-- Logging of list errors (SKIP_AND_LOG) and of 500s with their correlation id; version from the Spring Boot BOM -->
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!-- aas.server.core must stay free of Spring, the servlet API and the client HTTP stack (test scope may use them) -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <version>${maven.plugin.enforcer}</version>
+                <executions>
+                    <execution>
+                        <id>ban-spring-and-servlet</id>
+                        <phase>validate</phase>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <searchTransitive>true</searchTransitive>
+                                    <excludes>
+                                        <exclude>org.springframework:*:*:*:compile</exclude>
+                                        <exclude>org.springframework:*:*:*:runtime</exclude>
+                                        <exclude>org.springframework.*:*:*:*:compile</exclude>
+                                        <exclude>org.springframework.*:*:*:*:runtime</exclude>
+                                        <exclude>jakarta.servlet:*:*:*:compile</exclude>
+                                        <exclude>jakarta.servlet:*:*:*:runtime</exclude>
+                                        <exclude>io.github.openfeign:*:*:*:compile</exclude>
+                                        <exclude>io.github.openfeign:*:*:*:runtime</exclude>
+                                        <exclude>org.apache.httpcomponents.client5:*:*:*:compile</exclude>
+                                        <exclude>org.apache.httpcomponents.client5:*:*:*:runtime</exclude>
+                                    </excludes>
+                                    <message>aas.server.core must not depend on Spring, the servlet API, Feign or Apache HttpClient (compile/runtime scope).</message>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

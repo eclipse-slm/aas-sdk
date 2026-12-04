@@ -51,7 +51,7 @@ class SubmodelRepositoryProfileTest {
                     .isEmpty();
         }
         assertThat(SSP_005_V3_2.operations()).containsExactly(SubmodelRepositoryOperation.QUERY_SUBMODELS);
-        assertThat(SSP_006_V3_2.operations()).hasSize(4);
+        assertThat(SSP_006_V3_2.operations()).containsExactly(SubmodelRepositoryOperation.GET_SUBMODEL_BY_ID_SIGNED);
         assertThat(SSP_007_V3_2.operations()).containsExactly(SubmodelRepositoryOperation.GET_SUBMODEL_BY_ID_AND_DATE);
     }
 
@@ -61,14 +61,33 @@ class SubmodelRepositoryProfileTest {
         assertThat(swaggerHubCount(SSP_001_V3_0)).isEqualTo(45);
         assertThat(swaggerHubCount(SSP_001_V3_1)).isEqualTo(45);
         assertThat(swaggerHubCount(SSP_001_V3_2)).isEqualTo(46);
-        assertThat(swaggerHubCount(SSP_002_V3_2)).isEqualTo(23);
-        assertThat(swaggerHubCount(SSP_003_V3_2)).isEqualTo(29);
-        assertThat(swaggerHubCount(SSP_004_V3_2)).isEqualTo(15);
+        assertThat(swaggerHubCount(SSP_002_V3_0)).isEqualTo(23);
+        assertThat(swaggerHubCount(SSP_003_V3_1)).isEqualTo(29);
+        assertThat(swaggerHubCount(SSP_004_V3_1)).isEqualTo(15);
+        // V3.2 follows the published YAML of github.com/admin-shell-io/aas-specs-api (v3.2.0, v3.2.1 and main are
+        // identical), which differs from SwaggerHub: $recent-changes is in Read, Template and Read Template too, and
+        // the Signature profile has only GET $signed
+        assertThat(swaggerHubCount(SSP_002_V3_2)).isEqualTo(24);
+        assertThat(swaggerHubCount(SSP_003_V3_2)).isEqualTo(30);
+        assertThat(swaggerHubCount(SSP_004_V3_2)).isEqualTo(16);
         assertThat(swaggerHubCount(SSP_005_V3_2)).isEqualTo(2);
-        assertThat(swaggerHubCount(SSP_006_V3_2)).isEqualTo(5);
+        assertThat(swaggerHubCount(SSP_006_V3_2)).isEqualTo(2);
         assertThat(swaggerHubCount(SSP_007_V3_2)).isEqualTo(2);
         assertThat(SubmodelRepositoryOperation.GET_ALL_SUBMODEL_RECENT_CHANGES.since()).isEqualTo(ApiVersion.V3_2);
         assertThat(SubmodelRepositoryOperation.QUERY_SUBMODELS.since()).isEqualTo(ApiVersion.V3_1);
+    }
+
+    @Test
+    void recentChangesIsInEveryV32ProfileThatListsSubmodelsAndInNoOlderOne() {
+        for (var profile : new SubmodelRepositoryProfile[] {SSP_001_V3_2, SSP_002_V3_2, SSP_003_V3_2, SSP_004_V3_2}) {
+            assertThat(profile.operations()).as(profile.name())
+                    .contains(SubmodelRepositoryOperation.GET_ALL_SUBMODEL_RECENT_CHANGES);
+        }
+        for (var profile : new SubmodelRepositoryProfile[] {SSP_001_V3_0, SSP_002_V3_0, SSP_003_V3_0, SSP_004_V3_0,
+                SSP_001_V3_1, SSP_002_V3_1, SSP_003_V3_1, SSP_004_V3_1}) {
+            assertThat(profile.operations()).as(profile.name())
+                    .doesNotContain(SubmodelRepositoryOperation.GET_ALL_SUBMODEL_RECENT_CHANGES);
+        }
     }
 
     /** Repository and superpath operations ({@code GenerateSerializationByIds} is in both) plus GET /description. */

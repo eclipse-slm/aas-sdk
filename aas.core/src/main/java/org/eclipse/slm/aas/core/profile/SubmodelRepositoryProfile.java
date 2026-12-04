@@ -33,13 +33,13 @@ public enum SubmodelRepositoryProfile implements ServiceProfile {
             SubmodelRepositoryOperation.READ_TEMPLATE_SUBMODEL),
     /** Query profile, V3.1. */
     SSP_005_V3_1(ApiVersion.V3_1, "SSP-005", SubmodelRepositoryOperation.QUERY, Set.of()),
-    /** Full profile, V3.2; adds GET /submodels/$recent-changes. */
+    /** Full profile, V3.2; adds GET /submodels/$recent-changes (as do Read, Template and Read Template). */
     SSP_001_V3_2(ApiVersion.V3_2, "SSP-001", SubmodelRepositoryOperation.FULL_V3_2,
             SubmodelServiceProfile.SSP_001_V3_2),
-    SSP_002_V3_2(ApiVersion.V3_2, "SSP-002", SubmodelRepositoryOperation.READ, SubmodelServiceProfile.SSP_002_V3_2),
-    SSP_003_V3_2(ApiVersion.V3_2, "SSP-003", SubmodelRepositoryOperation.TEMPLATE,
+    SSP_002_V3_2(ApiVersion.V3_2, "SSP-002", SubmodelRepositoryOperation.READ_V3_2, SubmodelServiceProfile.SSP_002_V3_2),
+    SSP_003_V3_2(ApiVersion.V3_2, "SSP-003", SubmodelRepositoryOperation.TEMPLATE_V3_2,
             SubmodelRepositoryOperation.TEMPLATE_SUBMODEL),
-    SSP_004_V3_2(ApiVersion.V3_2, "SSP-004", SubmodelRepositoryOperation.READ_TEMPLATE,
+    SSP_004_V3_2(ApiVersion.V3_2, "SSP-004", SubmodelRepositoryOperation.READ_TEMPLATE_V3_2,
             SubmodelRepositoryOperation.READ_TEMPLATE_SUBMODEL),
     SSP_005_V3_2(ApiVersion.V3_2, "SSP-005", SubmodelRepositoryOperation.QUERY, Set.of()),
     /** Signature profile, V3.2. */

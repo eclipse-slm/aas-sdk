@@ -127,4 +127,15 @@ class IdEncoderTest {
                 new DefaultReference.Builder().type(ReferenceTypes.EXTERNAL_REFERENCE).build()))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("key");
     }
+
+    @Test
+    void decodeStrictRejectsInvalidUtf8WhileDecodeReplacesIt() {
+        var invalid = Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[] {'a', (byte) 0xC3, (byte) 0x28});
+
+        assertThat(IdEncoder.decode(invalid)).contains("\uFFFD");
+        assertThatThrownBy(() -> IdEncoder.decodeStrict(invalid)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("UTF-8");
+        assertThat(IdEncoder.decodeStrict(IdEncoder.encode("urn:x:\u00fc\u20ac"))).isEqualTo("urn:x:\u00fc\u20ac");
+        assertThatThrownBy(() -> IdEncoder.decodeStrict("not+base64")).isInstanceOf(IllegalArgumentException.class);
+    }
 }

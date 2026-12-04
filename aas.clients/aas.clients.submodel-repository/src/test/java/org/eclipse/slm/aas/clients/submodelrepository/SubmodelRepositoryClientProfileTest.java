@@ -107,6 +107,16 @@ class SubmodelRepositoryClientProfileTest {
     }
 
     @Test
+    void readProfileOfV32OffersRecentChangesButNotThatOfV31() {
+        var v32 = SubmodelRepositoryClient.builder(wm.baseUrl()).profile(SubmodelRepositoryProfile.SSP_002_V3_2).build();
+        var v31 = SubmodelRepositoryClient.builder(wm.baseUrl()).profile(SubmodelRepositoryProfile.SSP_002_V3_1).build();
+
+        assertThat(v32.supports(SubmodelRepositoryOperation.GET_ALL_SUBMODEL_RECENT_CHANGES)).isTrue();
+        assertThat(v31.supports(SubmodelRepositoryOperation.GET_ALL_SUBMODEL_RECENT_CHANGES)).isFalse();
+        wm.verify(0, anyRequestedFor(anyUrl()));
+    }
+
+    @Test
     void detectsBasyxProfilesAndCombinesThemForBoundClients() {
         // what BaSyx milestone-15 (aas-environment) reports
         wm.stubFor(get("/description").willReturn(okJson("""

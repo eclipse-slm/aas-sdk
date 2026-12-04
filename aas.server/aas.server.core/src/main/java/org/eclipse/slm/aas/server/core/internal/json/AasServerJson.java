@@ -1,0 +1,91 @@
+package org.eclipse.slm.aas.server.core.internal.json;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.json.JsonMapper;
+import org.eclipse.slm.aas.core.json.AasJson;
+import org.eclipse.slm.aas.core.paging.PagedResultDto;
+import org.eclipse.slm.aas.core.paging.PagedValueResultDto;
+import org.eclipse.slm.aas.core.paging.PagingMetadata;
+import org.eclipse.slm.aas.core.valueonly.ValueOnly;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * The server's JSON writer: its own instance of the AAS4J mapper of {@link AasJson} (never the application's
+ * {@code ObjectMapper}, and never the shared {@code AasJson.mapper()}, which callers could reconfigure).
+ *
+ * <p>Model objects are always written through a writer for their <em>declared</em> AAS type
+ * ({@code writerFor(Submodel.class)}, {@code PagedResultDto<SubmodelElement>}): AAS4J adds {@code modelType} only
+ * for the declared interface type, so a plain {@code List<Submodel>} or {@code PagedResultDto<T>} with an erased
+ * {@code T} would lose it.
+ *
+ * <p><b>Internal:</b> used by the server core; not part of the public API and may change without notice.
+ */
+public final class AasServerJson {
+
+    private static final AasServerJson SHARED = new AasServerJson();
+
+    private final JsonMapper mapper = AasJson.create();
+
+    private AasServerJson() {
+    }
+
+    public static AasServerJson shared() {
+        return SHARED;
+    }
+
+    /** Writes {@code value} as its declared type, e.g. {@code write(submodel, Submodel.class)}. */
+    public <T> byte[] write(T value, Class<? super T> declaredType) {
+        try {
+            return mapper.writerFor(declaredType).writeValueAsBytes(value);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Cannot serialise " + declaredType.getSimpleName() + ": "
+                    + e.getOriginalMessage(), e);
+        }
+    }
+
+    /** Writes a list whose items are written as {@code itemType}, e.g. the {@code $path} list of strings. */
+    public <T> byte[] writeList(List<T> items, Class<T> itemType) {
+        try {
+            return mapper.writerFor(mapper.getTypeFactory().constructCollectionType(List.class, itemType))
+                    .writeValueAsBytes(items);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Cannot serialise list of " + itemType.getSimpleName() + ": "
+                    + e.getOriginalMessage(), e);
+        }
+    }
+
+    /** Writes the paging envelope {@code {"paging_metadata":{…},"result":[…]}} with items of type {@code itemType}. */
+    public <T> byte[] writePage(List<T> items, Optional<String> nextCursor, Class<T> itemType) {
+        var dto = new PagedResultDto<>(new PagingMetadata(nextCursor.orElse(null), null), items);
+        try {
+            return mapper.writerFor(mapper.getTypeFactory().constructParametricType(PagedResultDto.class, itemType))
+                    .writeValueAsBytes(dto);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Cannot serialise page of " + itemType.getSimpleName() + ": "
+                    + e.getOriginalMessage(), e);
+        }
+    }
+
+    /** Writes the ValueOnly paging envelope {@code {"paging_metadata":{…},"result":<value>}}. */
+    public byte[] writeValuePage(ValueOnly result, Optional<String> nextCursor) {
+        return write(PagedValueResultDto.of(result, nextCursor), PagedValueResultDto.class);
+    }
+
+    /** Writes a ValueOnly tree exactly as {@link ValueOnly#toJson()}. */
+    public byte[] writeValue(ValueOnly value) {
+        return value.toJson().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    /** A deep copy of an AAS model object, so that the server never modifies what a provider returned. */
+    public <T> T copy(T value, Class<T> declaredType) {
+        try {
+            return mapper.readerFor(declaredType).readValue(mapper.writerFor(declaredType).writeValueAsBytes(value));
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot copy " + declaredType.getSimpleName(), e);
+        }
+    }
+}

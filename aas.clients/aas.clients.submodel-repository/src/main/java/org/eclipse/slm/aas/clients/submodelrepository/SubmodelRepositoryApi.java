@@ -85,17 +85,6 @@ interface SubmodelRepositoryApi {
     @Headers("Accept: text/plain")
     String getSubmodelByIdSigned(@Param("submodelIdentifier") String submodelIdentifier);
 
-    @RequestLine("PUT /submodels/{submodelIdentifier}/$signed")
-    @Headers("Content-Type: application/json")
-    void putSubmodelByIdSigned(@Param("submodelIdentifier") String submodelIdentifier, Submodel submodel);
-
-    @RequestLine("PATCH /submodels/{submodelIdentifier}/$signed")
-    @Headers("Content-Type: application/json")
-    void patchSubmodelByIdSigned(@Param("submodelIdentifier") String submodelIdentifier, Submodel submodel);
-
-    @RequestLine("DELETE /submodels/{submodelIdentifier}/$signed")
-    void deleteSubmodelByIdSigned(@Param("submodelIdentifier") String submodelIdentifier);
-
     @RequestLine("GET /submodels/{submodelIdentifier}/$history?date={date}&level={level}&extent={extent}")
     Submodel getSubmodelByIdAndDate(@Param("submodelIdentifier") String submodelIdentifier,
                                     @Param("date") String date,
