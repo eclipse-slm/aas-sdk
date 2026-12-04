@@ -105,6 +105,20 @@ class AttachmentCodecTest {
     }
 
     @Test
+    void stripsSurroundingQuotesOfTheXFileNameHeader() {
+        wm.stubFor(get("/files/Quoted/attachment").willReturn(aResponse().withStatus(200)
+                .withHeader("X-FileName", " \"../packages/motor.aasx\" ")
+                .withBody(new byte[] {1})));
+        wm.stubFor(get("/files/Empty/attachment").willReturn(aResponse().withStatus(200)
+                .withHeader("X-FileName", "\"\"")
+                .withHeader("Content-Disposition", "attachment; filename=fallback.aasx")
+                .withBody(new byte[] {1})));
+
+        assertThat(api().get("Quoted").fileName()).contains("motor.aasx");
+        assertThat(api().get("Empty").fileName()).contains("fallback.aasx");
+    }
+
+    @Test
     void downloadWithoutHeadersUsesDefaults() {
         wm.stubFor(get("/files/Raw/attachment").willReturn(aResponse().withStatus(200).withBody(new byte[] {9})));
 

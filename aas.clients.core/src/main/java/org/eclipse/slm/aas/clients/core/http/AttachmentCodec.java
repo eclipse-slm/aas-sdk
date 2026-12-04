@@ -84,11 +84,21 @@ public final class AttachmentCodec {
      * The sanitized file name of a download response, or {@code null}: the {@code X-FileName} header, which the
      * AASX File Server API defines for {@code GET /packages/{packageId}}, wins over the file name of
      * {@code Content-Disposition} ({@code filename*} preferred over {@code filename}). See
-     * {@link #fileName(String)} for the sanitizing.
+     * {@link #fileName(String)} for the sanitizing; surrounding double quotes of {@code X-FileName} are removed
+     * first. An {@code X-FileName} without a usable name falls back to {@code Content-Disposition}.
      */
     static String downloadFileName(Response response) {
-        var explicit = sanitize(header(response, X_FILE_NAME));
+        var explicit = sanitize(unquote(header(response, X_FILE_NAME)));
         return explicit != null ? explicit : fileName(header(response, "Content-Disposition"));
+    }
+
+    private static String unquote(String value) {
+        if (value == null) {
+            return null;
+        }
+        var trimmed = value.strip();
+        return trimmed.length() >= 2 && trimmed.startsWith("\"") && trimmed.endsWith("\"")
+                ? trimmed.substring(1, trimmed.length() - 1) : trimmed;
     }
 
     /**

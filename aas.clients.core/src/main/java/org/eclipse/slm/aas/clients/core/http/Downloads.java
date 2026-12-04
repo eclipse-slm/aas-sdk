@@ -8,8 +8,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.Objects;
 
 /**
@@ -18,7 +20,8 @@ import java.util.Objects;
  * does not close it. Larger bodies and bodies without {@code Content-Length} are not buffered by Feign (bodies of
  * known length up to 8 KiB are). Every method here closes the response, which returns the pooled HttpClient 5
  * connection: after the whole body was read, or after reading the rest of the body if the copy stopped early (an
- * error of the target stream), so a failed copy of a large download still reads it to the end.
+ * error of the target stream or file). That keeps the connection reusable, at a cost: a failed copy of a large
+ * download still reads (and discards) the remaining body, which takes as long as the download itself.
  *
  * <p><b>Internal:</b> used by client implementations; not part of the public API and may change without notice.
  */
@@ -52,13 +55,18 @@ public final class Downloads {
     }
 
     /**
-     * Copies the body of a 2xx response to the file {@code target} (created, or replaced if it exists) and closes
-     * the response. The file is only opened after a 2xx status; any other status is mapped like every AAS error
-     * and leaves an existing file untouched. If the copy fails, the partly written file is deleted.
+     * Copies the body of a 2xx response to the file {@code target} and closes the response. The body is first
+     * written to a temporary file {@code .download-*.part} in the directory of {@code target}, which is then moved
+     * to {@code target} (atomically where the file system supports it), replacing an existing file. So
+     * {@code target} either keeps its old content or receives the whole body: a non-2xx status (mapped like every
+     * AAS error), a transfer that breaks off or any other failure leaves an existing {@code target} untouched and
+     * deletes only the temporary file. A symbolic link at {@code target} is replaced by a regular file (the file it
+     * points to is not written); a directory at {@code target} is not replaced. If the temporary file cannot be
+     * written, the rest of the body is still read and discarded to keep the connection reusable.
      *
      * @param methodKey name of the API method, used in error messages
      * @param response  the raw response of a Feign method that returns {@link Response}
-     * @param target    the file to write; its directory must exist
+     * @param target    the file to write; its directory must exist and be writable
      * @return content type, file name and number of bytes written
      * @throws UncheckedIOException if the body cannot be read or the file cannot be written
      */
@@ -66,16 +74,29 @@ public final class Downloads {
         Objects.requireNonNull(target, "target");
         try (response) {
             requireSuccess(methodKey, response);
-            long size;
-            try (var out = Files.newOutputStream(target)) {
-                size = copy(response, out);
+            var parent = target.toAbsolutePath().getParent();
+            var tmp = Files.createTempFile(parent, ".download-", ".part");
+            try {
+                long size;
+                try (var out = Files.newOutputStream(tmp)) {
+                    size = copy(response, out);
+                }
+                move(tmp, target);
+                return info(response, size);
             } catch (IOException | RuntimeException e) {
-                deleteQuietly(target, e);
+                deleteQuietly(tmp, e);
                 throw e;
             }
-            return info(response, size);
         } catch (IOException e) {
             throw new UncheckedIOException("Download to " + target + " failed: " + e.getMessage(), e);
+        }
+    }
+
+    private static void move(Path tmp, Path target) throws IOException {
+        try {
+            Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException e) {
+            Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
         }
     }
 
@@ -100,9 +121,9 @@ public final class Downloads {
                 AttachmentCodec.downloadFileName(response), size);
     }
 
-    private static void deleteQuietly(Path target, Exception failure) {
+    private static void deleteQuietly(Path tmp, Exception failure) {
         try {
-            Files.deleteIfExists(target);
+            Files.deleteIfExists(tmp);
         } catch (IOException e) {
             failure.addSuppressed(e);
         }
