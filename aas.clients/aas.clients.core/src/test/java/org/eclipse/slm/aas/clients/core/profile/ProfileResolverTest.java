@@ -156,6 +156,47 @@ class ProfileResolverTest {
     }
 
     @Test
+    void detectTakesTheVersionOfOtherServicesProfilesAndIsUnrestrictedWhenOwnProfilesAreMissing() {
+        var desc = description(
+                "https://admin-shell.io/aas/API/3/0/OtherServiceSpecification/SSP-002",
+                "https://admin-shell.io/aas/API/3/0/AnotherServiceSpecification/SSP-001");
+        for (var fallback : DetectionFallback.values()) {
+            var active = ProfileResolver.resolve(ProfileSelection.detect(fallback), null, CATALOG, desc);
+            assertThat(active.isUnrestricted()).as(fallback.name()).isTrue();
+            assertThat(active.apiVersion()).as(fallback.name()).isEqualTo(ApiVersion.V3_0);
+        }
+        assertThat(ProfileResolver.resolve(ProfileSelection.detect(DetectionFallback.FAIL), ApiVersion.V3_0, CATALOG,
+                desc).apiVersion()).isEqualTo(ApiVersion.V3_0);
+    }
+
+    @Test
+    void detectBehavesAsBeforeWhenOtherServicesProfilesDisagreeOnTheVersionOrContradictTheConfiguredOne() {
+        var disagree = description(
+                "https://admin-shell.io/aas/API/3/0/OtherServiceSpecification/SSP-002",
+                "https://admin-shell.io/aas/API/3/1/OtherServiceSpecification/SSP-002");
+        var active = ProfileResolver.resolve(ProfileSelection.detect(), null, CATALOG, disagree);
+        assertThat(active.isUnrestricted()).isTrue();
+        assertThat(active.apiVersion()).isEqualTo(ApiVersion.latest());
+        assertThatThrownBy(() -> ProfileResolver.resolve(ProfileSelection.detect(DetectionFallback.FAIL), null,
+                CATALOG, disagree)).isInstanceOf(ProfileDetectionException.class);
+
+        var other = description("https://admin-shell.io/aas/API/3/1/OtherServiceSpecification/SSP-002");
+        assertThatThrownBy(() -> ProfileResolver.resolve(ProfileSelection.detect(DetectionFallback.FAIL),
+                ApiVersion.V3_0, CATALOG, other)).isInstanceOf(ProfileDetectionException.class);
+        assertThat(ProfileResolver.resolve(ProfileSelection.detect(), ApiVersion.V3_0, CATALOG, other).apiVersion())
+                .isEqualTo(ApiVersion.V3_0);
+    }
+
+    @Test
+    void detectIgnoresOwnProfilesOfOtherVersionsWhenDecidingForOtherServices() {
+        // an own profile of V3_1 is present, so the own service decides (V3_1), not the other service's V3_0
+        var active = ProfileResolver.resolve(ProfileSelection.detect(), null, CATALOG, description(
+                "https://admin-shell.io/aas/API/3/1/TestServiceSpecification/SSP-003",
+                "https://admin-shell.io/aas/API/3/0/OtherServiceSpecification/SSP-002"));
+        assertThat(active.profiles()).containsExactly(QUERY_V3_1);
+    }
+
+    @Test
     void detectFallsBackToUnrestrictedWhenNothingKnownIsReported() {
         var active = ProfileResolver.resolve(ProfileSelection.detect(), null, CATALOG,
                 description("https://basyx.org/aas/API/3/0/BaSyxServiceSpecification/SSP-001"));

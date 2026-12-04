@@ -10,7 +10,7 @@ Part B of the phase 3 plan: Tasks 8 – 11. **Part A** (`2026-12-04-server-phase
 
 ### Task 8: Spring fixtures and contract tests with the SDK clients
 
-The test application serves shells, concept descriptions and the AAS Service form on the V3.0, V3.1 and V3.2 endpoints (Decision 13). The contract tests use the SDK's own clients with profile detection: `AasRepositoryClient` (including `shell(id)` and `shell(id).submodel(id)` superpaths), `AasServiceClient` on `/aas` and `ConceptDescriptionRepositoryClient` (detection falls back, Decision 9). The module gets test-scoped dependencies on the three clients. `HttpBehaviourTest` now expects the application controller at `/multi/shells`.
+The test application serves shells, concept descriptions and the AAS Service form on the V3.0, V3.1 and V3.2 endpoints (Decision 13). The contract tests use the SDK's own clients with profile detection: `AasRepositoryClient` (including `shell(id)` and `shell(id).submodel(id)` superpaths), `AasServiceClient` on `/aas` and `ConceptDescriptionRepositoryClient` (detection takes the version from the other announced profiles, Decision 9; changed after the dry run). The module gets test-scoped dependencies on the three clients. `HttpBehaviourTest` now expects the application controller at `/multi/shells`.
 
 **Files:**
 - Modify: `aas.server/aas.server.spring/pom.xml`

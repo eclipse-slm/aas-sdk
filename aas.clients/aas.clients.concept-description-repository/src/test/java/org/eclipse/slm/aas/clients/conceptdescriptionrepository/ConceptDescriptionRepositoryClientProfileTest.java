@@ -132,9 +132,22 @@ class ConceptDescriptionRepositoryClientProfileTest {
     }
 
     @Test
-    void detectionFailsWhenNoConceptDescriptionProfileIsReported() {
+    void detectionTakesTheVersionOfOtherServicesProfilesWhenNoConceptDescriptionProfileIsReported() {
         wm.stubFor(get("/description").willReturn(okJson("""
                 {"profiles":["https://admin-shell.io/aas/API/3/0/SubmodelRepositoryServiceSpecification/SSP-001"]}""")));
+
+        for (var fallback : DetectionFallback.values()) {
+            var client = ConceptDescriptionRepositoryClient.builder(wm.baseUrl()).detectProfile(fallback).build();
+            assertThat(client.apiVersion()).as(fallback.name()).isEqualTo(ApiVersion.V3_0);
+            assertThat(client.activeProfiles().isUnrestricted()).as(fallback.name()).isTrue();
+        }
+    }
+
+    @Test
+    void detectionFailsWhenNoConceptDescriptionProfileIsReportedAndTheOthersDisagreeOnTheVersion() {
+        wm.stubFor(get("/description").willReturn(okJson("""
+                {"profiles":["https://admin-shell.io/aas/API/3/0/SubmodelRepositoryServiceSpecification/SSP-001",
+                 "https://admin-shell.io/aas/API/3/1/SubmodelRepositoryServiceSpecification/SSP-001"]}""")));
 
         assertThatThrownBy(() -> ConceptDescriptionRepositoryClient.builder(wm.baseUrl())
                 .detectProfile(DetectionFallback.FAIL).build()).isInstanceOf(ProfileDetectionException.class);

@@ -5,7 +5,6 @@ import org.eclipse.slm.aas.clients.conceptdescriptionrepository.ConceptDescripti
 import org.eclipse.slm.aas.clients.conceptdescriptionrepository.ConceptDescriptionRepositoryClient;
 import org.eclipse.slm.aas.clients.core.error.NotImplementedException;
 import org.eclipse.slm.aas.clients.core.profile.DetectionFallback;
-import org.eclipse.slm.aas.clients.core.profile.ProfileDetectionException;
 import org.eclipse.slm.aas.core.paging.PageRequest;
 import org.eclipse.slm.aas.core.version.ApiVersion;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -26,10 +25,9 @@ import static org.eclipse.slm.aas.server.spring.FixtureConceptDescriptionProvide
 
 /**
  * The SDK's own Concept Description Repository client against the three endpoints of {@link TestApplication}. The
- * repository has no read profile, so the endpoints announce none for it: profile detection falls back (unrestricted
- * with a warning, or a {@link ProfileDetectionException} with {@link DetectionFallback#FAIL}) and the server answers
- * writes with 501. The fallback cannot learn the version from the description, so the client is given it (without,
- * it assumes the latest).
+ * repository has no read profile, so the endpoints announce none for it. Profile detection still finds the API version
+ * of the endpoint, because the profiles announced for the other services agree on it: the client is unrestricted for
+ * that version, also with {@link DetectionFallback#FAIL}. The server answers writes with 501.
  */
 @SpringBootTest(classes = TestApplication.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ConceptDescriptionRepositoryContractTest {
@@ -42,26 +40,27 @@ class ConceptDescriptionRepositoryContractTest {
                 Arguments.of("/v32", ApiVersion.V3_2));
     }
 
-    private ConceptDescriptionRepositoryClient client(String basePath, ApiVersion version) {
-        return ConceptDescriptionRepositoryClient.builder("http://localhost:" + port + basePath).apiVersion(version)
-                .detectProfile(DetectionFallback.ALLOW_ALL_WITH_WARNING).build();
+    private ConceptDescriptionRepositoryClient client(String basePath) {
+        return ConceptDescriptionRepositoryClient.builder("http://localhost:" + port + basePath).detectProfile().build();
     }
 
     @ParameterizedTest
     @MethodSource("endpoints")
-    void detectionFallsBackBecauseNoConceptDescriptionProfileIsAnnounced(String basePath, ApiVersion version) {
-        var client = client(basePath, version);
+    void detectionTakesTheEndpointVersionFromTheProfilesOfTheOtherServices(String basePath, ApiVersion version) {
+        var client = client(basePath);
 
         assertThat(client.apiVersion()).isEqualTo(version);
         assertThat(client.activeProfiles().isUnrestricted()).isTrue();
-        assertThatThrownBy(() -> ConceptDescriptionRepositoryClient.builder("http://localhost:" + port + basePath)
-                .detectProfile(DetectionFallback.FAIL).build()).isInstanceOf(ProfileDetectionException.class);
+        var strict = ConceptDescriptionRepositoryClient.builder("http://localhost:" + port + basePath)
+                .detectProfile(DetectionFallback.FAIL).build();
+        assertThat(strict.apiVersion()).isEqualTo(version);
+        assertThat(strict.activeProfiles().isUnrestricted()).isTrue();
     }
 
     @ParameterizedTest
     @MethodSource("endpoints")
     void readsFiltersAndPagesConceptDescriptions(String basePath, ApiVersion version) {
-        var client = client(basePath, version);
+        var client = client(basePath);
 
         assertThat(client.getConceptDescription(TEMPERATURE_ID).getIdShort()).isEqualTo("Temperature");
         assertThat(client.findConceptDescription("urn:missing")).isEmpty();
@@ -82,7 +81,7 @@ class ConceptDescriptionRepositoryContractTest {
     @ParameterizedTest
     @MethodSource("endpoints")
     void writesAreNotImplemented(String basePath, ApiVersion version) {
-        assertThatThrownBy(() -> client(basePath, version).deleteConceptDescription(PLAIN_ID))
+        assertThatThrownBy(() -> client(basePath).deleteConceptDescription(PLAIN_ID))
                 .isInstanceOf(NotImplementedException.class);
     }
 }

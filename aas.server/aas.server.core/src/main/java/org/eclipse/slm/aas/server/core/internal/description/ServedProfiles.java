@@ -22,7 +22,7 @@ import java.util.List;
  *   announced.</li>
  *   <li>Concept description providers: nothing. The Concept Description Repository has no read profile, only Full
  *   (SSP-001, with POST, PUT and DELETE), Query and Signature; Full needs the write capability of phase 4. A client
- *   that detects profiles therefore falls back to its detection fallback for this service.</li>
+ *   that detects profiles therefore takes the API version from the other announced profiles and is unrestricted.</li>
  * </ul>
  *
  * <p>Announced although not every operation is served: in V3.2 the read profiles of both repositories contain

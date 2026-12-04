@@ -107,6 +107,19 @@ class AbstractAasClientTest {
     }
 
     @Test
+    void detectProfileTakesTheVersionOfOtherServicesProfilesWhenNoOwnProfileIsAnnounced() {
+        wm.stubFor(get("/description").willReturn(okJson("{\"profiles\":["
+                + "\"https://admin-shell.io/aas/API/3/0/AssetAdministrationShellRepositoryServiceSpecification/SSP-002\","
+                + "\"https://admin-shell.io/aas/API/3/0/SubmodelRepositoryServiceSpecification/SSP-002\"]}")));
+
+        var client = TestClient.builder(wm.baseUrl()).detectProfile(DetectionFallback.FAIL).build();
+
+        assertThat(client.activeProfiles().isUnrestricted()).isTrue();
+        assertThat(client.apiVersion()).isEqualTo(ApiVersion.V3_0);
+        client.write();
+    }
+
+    @Test
     void detectProfileWithFailFallback() {
         wm.stubFor(get("/description").willReturn(notFound()));
 

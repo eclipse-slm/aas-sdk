@@ -9,12 +9,18 @@ import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Supplier;
 
 /**
  * Turns a {@link ProfileSelection} into {@link ActiveProfiles}.
+ *
+ * <p>Detection: the profiles of the client's own service in {@code GET /description} decide. When it lists none of
+ * them but profiles of other services, and all of those agree on one API version (and the configured version, if any,
+ * is that version), the client is unrestricted for that version and does not fall back. Otherwise the
+ * {@link DetectionFallback} applies.
  *
  * <p><b>Internal:</b> used by client implementations; not part of the public API and may change without notice.
  */
@@ -83,7 +89,9 @@ public final class ProfileResolver {
         if (description != null) {
             var reported = description.profiles();
             var matched = new ArrayList<ServiceProfile>();
+            var announcedVersions = new LinkedHashSet<ApiVersion>();
             for (var raw : reported) {
+                ProfileUri.parse(raw).ifPresent(uri -> announcedVersions.add(uri.version()));
                 var found = ProfileUri.parse(raw)
                         .map(uri -> catalog.stream().filter(p -> p.matches(uri)).toList())
                         .orElse(List.of());
@@ -101,6 +109,15 @@ public final class ProfileResolver {
             var kept = matched.stream().filter(p -> p.version() == version).toList();
             if (!kept.isEmpty()) {
                 return ActiveProfiles.of(version, kept);
+            }
+            if (matched.isEmpty() && announcedVersions.size() == 1
+                    && (configuredVersion == null || configuredVersion == announcedVersions.iterator().next())) {
+                // The service announces profiles of other services only (e.g. a read-only Concept Description
+                // Repository, for which the IDTA defines no read profile): take the API version from them.
+                var announced = announcedVersions.iterator().next();
+                LOG.debug("No profile of this service in GET /description; using API version {} of the other "
+                        + "announced profiles {} and allowing all operations", announced, reported);
+                return ActiveProfiles.unrestricted(announced);
             }
             failure = "no known profile" + (configuredVersion != null ? " for API version " + configuredVersion : "")
                     + " in GET /description, reported profiles: " + reported;
