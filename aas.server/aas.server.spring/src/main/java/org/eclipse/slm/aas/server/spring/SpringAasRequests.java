@@ -35,6 +35,13 @@ final class SpringAasRequests {
         return request.requestPath().pathWithinApplication().value();
     }
 
+    /**
+     * Builds the core request. {@code principal} is {@code ServerRequest.principal()}. {@code bearerToken} is the
+     * token of an OAuth2 authentication if there is one (validated by Spring Security); otherwise, whether or not
+     * there is another principal (for example behind a gateway), the {@code Authorization: Bearer} header. A token
+     * from the header is not validated by the SDK and may not belong to the principal: it is for forwarding
+     * downstream only and must not be used for authorisation decisions.
+     */
     static AasRequest from(ServerRequest request) {
         var servlet = request.servletRequest();
         Map<String, List<String>> headers = new LinkedHashMap<>();

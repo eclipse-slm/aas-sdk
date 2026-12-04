@@ -3,6 +3,7 @@ package org.eclipse.slm.aas.server.core.internal.model;
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElement;
 import org.eclipse.slm.aas.core.modifier.Modifiers.Level;
+import org.eclipse.slm.aas.server.core.internal.routing.Representation;
 import org.eclipse.slm.aas.server.core.provider.IdShortPath;
 
 import java.util.ArrayList;
@@ -13,8 +14,9 @@ import java.util.List;
  * element before its children). {@code level=deep} (default) lists all descendants, {@code core} only the direct
  * children (for a submodel or the list of its elements: the top-level elements, for an element: the element and its
  * direct children). Only paths that the read routes accept are listed: children without idShort outside of lists and
- * elements whose idShort is empty or contains {@code .}, {@code [} or {@code ]} are skipped (with their
- * descendants); list items use their index.
+ * elements whose idShort is empty or contains {@code .}, {@code [}, {@code ]}, {@code /} or {@code \} are
+ * skipped (with their descendants), and so are top-level elements whose idShort is a representation segment such
+ * as {@code $value} (see {@link IdShortPath#isPathSafeIdShort(String)}); list items use their index.
  *
  * <p><b>Internal:</b> used by the server core; not part of the public API and may change without notice.
  */
@@ -29,7 +31,7 @@ public final class IdShortPaths {
         var elements = submodel.getSubmodelElements() == null ? List.<SubmodelElement>of()
                 : submodel.getSubmodelElements();
         for (var element : elements) {
-            if (element != null && IdShortPath.isPathSafeIdShort(element.getIdShort())) {
+            if (element != null && isAddressableTopLevel(element.getIdShort())) {
                 var path = new IdShortPath(List.of(new IdShortPath.Key(element.getIdShort())));
                 paths.add(path.toString());
                 if (level != Level.CORE) {
@@ -53,13 +55,20 @@ public final class IdShortPaths {
      * {@code core} gives only the element itself, not its children.
      */
     public static List<String> ofTopLevel(SubmodelElement element, Level level) {
-        var path = new IdShortPath(List.of(new IdShortPath.Key(element.getIdShort())));
         var paths = new ArrayList<String>();
+        if (!isAddressableTopLevel(element.getIdShort())) {
+            return paths;
+        }
+        var path = new IdShortPath(List.of(new IdShortPath.Key(element.getIdShort())));
         paths.add(path.toString());
         if (level != Level.CORE) {
             addDescendants(element, path, true, paths);
         }
         return paths;
+    }
+
+    private static boolean isAddressableTopLevel(String idShort) {
+        return IdShortPath.isPathSafeIdShort(idShort) && Representation.ofSegment(idShort).isEmpty();
     }
 
     private static void addDescendants(SubmodelElement element, IdShortPath path, boolean deep, List<String> paths) {

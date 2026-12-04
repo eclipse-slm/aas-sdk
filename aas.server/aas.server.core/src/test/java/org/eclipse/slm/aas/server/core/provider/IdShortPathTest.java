@@ -52,6 +52,8 @@ class IdShortPathTest {
         assertThat(IdShortPath.isPathSafeIdShort("a.b")).isFalse();
         assertThat(IdShortPath.isPathSafeIdShort("a[0]")).isFalse();
         assertThat(IdShortPath.isPathSafeIdShort("")).isFalse();
+        assertThat(IdShortPath.isPathSafeIdShort("a/b")).isFalse();
+        assertThat(IdShortPath.isPathSafeIdShort("a\\b")).isFalse();
     }
 
     @Test

@@ -4,6 +4,7 @@ import org.eclipse.slm.aas.core.error.Message;
 import org.eclipse.slm.aas.core.error.Result;
 import org.eclipse.slm.aas.server.core.error.AasServerException;
 import org.eclipse.slm.aas.server.core.error.MethodNotAllowedException;
+import org.eclipse.slm.aas.server.core.error.UnauthorizedException;
 import org.eclipse.slm.aas.server.core.http.AasResponse;
 import org.eclipse.slm.aas.server.core.internal.json.AasServerJson;
 import org.slf4j.Logger;
@@ -19,7 +20,7 @@ import java.util.function.Supplier;
  * Turns errors into the specification's error body: a {@code Result} with one {@code Message}
  * ({@code messageType}, {@code text}, {@code code} = the HTTP status, {@code correlationId}, {@code timestamp}).
  *
- * <p>{@link AasServerException}s keep their status and message. Any other exception becomes a 500 whose text
+ * <p>{@link AasServerException}s keep their status and message; a 401 carries {@code WWW-Authenticate: Bearer}. Any other exception becomes a 500 whose text
  * carries only a fresh correlation id; the exception itself is logged at ERROR with the same id.
  *
  * <p><b>Internal:</b> used by the server core; not part of the public API and may change without notice.
@@ -45,6 +46,9 @@ public final class ErrorResponses {
         var response = response(e.status(), "Error", e.getMessage(), null);
         if (e instanceof MethodNotAllowedException notAllowed) {
             response = response.withHeader("Allow", String.join(", ", notAllowed.allowedMethods()));
+        }
+        if (e instanceof UnauthorizedException) {
+            response = response.withHeader("WWW-Authenticate", "Bearer");
         }
         return response;
     }

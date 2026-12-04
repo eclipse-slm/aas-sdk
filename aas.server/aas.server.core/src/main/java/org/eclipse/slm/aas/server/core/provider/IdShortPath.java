@@ -126,11 +126,14 @@ public record IdShortPath(List<Segment> segments) {
     }
 
     /**
-     * Whether the idShort can be a key of a path that {@link #parse(String)} reads back: not empty and without
-     * {@code .}, {@code [} and {@code ]}.
+     * Whether the idShort can be a key of a path that {@link #parse(String)} reads back and that fits into one URL
+     * path segment: not empty and without {@code .}, {@code [}, {@code ]}, {@code /} and {@code \}. Top-level
+     * idShorts that equal a representation segment ({@code $value}, {@code $metadata}, {@code $reference},
+     * {@code $path}, …) are not addressable either, because the router reads them as the representation; the
+     * {@code $path} lists leave them out as well.
      */
     public static boolean isPathSafeIdShort(String idShort) {
-        return idShort != null && !idShort.isEmpty() && idShort.chars().noneMatch(c -> isSeparator((char) c));
+        return idShort != null && !idShort.isEmpty() && idShort.chars().noneMatch(c -> isSeparator((char) c) || c == '/' || c == '\\');
     }
 
     private static boolean isSeparator(char c) {

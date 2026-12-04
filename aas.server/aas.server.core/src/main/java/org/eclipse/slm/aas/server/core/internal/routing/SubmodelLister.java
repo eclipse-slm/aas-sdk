@@ -167,6 +167,9 @@ public final class SubmodelLister {
         var supported = provider.supportedFilters();
         var semanticId = !supported.contains(FilterParameter.SEMANTIC_ID);
         var idShort = !supported.contains(FilterParameter.ID_SHORT);
-        return s -> filter.matches(s, semanticId, idShort);
+        // the filters the provider applies itself are dropped, the SDK applies the others
+        var remaining = filter.withSemanticId(semanticId ? filter.semanticId() : null)
+                .withIdShort(idShort ? filter.idShort() : null);
+        return remaining::matches;
     }
 }

@@ -60,19 +60,19 @@ public final class SubmodelFilter {
     }
 
     /**
-     * Whether a submodel passes the filters selected by {@code apply}: {@code semanticId} matches if any key of
-     * the submodel's semanticId has this value; {@code idShort} must be equal.
+     * Whether a submodel passes all set filters: {@code semanticId} matches if any key of the submodel's
+     * semanticId has this value; {@code idShort} must be equal.
      */
-    public boolean matches(Submodel submodel, boolean applySemanticId, boolean applyIdShort) {
+    public boolean matches(Submodel submodel) {
         Objects.requireNonNull(submodel, "submodel");
-        if (applySemanticId && semanticId != null) {
+        if (semanticId != null) {
             var reference = submodel.getSemanticId();
             if (reference == null || reference.getKeys() == null
                     || reference.getKeys().stream().map(Key::getValue).noneMatch(semanticId::equals)) {
                 return false;
             }
         }
-        return !applyIdShort || idShort == null || idShort.equals(submodel.getIdShort());
+        return idShort == null || idShort.equals(submodel.getIdShort());
     }
 
     @Override

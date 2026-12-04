@@ -18,6 +18,9 @@ import java.util.Set;
  * modifies what a provider returns. Not found is {@code Optional.empty()}; domain errors are
  * {@code AasServerException}s (for example {@code ForbiddenException}); any other exception becomes a 500.
  *
+ * <p>Cursors of {@link #listSubmodels list requests} are bound to the provider's class name, so provider classes
+ * must have stable names across replicas (no JDK dynamic proxies with generated names).
+ *
  * <p>For the common case "id prefix + entity key" extend {@link TypedSubmodelProvider}.
  */
 public interface SubmodelProvider {

@@ -11,9 +11,9 @@ import java.util.regex.Pattern;
 
 /**
  * The base path of an endpoint, e.g. {@code /services/offerings/{offeringId}/versions}: literal segments and
- * variables that each take one whole segment. {@code ""} and {@code "/"} are the application root.
- *
- * <p><b>Internal:</b> used by {@link AasEndpoint} and the request handling; not part of the public API.
+ * variables that each take one whole segment. {@code ""} and {@code "/"} are the application root. Returned by
+ * {@link AasEndpoint#basePath()}; adapters use {@link #match(List)} to split a request path into the variables of
+ * the base path and the rest.
  */
 public final class BasePath {
 

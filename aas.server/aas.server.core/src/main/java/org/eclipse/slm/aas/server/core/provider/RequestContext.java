@@ -67,6 +67,10 @@ public final class RequestContext {
     /**
      * The caller's bearer token, if the adapter knows it (Spring: the token of the OAuth2 authentication, else the
      * {@code Authorization: Bearer} request header); forward it to call other services on the caller's behalf.
+     *
+     * <p>A token taken from the {@code Authorization} header (the fallback) is not validated by the SDK and may
+     * not belong to {@link #principal()}. Never use it for authorisation decisions; use it only to forward it
+     * downstream.
      */
     public Optional<String> bearerToken() {
         return bearerToken;

@@ -378,7 +378,7 @@ class AasEndpointHandlerTest {
         var paths = json(lenient.handle(AasRequest.of("GET", base + "/$path")));
         var published = new java.util.ArrayList<String>();
         paths.forEach(p -> published.add(p.asText()));
-        // bad.dot and bad[x] cannot be addressed, so they are not published
+        // bad.dot, bad[x], a/b and $value cannot be addressed, so they are not published
         assertThat(published).containsExactly("3abc", "Name With Space", "Group 1", "Group 1.Child 1");
         assertThat(json(lenient.handle(AasRequest.of("GET", base + "/submodel-elements/$path"))).get("result"))
                 .extracting(JsonNode::asText).containsExactly("3abc", "Name With Space", "Group 1", "Group 1.Child 1");
@@ -433,6 +433,16 @@ class AasEndpointHandlerTest {
             assertThat(response.status()).isEqualTo(failure.status());
             assertThat(json(response).get("messages").get(0).get("text").asText()).isEqualTo(failure.getMessage());
         }
+    }
+
+    @Test
+    void unauthorizedAnswersChallengeForBearerToken() {
+        var response = handler(ApiVersion.V3_2, new TestProviders.Failing(
+                new org.eclipse.slm.aas.server.core.error.UnauthorizedException("login first")))
+                .handle(AasRequest.of("GET", "/api/t1/submodels/" + IdEncoder.encode("urn:test:failing:1")));
+
+        assertThat(response.status()).isEqualTo(401);
+        assertThat(response.header("WWW-Authenticate")).contains("Bearer");
     }
 
     @Test
