@@ -16,8 +16,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The writable endpoints over raw HTTP where the request format matters: {@code multipart/form-data} uploads in the
- * V3.0/V3.1 form (part {@code fileName}) and the V3.2 form (file name in the part), and a write to a read-only
- * endpoint.
+ * V3.0/V3.1 form (part {@code fileName}) and the V3.2 form (file name in the part), and every route of the
+ * capabilities on a read-only endpoint (501).
  */
 @SpringBootTest(classes = TestApplication.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class WritableEndpointHttpTest {
@@ -75,10 +75,30 @@ class WritableEndpointHttpTest {
     }
 
     @Test
-    void readOnlyEndpointsStillAnswer501ForWrites() throws Exception {
-        var fixture = "/v32/submodels/" + IdEncoder.encode(FixtureProvider.FIXTURE_ID);
-        assertThat(send("PUT", fixture + "/submodel-elements/Manual/attachment", "multipart/form-data; boundary=b",
-                form(false, "x.pdf", "x")).statusCode()).isEqualTo(501);
-        assertThat(send("DELETE", fixture, null, null).statusCode()).isEqualTo(501);
+    void readOnlyEndpointsAnswer501ForEveryNewRoute() throws Exception {
+        var shell = "/shells/" + IdEncoder.encode(FixtureShellProvider.FIXTURE_SHELL_ID);
+        var submodel = "/submodels/" + IdEncoder.encode(FixtureProvider.FIXTURE_ID);
+        var element = submodel + "/submodel-elements/Reset";
+        var cd = "/concept-descriptions/" + IdEncoder.encode(FixtureConceptDescriptionProvider.PLAIN_ID);
+        var routes = new String[][] {
+                {"POST", "/shells"}, {"PUT", shell}, {"DELETE", shell}, {"PUT", "/aas"},
+                {"PUT", shell + "/asset-information"}, {"PUT", shell + "/asset-information/thumbnail"},
+                {"DELETE", "/aas/asset-information/thumbnail"}, {"POST", shell + "/submodel-refs"},
+                {"DELETE", shell + "/submodel-refs/" + IdEncoder.encode(FixtureProvider.FIXTURE_ID)},
+                {"POST", "/submodels"}, {"PUT", submodel}, {"PATCH", submodel}, {"DELETE", submodel},
+                {"PATCH", submodel + "/$metadata"}, {"PATCH", submodel + "/$value"},
+                {"POST", submodel + "/submodel-elements"}, {"PUT", element}, {"POST", element}, {"PATCH", element},
+                {"DELETE", element}, {"PATCH", element + "/$metadata"}, {"PATCH", element + "/$value"},
+                {"PUT", submodel + "/submodel-elements/Manual/attachment"},
+                {"DELETE", submodel + "/submodel-elements/Manual/attachment"},
+                {"POST", element + "/invoke"}, {"POST", element + "/invoke/$value"},
+                {"POST", element + "/invoke-async"}, {"POST", element + "/invoke-async/$value"},
+                {"GET", element + "/operation-status/h"}, {"GET", element + "/operation-results/h"},
+                {"GET", element + "/operation-results/h/$value"}, {"DELETE", shell + "/submodels/x"},
+                {"POST", "/concept-descriptions"}, {"PUT", cd}, {"DELETE", cd}};
+        for (var route : routes) {
+            assertThat(send(route[0], "/v32" + route[1], "application/json", "{}".getBytes(StandardCharsets.UTF_8))
+                    .statusCode()).as(route[0] + " " + route[1]).isEqualTo(501);
+        }
     }
 }
