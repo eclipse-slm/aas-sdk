@@ -26,8 +26,8 @@ import java.lang.reflect.Type;
  * the file name from {@code Content-Disposition} (see {@link AttachmentCodec#fromResponse}).
  *
  * <p>{@code InputStream} and {@code Attachment} results are buffered in memory, because Feign closes the
- * response after decoding. Endpoints that must stream large payloads need their own decoder (see
- * {@link FeignOptions}).
+ * response after decoding. Endpoints that must stream large payloads (AASX packages) declare {@code feign.Response}
+ * as return type, which Feign hands over undecoded and open, and copy it with {@link Downloads}.
  *
  * <p><b>Internal:</b> used by client implementations; not part of the public API and may change without notice.
  */
