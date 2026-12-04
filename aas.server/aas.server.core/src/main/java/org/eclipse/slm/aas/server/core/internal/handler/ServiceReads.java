@@ -3,12 +3,15 @@ package org.eclipse.slm.aas.server.core.internal.handler;
 import org.eclipse.digitaltwin.aas4j.v3.model.AssetAdministrationShell;
 import org.eclipse.digitaltwin.aas4j.v3.model.ConceptDescription;
 import org.eclipse.digitaltwin.aas4j.v3.model.Environment;
+import org.eclipse.digitaltwin.aas4j.v3.model.File;
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
+import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElement;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultEnvironment;
 import org.eclipse.slm.aas.core.description.ServiceDescription;
 import org.eclipse.slm.aas.core.id.IdEncoder;
 import org.eclipse.slm.aas.core.paging.Page;
 import org.eclipse.slm.aas.core.paging.PageRequest;
+import org.eclipse.slm.aas.core.serialization.SerializationFormat;
 import org.eclipse.slm.aas.server.core.internal.description.ServedProfiles;
 import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
 import org.eclipse.slm.aas.server.core.error.BadRequestException;
@@ -16,6 +19,12 @@ import org.eclipse.slm.aas.server.core.error.NotFoundException;
 import org.eclipse.slm.aas.server.core.error.NotImplementedException;
 import org.eclipse.slm.aas.server.core.http.AasResponse;
 import org.eclipse.slm.aas.server.core.internal.json.AasServerJson;
+import org.eclipse.slm.aas.server.core.internal.model.ElementTree;
+import org.eclipse.slm.aas.server.core.internal.serialization.EnvironmentWriter;
+import org.eclipse.slm.aas.server.core.internal.serialization.EnvironmentWriters;
+import org.eclipse.slm.aas.server.core.provider.AttachmentProvider;
+import org.eclipse.slm.aas.server.core.provider.IdShortPath;
+import org.eclipse.slm.aas.server.core.provider.ThumbnailProvider;
 import org.eclipse.slm.aas.server.core.internal.routing.ConceptDescriptionLister;
 import org.eclipse.slm.aas.server.core.internal.routing.ShellLister;
 import org.eclipse.slm.aas.server.core.provider.ConceptDescriptionFilter;
@@ -27,6 +36,7 @@ import org.eclipse.slm.aas.server.core.internal.routing.SubmodelResolver;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -59,9 +69,21 @@ public final class ServiceReads {
         return AasResponse.json(200, json.write(description, ServiceDescription.class));
     }
 
+    /** The formats of {@code GET /serialization}. */
+    enum Format { JSON, XML, AASX }
+
     /**
-     * The JSON environment of the requested shells and submodels ({@code application/json} only; XML and AASX answer
-     * 501).
+     * The environment of the requested shells and submodels as JSON, XML ({@code application/xml}, with
+     * {@code aas4j-dataformat-xml}) or AASX package ({@code application/asset-administration-shell-package+xml} or
+     * {@code application/aas+zip}, with {@code aas4j-dataformat-aasx}; answered with the media type of the
+     * endpoint's version). The first media range of {@code Accept} that names a format decides (quality values are
+     * not weighed; {@code *}{@code /*} and none mean JSON); no known format, or a format whose module is missing, is
+     * 501.
+     *
+     * <p>An AASX package contains, besides the environment, the content of every {@code File} element with an
+     * absolute path value (e.g. {@code /aasx/files/manual.pdf}) whose provider is an {@code AttachmentProvider},
+     * and the default thumbnail (with such a path) of every shell whose provider is a {@code ThumbnailProvider},
+     * each under its path.
      *
      * <ul>
      *   <li>Without {@code aasIds} and {@code submodelIds}: every listable shell and submodel (all pages of all
@@ -80,10 +102,15 @@ public final class ServiceReads {
      * {@code submodelIdsOf} fails requests for given ids and follows the list error policy for everything.
      */
     public AasResponse serialization(Map<String, List<String>> query, List<String> accept, RequestContext ctx) {
-        if (!acceptsJson(accept)) {
-            throw new NotImplementedException("Serialization formats other than application/json are not"
-                    + " implemented by this server; requested: " + String.join(", ", accept));
-        }
+        var format = format(accept).orElseThrow(() -> new NotImplementedException("This server serializes as"
+                + " application/json, application/xml and AASX only; requested: " + String.join(", ", accept)));
+        var writer = switch (format) {
+            case JSON -> null;
+            case XML -> EnvironmentWriters.xml().orElseThrow(() -> new NotImplementedException(
+                    "Serialization as application/xml needs aas4j-dataformat-xml on the class path of the server"));
+            case AASX -> EnvironmentWriters.aasx().orElseThrow(() -> new NotImplementedException(
+                    "Serialization as AASX package needs aas4j-dataformat-aasx on the class path of the server"));
+        };
         var include = query.getOrDefault("includeConceptDescriptions", List.of("true"));
         if (include.size() != 1 || !(include.getFirst().equals("true") || include.getFirst().equals("false"))) {
             throw new BadRequestException("includeConceptDescriptions must be true or false");
@@ -127,7 +154,73 @@ public final class ServiceReads {
                 : List.<ConceptDescription>of();
         Environment environment = new DefaultEnvironment.Builder().assetAdministrationShells(environmentShells)
                 .submodels(submodels).conceptDescriptions(conceptDescriptions).build();
-        return AasResponse.json(200, json.write(environment, Environment.class));
+        return switch (format) {
+            case JSON -> AasResponse.json(200, json.write(environment, Environment.class));
+            case XML -> AasResponse.builder(200).header(AasResponse.CONTENT_TYPE, "application/xml")
+                    .body(writer.write(environment, List.of())).build();
+            case AASX -> AttachmentResponses.of(writer.write(environment, packagedFiles(environment, ctx)),
+                    SerializationFormat.AASX.mediaType(endpoint.apiVersion()), "environment.aasx");
+        };
+    }
+
+    /** The files of an AASX package: File contents of attachment providers and thumbnails of thumbnail providers. */
+    private List<EnvironmentWriter.PackagedFile> packagedFiles(Environment environment, RequestContext ctx) {
+        var files = new LinkedHashMap<String, EnvironmentWriter.PackagedFile>();
+        for (var shell : environment.getAssetAdministrationShells()) {
+            var thumbnail = shell.getAssetInformation() == null ? null
+                    : shell.getAssetInformation().getDefaultThumbnail();
+            if (thumbnail != null && isPackagePath(thumbnail.getPath())
+                    && shells.providerFor(shell.getId()).orElse(null) instanceof ThumbnailProvider thumbnails) {
+                thumbnails.getThumbnail(shell.getId(), ctx).ifPresent(content -> files.putIfAbsent(
+                        thumbnail.getPath(), new EnvironmentWriter.PackagedFile(thumbnail.getPath(),
+                                content.content())));
+            }
+        }
+        for (var submodel : environment.getSubmodels()) {
+            if (resolver.providerFor(submodel.getId()).orElse(null) instanceof AttachmentProvider attachments
+                    && submodel.getSubmodelElements() != null) {
+                for (var element : submodel.getSubmodelElements()) {
+                    if (element != null && element.getIdShort() != null) {
+                        collectFiles(submodel.getId(), topLevel(element), element, attachments, files, ctx);
+                    }
+                }
+            }
+        }
+        return List.copyOf(files.values());
+    }
+
+    private static IdShortPath topLevel(SubmodelElement element) {
+        return new IdShortPath(List.of(new IdShortPath.Key(element.getIdShort())));
+    }
+
+    private static void collectFiles(String submodelId, IdShortPath path, SubmodelElement element,
+                                     AttachmentProvider attachments,
+                                     Map<String, EnvironmentWriter.PackagedFile> files, RequestContext ctx) {
+        if (element instanceof File file && isPackagePath(file.getValue())) {
+            attachments.getAttachment(submodelId, path, file, ctx).ifPresent(content -> files.putIfAbsent(
+                    file.getValue(), new EnvironmentWriter.PackagedFile(file.getValue(), content.content())));
+        }
+        var children = ElementTree.children(element);
+        var list = ElementTree.isList(element);
+        for (var i = 0; i < children.size(); i++) {
+            var child = children.get(i);
+            if (child == null) {
+                continue;
+            }
+            if (list) {
+                collectFiles(submodelId, path.item(i), child, attachments, files, ctx);
+            } else if (child.getIdShort() != null) {
+                collectFiles(submodelId, path.child(child.getIdShort()), child, attachments, files, ctx);
+            }
+        }
+    }
+
+    /**
+     * A path inside a package: absolute, as AASX part names are ({@code /aasx/files/manual.pdf}); AAS4J cannot pack
+     * relative paths, and URIs ({@code https://…}) point outside the package.
+     */
+    private static boolean isPackagePath(String path) {
+        return path != null && path.startsWith("/") && !path.startsWith("//");
     }
 
     /**
@@ -153,20 +246,30 @@ public final class ServiceReads {
         }
     }
 
-    private static boolean acceptsJson(List<String> accept) {
+    /** The format of the first media range of {@code Accept} that names one; JSON without {@code Accept}. */
+    static java.util.Optional<Format> format(List<String> accept) {
         if (accept.isEmpty()) {
-            return true;
+            return java.util.Optional.of(Format.JSON);
         }
         for (var header : accept) {
             for (var range : header.split(",")) {
                 var type = range.split(";")[0].trim().toLowerCase(Locale.ROOT);
-                if (type.equals("application/json") || type.equals("*/*") || type.equals("application/*")
-                        || type.isEmpty()) {
-                    return true;
+                switch (type) {
+                    case "", "*/*", "application/*", "application/json" -> {
+                        return java.util.Optional.of(Format.JSON);
+                    }
+                    case "application/xml", "text/xml" -> {
+                        return java.util.Optional.of(Format.XML);
+                    }
+                    case "application/asset-administration-shell-package+xml", "application/aas+zip" -> {
+                        return java.util.Optional.of(Format.AASX);
+                    }
+                    default -> {
+                    }
                 }
             }
         }
-        return false;
+        return java.util.Optional.empty();
     }
 
     private static List<String> decodeAll(List<String> encoded, String name) {

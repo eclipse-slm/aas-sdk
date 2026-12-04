@@ -494,7 +494,7 @@ class AasEndpointHandlerTest {
                 .hasSize(2);
         assertThat(get("/serialization?aasIds=" + IdEncoder.encode("urn:shell")).status()).isEqualTo(404);
         assertThat(handler.handle(AasRequest.of("GET", "/api/t1/serialization")
-                .withHeader("Accept", "application/asset-administration-shell-package+xml")).status()).isEqualTo(501);
+                .withHeader("Accept", "text/plain")).status()).isEqualTo(501);
         assertThat(handler.handle(AasRequest.of("GET", "/api/t1/serialization")
                 .withHeader("Accept", "application/json, text/plain")).status()).isEqualTo(200);
         assertThat(get("/serialization?includeConceptDescriptions=yes").status()).isEqualTo(400);

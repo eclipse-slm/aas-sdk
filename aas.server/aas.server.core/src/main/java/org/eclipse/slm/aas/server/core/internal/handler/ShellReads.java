@@ -19,6 +19,7 @@ import org.eclipse.slm.aas.server.core.internal.routing.ShellLister;
 import org.eclipse.slm.aas.server.core.internal.routing.ShellResolver;
 import org.eclipse.slm.aas.server.core.internal.routing.SubmodelReferences;
 import org.eclipse.slm.aas.server.core.provider.RequestContext;
+import org.eclipse.slm.aas.server.core.provider.ShellProvider;
 import org.eclipse.slm.aas.server.core.provider.ThumbnailProvider;
 
 import java.util.List;
@@ -167,6 +168,11 @@ public final class ShellReads {
         var end = request.limit() == null ? all.size() : (int) Math.min(all.size(), (long) start + request.limit());
         Optional<String> next = end < all.size() ? Optional.of(OffsetCursor.encodeReferences(end)) : Optional.empty();
         return AasResponse.json(200, json.writePage(all.subList(start, end), next, Reference.class));
+    }
+
+    /** The provider of a shell id, if any handles it. */
+    public Optional<ShellProvider> providerFor(String shellId) {
+        return resolver.providerFor(shellId);
     }
 
     /** The merged submodel references of the shell (see {@link SubmodelReferences#of}). */

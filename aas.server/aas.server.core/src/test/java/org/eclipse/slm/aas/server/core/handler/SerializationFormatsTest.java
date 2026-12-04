@@ -1,0 +1,93 @@
+package org.eclipse.slm.aas.server.core.handler;
+
+import org.eclipse.slm.aas.core.attachment.Attachment;
+import org.eclipse.slm.aas.core.id.IdEncoder;
+import org.eclipse.slm.aas.core.version.ApiVersion;
+import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
+import org.eclipse.slm.aas.server.core.http.AasRequest;
+import org.eclipse.slm.aas.server.core.http.AasResponse;
+import org.eclipse.slm.aas.server.core.provider.IdShortPath;
+import org.eclipse.slm.aas.server.core.testing.MemoryProviders;
+import org.eclipse.slm.aas.server.core.testing.TestShells;
+import org.eclipse.slm.aas.server.core.testing.TestSubmodels;
+import org.junit.jupiter.api.Test;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.zip.ZipInputStream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class SerializationFormatsTest {
+
+    private static final String ROBOT_ID = "urn:test:aas:1";
+
+    private static AasEndpointHandler handler(ApiVersion version) {
+        var shell = TestShells.shellWithThumbnail(ROBOT_ID, "Robot");
+        shell.getAssetInformation().getDefaultThumbnail().setPath("/aasx/thumbnail.png");
+        var shells = new MemoryProviders.Shells("urn:test:aas:", shell);
+        shells.thumbnails.put(ROBOT_ID, Attachment.of(new byte[] {7, 7}, "image/png", "robot.png"));
+        var submodels = new MemoryProviders.Attachments("urn:test:sm:", TestSubmodels.attachments());
+        submodels.files.put("urn:test:sm:attachments/" + IdShortPath.parse("Manual"),
+                Attachment.of("%PDF".getBytes(StandardCharsets.UTF_8), "application/pdf", "manual.pdf"));
+        return AasEndpointHandler.of(AasEndpoint.builder("/api").apiVersion(version).shells(shells)
+                .submodels(submodels).build());
+    }
+
+    private static AasResponse serialization(AasEndpointHandler handler, String accept) {
+        return handler.handle(AasRequest.of("GET", "/api/serialization?aasIds=" + IdEncoder.encode(ROBOT_ID)
+                + "&submodelIds=" + IdEncoder.encode("urn:test:sm:attachments")).withHeader("Accept", accept));
+    }
+
+    private static Map<String, byte[]> entries(byte[] zip) throws IOException {
+        var entries = new HashMap<String, byte[]>();
+        try (var in = new ZipInputStream(new ByteArrayInputStream(zip))) {
+            for (var entry = in.getNextEntry(); entry != null; entry = in.getNextEntry()) {
+                entries.put(entry.getName(), in.readAllBytes());
+            }
+        }
+        return entries;
+    }
+
+    @Test
+    void writesTheEnvironmentAsXml() {
+        var response = serialization(handler(ApiVersion.V3_2), "application/xml");
+        assertThat(response.status()).isEqualTo(200);
+        assertThat(response.header(AasResponse.CONTENT_TYPE)).contains("application/xml");
+        var xml = new String(response.bodyBytes(), StandardCharsets.UTF_8);
+        assertThat(xml).contains("<aas:environment").contains("<aas:idShort>Robot</aas:idShort>")
+                .contains("urn:test:sm:attachments");
+    }
+
+    @Test
+    void packsTheEnvironmentWithFilesAndThumbnailsAsAasx() throws IOException {
+        var v32 = serialization(handler(ApiVersion.V3_2), "application/aas+zip");
+        assertThat(v32.status()).isEqualTo(200);
+        assertThat(v32.header(AasResponse.CONTENT_TYPE)).contains("application/aas+zip");
+        assertThat(v32.header("Content-Disposition")).hasValueSatisfying(v -> assertThat(v)
+                .contains("environment.aasx"));
+        var entries = entries(v32.bodyBytes());
+        assertThat(entries).hasEntrySatisfying("docs/manual.pdf", content -> assertThat(content)
+                .isEqualTo("%PDF".getBytes(StandardCharsets.UTF_8)));
+        assertThat(entries).hasEntrySatisfying("aasx/thumbnail.png", content -> assertThat(content)
+                .containsExactly(7, 7));
+        assertThat(entries.keySet()).anyMatch(name -> name.endsWith(".xml") && name.startsWith("aasx/"));
+
+        var v30 = serialization(handler(ApiVersion.V3_0), "application/asset-administration-shell-package+xml");
+        assertThat(v30.status()).isEqualTo(200);
+        assertThat(v30.header(AasResponse.CONTENT_TYPE))
+                .contains("application/asset-administration-shell-package+xml");
+    }
+
+    @Test
+    void negotiatesByTheFirstKnownMediaRange() {
+        var handler = handler(ApiVersion.V3_2);
+        assertThat(serialization(handler, "text/plain, application/xml;q=0.5, application/json").header(
+                AasResponse.CONTENT_TYPE)).contains("application/xml");
+        assertThat(serialization(handler, "*/*").header(AasResponse.CONTENT_TYPE)).contains("application/json");
+        assertThat(serialization(handler, "text/plain").status()).isEqualTo(501);
+    }
+}
