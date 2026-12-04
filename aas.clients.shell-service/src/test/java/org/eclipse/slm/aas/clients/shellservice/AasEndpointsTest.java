@@ -50,13 +50,12 @@ class AasEndpointsTest {
     }
 
     @Test
-    void acceptsUnderscoreHostNames() {
-        var client = AasEndpoints.forUrl("http://aas_env/shells/QQ/aas", ApiVersion.V3_0, null);
-        assertThat(client.baseUrl()).isEqualTo("http://aas_env/shells/QQ");
-        assertThat(AasEndpoints.forUrl("http://my_svc:8081/aas", ApiVersion.V3_0, null).baseUrl())
-                .isEqualTo("http://my_svc:8081");
-        assertThat(AasEndpoints.forUrl("http://u:p@my_svc:8081/shells/QQ", ApiVersion.V3_0, null).baseUrl())
-                .isEqualTo("http://u:p@my_svc:8081");
+    void rejectsUnderscoreHostNamesWithAClearMessage() {
+        for (var url : List.of("http://aas_env/shells/QQ/aas", "http://my_svc:8081/aas", "http://u:p@my_svc:8081/shells/QQ")) {
+            assertThatThrownBy(() -> AasEndpoints.forUrl(url, ApiVersion.V3_0, null))
+                    .as(url).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("not a valid RFC 1123 host name").hasMessageContaining(url);
+        }
     }
 
     @Test

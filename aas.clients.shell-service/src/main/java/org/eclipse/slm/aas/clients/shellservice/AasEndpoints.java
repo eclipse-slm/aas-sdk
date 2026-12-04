@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
  * standalone AAS Service ({@code {root}/aas}) or an AAS Repository ({@code {root}/shells/{b64}}). This replaces the
  * old {@code AasRepositoryClientFactory.FromShellDescriptor}.
  *
- * <p>The URL must be absolute, with scheme {@code http} or {@code https}, a host (underscores in host names are accepted), and no query or fragment. Only the
+ * <p>The URL must be absolute, with scheme {@code http} or {@code https}, a host that is a valid RFC 1123 host name (names with underscores are rejected, because the HTTP client cannot reach them), and no query or fragment. Only the
  * end of its (raw, still percent-encoded) path is matched against the two forms; scheme, authority and the rest of
  * the path become {@code root}. A host is therefore never taken for a superpath ({@code http://aas} is rejected),
  * and a path prefix that itself looks like a superpath stays part of {@code root}: {@code http://h/shells/QQ/aas}
@@ -36,7 +36,6 @@ import java.util.regex.Pattern;
  */
 public final class AasEndpoints {
 
-    private static final Pattern SERVER_AUTHORITY = Pattern.compile("(?:[^@/\\[\\]]+@)?[A-Za-z0-9_.-]+(?::[0-9]+)?");
 
     private static final Pattern SHELL_PATH = Pattern.compile("^(.*?)(/shells/[^/]+|/aas)$");
     private static final Pattern AAS_INTERFACE = Pattern.compile("^AAS(-REPOSITORY)?-\\d.*$");
@@ -115,15 +114,6 @@ public final class AasEndpoints {
         return bind(shellUrl, template, template.apiVersion() != null ? template.apiVersion() : ApiVersion.latest());
     }
 
-    /**
-     * {@code java.net.URI} returns a null host for names with underscores (docker-compose service names such as
-     * {@code my_svc}); those are accepted when the raw authority is a server-based one.
-     */
-    private static boolean hasServerAuthority(URI uri) {
-        return uri.getHost() != null
-                || (uri.getRawAuthority() != null && SERVER_AUTHORITY.matcher(uri.getRawAuthority()).matches());
-    }
-
     private static AasServiceClient bind(String shellUrl, AasClientConfig template, ApiVersion apiVersion) {
         Objects.requireNonNull(shellUrl, "shellUrl");
         var invalid = "Not a shell URL: '" + shellUrl + "'; expected an http(s) URL {root}/aas or {root}/shells/{id}";
@@ -134,9 +124,13 @@ public final class AasEndpoints {
             throw new IllegalArgumentException(invalid, e);
         }
         var scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
-        if (!(scheme.equals("http") || scheme.equals("https")) || uri.isOpaque() || !hasServerAuthority(uri)
+        if (!(scheme.equals("http") || scheme.equals("https")) || uri.isOpaque() || uri.getRawAuthority() == null
                 || uri.getRawQuery() != null || uri.getRawFragment() != null) {
             throw new IllegalArgumentException(invalid);
+        }
+        if (uri.getHost() == null) {
+            // java.net.URI reports no host for names that are not RFC 1123 (e.g. with '_'); HttpClient 5 cannot send to them
+            throw new IllegalArgumentException("Host name in '" + shellUrl + "' is not a valid RFC 1123 host name (e.g. contains '_'); the HTTP client cannot reach it");
         }
         var path = uri.getRawPath() == null ? "" : uri.getRawPath().replaceAll("/+$", "");
         var matcher = SHELL_PATH.matcher(path);

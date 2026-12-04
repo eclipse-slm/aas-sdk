@@ -42,12 +42,12 @@ class SubmodelEndpointsTest {
     }
 
     @Test
-    void acceptsUnderscoreHostNames() {
-        var client = SubmodelEndpoints.forUrl("http://my_svc:8081/submodel", ApiVersion.V3_0, null);
-        assertThat(client.baseUrl()).isEqualTo("http://my_svc:8081");
-        assertThat(client.submodelUrl()).isEqualTo("http://my_svc:8081/submodel");
-        assertThat(SubmodelEndpoints.forUrl("http://u:p@sub_env.local/submodels/YQ", ApiVersion.V3_0, null).baseUrl())
-                .isEqualTo("http://u:p@sub_env.local");
+    void rejectsUnderscoreHostNamesWithAClearMessage() {
+        for (var url : List.of("http://my_svc:8081/submodel", "http://u:p@sub_env.local/submodels/YQ")) {
+            assertThatThrownBy(() -> SubmodelEndpoints.forUrl(url, ApiVersion.V3_0, null))
+                    .as(url).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("not a valid RFC 1123 host name").hasMessageContaining(url);
+        }
     }
 
     @Test
