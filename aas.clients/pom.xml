@@ -8,32 +8,46 @@
         <groupId>org.eclipse.slm</groupId>
         <artifactId>aas</artifactId>
         <version>1.1.0-SNAPSHOT</version>
+        <relativePath>../pom.xml</relativePath>
     </parent>
 
-    <artifactId>aas.clients.submodel-registry</artifactId>
-    <packaging>jar</packaging>
+    <artifactId>aas.clients.parent</artifactId>
+    <packaging>pom</packaging>
 
-    <name>Eclipse SLM AAS SDK Clients - Submodel Registry</name>
-    <description>Client for the AAS Submodel Registry Service API (V3.0 - V3.2).</description>
+    <name>Eclipse SLM - AAS SDK - Clients (parent)</name>
+    <description>Aggregator and parent POM of the AAS Part 2 HTTP API client modules.</description>
+    <!--
+        url and scm repeat the root values, so that the client modules inherit the same paths as before
+        (root path + artifactId) instead of root path + aas.clients.parent + artifactId.
+    -->
+    <url>https://github.com/eclipse-slm/aas-sdk</url>
+
+    <scm>
+        <connection>scm:git:https://github.com/eclipse-slm/aas-sdk.git</connection>
+        <developerConnection>scm:git:ssh://git@github.com/eclipse-slm/aas-sdk.git</developerConnection>
+        <url>https://github.com/eclipse-slm/aas-sdk</url>
+        <tag>HEAD</tag>
+    </scm>
+
+    <!--
+        aas.clients.bom is aggregated here but deliberately does not inherit from this POM (see its pom.xml).
+    -->
+    <modules>
+        <module>aas.clients.core</module>
+        <module>aas.clients.discovery</module>
+        <module>aas.clients.shell-registry</module>
+        <module>aas.clients.submodel-registry</module>
+        <module>aas.clients.submodel-service</module>
+        <module>aas.clients.shell-service</module>
+        <module>aas.clients.submodel-repository</module>
+        <module>aas.clients.shell-repository</module>
+        <module>aas.clients.aasx-file</module>
+        <module>aas.clients.concept-description-repository</module>
+        <module>aas.clients.bom</module>
+    </modules>
 
     <dependencies>
-        <dependency>
-            <groupId>org.eclipse.slm</groupId>
-            <artifactId>aas.clients.core</artifactId>
-            <version>${project.version}</version>
-        </dependency>
-        <!-- Testing -->
-        <dependency>
-            <groupId>org.eclipse.slm</groupId>
-            <artifactId>aas.test</artifactId>
-            <version>${project.version}</version>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.testcontainers</groupId>
-            <artifactId>junit-jupiter</artifactId>
-            <scope>test</scope>
-        </dependency>
+        <!-- Testing: every client module stubs its HTTP API with WireMock -->
         <dependency>
             <groupId>org.wiremock</groupId>
             <artifactId>wiremock-standalone</artifactId>
@@ -42,6 +56,10 @@
         </dependency>
     </dependencies>
 
+    <!--
+        Every client jar ships a sources and a javadoc jar (required by Maven Central). Both plugins skip
+        pom-packaged projects, so this POM and the BOM attach nothing.
+    -->
     <build>
         <plugins>
             <plugin>

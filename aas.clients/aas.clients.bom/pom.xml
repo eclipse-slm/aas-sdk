@@ -6,7 +6,8 @@
 
     <!--
         Deliberately no <parent>: importing a BOM also imports the dependency management of its parent, and the
-        root POM imports the Spring Boot and Spring Cloud BOMs. Keep the version in step with the root pom.xml.
+        root POM imports the Spring Boot and Spring Cloud BOMs. It is aggregated by aas.clients/pom.xml but does not
+        inherit from it. Keep the version in step with the root pom.xml (mvn versions:set -DprocessAllModules=true).
     -->
     <groupId>org.eclipse.slm</groupId>
     <artifactId>aas.clients.bom</artifactId>

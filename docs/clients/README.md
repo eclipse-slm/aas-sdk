@@ -75,7 +75,7 @@ The BOM has no parent, so importing it imports nothing else.
 `spring-cloud-dependencies` manages Feign 13.17 through `feign-bom`.
 Import `aas.clients.bom` before it, otherwise you get Feign 13.17.
 Versions in your own `<dependencyManagement>` always win over imported BOMs; if you manage Feign or AAS4J yourself, use the versions above.
-The build of this repository checks the order with a consumer project (`aas.clients.bom/src/it/`).
+The build of this repository checks the order with a consumer project (`aas.clients/aas.clients.bom/src/it/`).
 
 **Optional dependencies.** `JwtAuthenticationTokenAuthRequestInterceptor` needs `spring-security-oauth2-resource-server` and `spring-security-oauth2-jose` on the classpath.
 The factories need `spring-context`; the discovery lookup needs `spring-cloud-commons`.

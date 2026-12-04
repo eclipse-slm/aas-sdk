@@ -6,13 +6,13 @@ Java SDK for working with Asset Administration Shell (AAS).
 
 - `aas.model` – Shared model classes for working with AAS.
 - `aas.repositories` – Reusable components to implement AAS repositories.
-- `aas.clients.*` – Clients for the AAS HTTP APIs (IDTA-01002 Part 2), one module per service:
+- `aas.clients/` – Clients for the AAS HTTP APIs (IDTA-01002 Part 2), one module per service, with the parent POM `aas.clients.parent`:
   - `aas.clients.core` – shared configuration, errors, paging, ValueOnly and authentication;
   - `aas.clients.submodel-service`, `aas.clients.shell-service`;
   - `aas.clients.submodel-repository`, `aas.clients.shell-repository`;
   - `aas.clients.submodel-registry`, `aas.clients.shell-registry`, `aas.clients.discovery`;
-  - `aas.clients.aasx-file`, `aas.clients.concept-description-repository`.
-- `aas.clients.bom` – BOM for the client modules and the Feign, HttpClient 5 and AAS4J versions they need.
+  - `aas.clients.aasx-file`, `aas.clients.concept-description-repository`;
+  - `aas.clients.bom` – BOM for the client modules and the Feign, HttpClient 5 and AAS4J versions they need.
 - `aas.test` – Testcontainers for Eclipse BaSyx, used by the tests.
 
 ## Clients
