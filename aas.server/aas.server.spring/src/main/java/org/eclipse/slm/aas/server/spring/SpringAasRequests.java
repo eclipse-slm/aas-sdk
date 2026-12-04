@@ -1,15 +1,20 @@
 package org.eclipse.slm.aas.server.spring;
 
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.eclipse.slm.aas.server.core.http.AasRequest;
+import org.eclipse.slm.aas.server.core.http.FormPart;
 import org.springframework.util.ClassUtils;
 import org.springframework.web.servlet.function.ServerRequest;
 
+import java.io.IOException;
 import java.net.URI;
 import java.security.Principal;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -54,7 +59,32 @@ final class SpringAasRequests {
                 .principal(principal.orElse(null))
                 .bearerToken(principal.flatMap(SpringAasRequests::bearerToken)
                         .or(() -> bearerTokenHeader(headers)).orElse(null))
-                .body(servlet::getInputStream).build();
+                .body(servlet::getInputStream).formParts(formParts(servlet)).build();
+    }
+
+    /**
+     * The parts of a {@code multipart/form-data} request, read through the servlet API: Spring's multipart
+     * resolver (and the servlet container) consume the body of such requests, so the raw stream is empty. Without
+     * multipart support ({@code spring.servlet.multipart.enabled=false}) or for a malformed body {@code null}: the
+     * core then parses the raw body itself, and answers 400 if it cannot.
+     */
+    static List<FormPart> formParts(HttpServletRequest servlet) {
+        var contentType = servlet.getContentType();
+        if (contentType == null || !contentType.toLowerCase(Locale.ROOT).startsWith("multipart/form-data")) {
+            return null;
+        }
+        try {
+            var parts = new ArrayList<FormPart>();
+            for (var part : servlet.getParts()) {
+                try (var in = part.getInputStream()) {
+                    parts.add(FormPart.of(part.getName(), part.getSubmittedFileName(), part.getContentType(),
+                            in.readAllBytes()));
+                }
+            }
+            return parts;
+        } catch (IOException | ServletException | IllegalStateException e) {
+            return null;
+        }
     }
 
     /**

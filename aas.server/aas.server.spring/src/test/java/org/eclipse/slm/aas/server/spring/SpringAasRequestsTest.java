@@ -67,4 +67,23 @@ class SpringAasRequestsTest {
         assertThat(aas.bearerToken()).contains("from-authentication");
         assertThat(aas.principal()).isPresent();
     }
+
+    @Test
+    void multipartRequestsHandTheirPartsToTheCore() {
+        var request = request("http", "localhost", 8080, "");
+        request.setMethod("PUT");
+        request.setContentType("multipart/form-data; boundary=b");
+        request.addPart(new org.springframework.mock.web.MockPart("fileName", "manual.pdf".getBytes()));
+        var file = new org.springframework.mock.web.MockPart("file", "x.pdf", new byte[] {1, 2});
+        file.getHeaders().setContentType(org.springframework.http.MediaType.APPLICATION_PDF);
+        request.addPart(file);
+
+        var parts = from(request).formParts().orElseThrow();
+        assertThat(parts).extracting(org.eclipse.slm.aas.server.core.http.FormPart::name)
+                .containsExactly("fileName", "file");
+        assertThat(parts.get(1).fileName()).contains("x.pdf");
+        assertThat(parts.get(1).contentType()).contains("application/pdf");
+        assertThat(parts.get(1).content()).containsExactly(1, 2);
+        assertThat(from(request("http", "localhost", 8080, "")).formParts()).isEmpty();
+    }
 }

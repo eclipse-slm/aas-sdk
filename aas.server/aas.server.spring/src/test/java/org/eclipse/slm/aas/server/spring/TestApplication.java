@@ -2,6 +2,7 @@ package org.eclipse.slm.aas.server.spring;
 
 import org.eclipse.slm.aas.core.version.ApiVersion;
 import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
+import org.eclipse.slm.aas.server.core.endpoint.AsyncOperations;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.security.config.Customizer;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Duration;
 import java.time.Instant;
 
 /**
@@ -21,7 +23,10 @@ import java.time.Instant;
  * {@link FixtureShellProvider} and one {@link FixtureConceptDescriptionProvider}, each with the AAS Service form for
  * {@link FixtureShellProvider#FIXTURE_SHELL_ID} (V3.0 only for the tenant {@code tenant-1}); a fourth endpoint with
  * submodels only; an application controller below the base paths; and an OAuth2 resource server whose tokens are
- * {@code t-<user>}.
+ * {@code t-<user>}. Three writable endpoints ({@code /w30/{tenant}}, {@code /w31}, {@code /w32}) with in-memory
+ * providers of every capability ({@link MemorySubmodelProvider}, {@link MemoryShellProvider},
+ * {@link MemoryConceptDescriptionProvider}), one set per endpoint, and the AAS Service form for
+ * {@link MemoryShellProvider#WRITABLE_SHELL_ID}.
  */
 @SpringBootApplication
 public class TestApplication {
@@ -94,6 +99,28 @@ public class TestApplication {
         return AasEndpoint.builder("/resources/{resourceId}").apiVersion(ApiVersion.V3_2)
                 .shells(new ResourceShellProvider()).shellRepository(false)
                 .aasService(ctx -> "Resource_" + ctx.pathVariable("resourceId")).submodels(provider).build();
+    }
+
+    @Bean
+    AasEndpoint w30Endpoint() {
+        return writable("/w30/{tenant}", ApiVersion.V3_0);
+    }
+
+    @Bean
+    AasEndpoint w31Endpoint() {
+        return writable("/w31", ApiVersion.V3_1);
+    }
+
+    @Bean
+    AasEndpoint w32Endpoint() {
+        return writable("/w32", ApiVersion.V3_2);
+    }
+
+    private static AasEndpoint writable(String basePath, ApiVersion version) {
+        return AasEndpoint.builder(basePath).apiVersion(version).submodels(new MemorySubmodelProvider())
+                .shells(new MemoryShellProvider()).conceptDescriptions(new MemoryConceptDescriptionProvider())
+                .aasService(MemoryShellProvider.WRITABLE_SHELL_ID)
+                .asyncOperations(AsyncOperations.builder().defaultTimeout(Duration.ofSeconds(30)).build()).build();
     }
 
     @Bean
