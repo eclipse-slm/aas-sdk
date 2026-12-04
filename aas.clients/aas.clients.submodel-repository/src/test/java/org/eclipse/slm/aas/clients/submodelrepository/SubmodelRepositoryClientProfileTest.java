@@ -4,7 +4,9 @@ import org.eclipse.slm.aas.core.profile.SubmodelRepositoryProfile;
 import org.eclipse.slm.aas.core.profile.SubmodelRepositoryOperation;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import org.eclipse.slm.aas.core.paging.PageRequest;
+import org.eclipse.slm.aas.clients.core.profile.DetectionFallback;
 import org.eclipse.slm.aas.clients.core.profile.OperationNotSupportedByProfileException;
+import org.eclipse.slm.aas.clients.core.profile.ProfileDetectionException;
 import org.eclipse.slm.aas.core.query.AasQuery;
 import org.eclipse.slm.aas.core.valueonly.ValueOnly;
 import org.eclipse.slm.aas.core.version.ApiVersion;
@@ -48,6 +50,15 @@ class SubmodelRepositoryClientProfileTest {
         assertThat(bound.activeProfiles().profiles()).containsExactly(SubmodelServiceProfile.SSP_002_V3_1);
         assertThat(bound.supports(SubmodelServiceOperation.GET_SUBMODEL_ELEMENT_BY_PATH_VALUE)).isTrue();
         wm.verify(0, anyRequestedFor(anyUrl()));
+    }
+
+    @Test
+    void detectionFailsWhenOnlyProfilesOfOtherServicesAreAnnounced() {
+        wm.stubFor(get("/description").willReturn(okJson("""
+                {"profiles":["https://admin-shell.io/aas/API/3/0/AssetAdministrationShellRepositoryServiceSpecification/SSP-002"]}""")));
+
+        assertThatThrownBy(() -> SubmodelRepositoryClient.builder(wm.baseUrl())
+                .detectProfile(DetectionFallback.FAIL).build()).isInstanceOf(ProfileDetectionException.class);
     }
 
     @Test

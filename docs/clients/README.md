@@ -265,11 +265,13 @@ Each service has a profile enum (`SubmodelRepositoryProfile.SSP_002_V3_1`, `AasR
 With a restriction, every method checks its operation first and throws `OperationNotSupportedByProfileException` without sending a request.
 `client.supports(operation)` and `client.activeProfiles()` show the state.
 
-If `/description` lists no profile of the client's own service but profiles of other services (for example a server that serves a read-only Concept Description Repository, for which the IDTA defines no read profile), and all of those profiles have the same API version, detection takes that version and leaves the client unrestricted for it, without a warning and also with `DetectionFallback.FAIL`.
+The Concept Description Repository client is the one exception: the IDTA defines no read profile for that service, so a server that serves only concept descriptions announces no profile at all (and an explicit `apiVersion` is needed there, or the server announces other profiles).
+If `/description` lists no Concept Description Repository profile but profiles of other services, and all of those profiles have the same API version, that client's detection takes that version and leaves the client unrestricted for it, without a warning and also with `DetectionFallback.FAIL`.
 A configured `apiVersion` must then equal that version.
 If the other profiles disagree on the version, detection behaves as below.
+All other clients never take a version from other services' profiles: if their own service is not announced, the fallback applies (`FAIL` throws).
 
-Detection falls back when `/description` fails, is missing or reports no known profile (and no single API version can be taken from profiles of other services).
+Detection falls back when `/description` fails, is missing or reports no known profile (for the Concept Description Repository client: and no single API version can be taken from profiles of other services).
 The default fallback `DetectionFallback.ALLOW_ALL_WITH_WARNING` logs a warning and allows everything; `detectProfile(DetectionFallback.FAIL)` throws `ProfileDetectionException` instead.
 
 ## Errors

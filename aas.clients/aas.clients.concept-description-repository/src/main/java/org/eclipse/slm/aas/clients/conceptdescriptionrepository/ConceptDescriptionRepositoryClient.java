@@ -53,7 +53,8 @@ public class ConceptDescriptionRepositoryClient extends AbstractAasClient {
     private final SerializationApi serializationApi;
 
     ConceptDescriptionRepositoryClient(AasClientConfig config) {
-        super(config, List.of(ConceptDescriptionRepositoryProfile.values()));
+        // the IDTA defines no read profile for this service: detection may take the version of other profiles
+        super(config, List.of(ConceptDescriptionRepositoryProfile.values()), true);
         this.api = AasFeignClientFactory.create(ConceptDescriptionRepositoryApi.class, config);
         this.serializationApi = AasFeignClientFactory.create(SerializationApi.class, config);
     }

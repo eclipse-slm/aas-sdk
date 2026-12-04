@@ -17,10 +17,12 @@ import java.util.function.Supplier;
 /**
  * Turns a {@link ProfileSelection} into {@link ActiveProfiles}.
  *
- * <p>Detection: the profiles of the client's own service in {@code GET /description} decide. When it lists none of
- * them but profiles of other services, and all of those agree on one API version (and the configured version, if any,
- * is that version), the client is unrestricted for that version and does not fall back. Otherwise the
- * {@link DetectionFallback} applies.
+ * <p>Detection: the profiles of the client's own service in {@code GET /description} decide; if there are none, the
+ * {@link DetectionFallback} applies. Only for clients whose service has no read profile in the IDTA specification
+ * (the Concept Description Repository client), which opt in with {@code adoptVersionOfOtherServices}: when
+ * {@code GET /description} lists none of the client's profiles but profiles of other services that all agree on one
+ * API version (and the configured version, if any, is that version), the client is unrestricted for that version
+ * and does not fall back.
  *
  * <p><b>Internal:</b> used by client implementations; not part of the public API and may change without notice.
  */
@@ -32,14 +34,29 @@ public final class ProfileResolver {
     }
 
     /**
+     * Resolves without taking the API version from other services' profiles; see
+     * {@link #resolve(ProfileSelection, ApiVersion, List, boolean, Supplier)}.
+     */
+    public static ActiveProfiles resolve(ProfileSelection selection,
+                                         ApiVersion configuredVersion,
+                                         List<? extends ServiceProfile> catalog,
+                                         Supplier<ServiceDescription> descriptionSupplier) {
+        return resolve(selection, configuredVersion, catalog, false, descriptionSupplier);
+    }
+
+    /**
      * @param selection          how to select profiles
      * @param configuredVersion  API version set by the user, or {@code null}
      * @param catalog            all profiles the client knows for its service
+     * @param adoptVersionOfOtherServices whether detection may take the API version from the profiles of other
+     *                           services when none of this service's profiles is announced; only for services
+     *                           without a read profile in the IDTA specification
      * @param descriptionSupplier performs GET /description; only called for {@link ProfileSelection.Detect}
      */
     public static ActiveProfiles resolve(ProfileSelection selection,
                                          ApiVersion configuredVersion,
                                          List<? extends ServiceProfile> catalog,
+                                         boolean adoptVersionOfOtherServices,
                                          Supplier<ServiceDescription> descriptionSupplier) {
         Objects.requireNonNull(selection, "selection");
         Objects.requireNonNull(catalog, "catalog");
@@ -48,7 +65,8 @@ public final class ProfileResolver {
             case ProfileSelection.None none -> ActiveProfiles.unrestricted(orLatest(configuredVersion));
             case ProfileSelection.Explicit explicit -> explicit(explicit.profiles(), configuredVersion, catalog);
             case ProfileSelection.Detect detect ->
-                    detect(detect.fallback(), configuredVersion, catalog, descriptionSupplier);
+                    detect(detect.fallback(), configuredVersion, catalog, adoptVersionOfOtherServices,
+                            descriptionSupplier);
         };
     }
 
@@ -75,6 +93,7 @@ public final class ProfileResolver {
     private static ActiveProfiles detect(DetectionFallback fallback,
                                          ApiVersion configuredVersion,
                                          List<? extends ServiceProfile> catalog,
+                                         boolean adoptVersionOfOtherServices,
                                          Supplier<ServiceDescription> descriptionSupplier) {
         ServiceDescription description = null;
         String failure;
@@ -110,7 +129,7 @@ public final class ProfileResolver {
             if (!kept.isEmpty()) {
                 return ActiveProfiles.of(version, kept);
             }
-            if (matched.isEmpty() && announcedVersions.size() == 1
+            if (adoptVersionOfOtherServices && matched.isEmpty() && announcedVersions.size() == 1
                     && (configuredVersion == null || configuredVersion == announcedVersions.iterator().next())) {
                 // The service announces profiles of other services only (e.g. a read-only Concept Description
                 // Repository, for which the IDTA defines no read profile): take the API version from them.

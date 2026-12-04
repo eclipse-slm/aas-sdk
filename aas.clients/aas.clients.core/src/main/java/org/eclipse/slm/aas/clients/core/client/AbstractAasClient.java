@@ -30,10 +30,27 @@ public abstract class AbstractAasClient {
      * @param profileCatalog all profiles of the service type, used to map detected or explicit profiles
      */
     protected AbstractAasClient(AasClientConfig config, List<? extends ServiceProfile> profileCatalog) {
+        this(config, profileCatalog, false);
+    }
+
+    /**
+     * Like {@link #AbstractAasClient(AasClientConfig, List)}, optionally letting profile detection take the API
+     * version from the profiles of other services. Only for clients whose service has no read profile in the IDTA
+     * specification (the Concept Description Repository client): when {@code /description} announces none of the
+     * client's profiles but profiles of other services that agree on one API version, the client is unrestricted
+     * for that version instead of falling back.
+     *
+     * @param config         connection and profile settings
+     * @param profileCatalog all profiles of the service type, used to map detected or explicit profiles
+     * @param adoptVersionOfOtherServices whether detection may adopt the API version of other services' profiles
+     */
+    protected AbstractAasClient(AasClientConfig config, List<? extends ServiceProfile> profileCatalog,
+                                boolean adoptVersionOfOtherServices) {
         this.config = Objects.requireNonNull(config, "config");
         this.descriptionClient = new DescriptionClient(config);
         this.activeProfiles = ProfileResolver.resolve(
-                config.profileSelection(), config.apiVersion(), profileCatalog, descriptionClient::getDescription);
+                config.profileSelection(), config.apiVersion(), profileCatalog, adoptVersionOfOtherServices,
+                descriptionClient::getDescription);
     }
 
     /**
