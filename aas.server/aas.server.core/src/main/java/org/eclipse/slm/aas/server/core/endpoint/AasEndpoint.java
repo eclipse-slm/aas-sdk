@@ -3,7 +3,9 @@ package org.eclipse.slm.aas.server.core.endpoint;
 import org.eclipse.slm.aas.core.id.IdEncoder;
 import org.eclipse.slm.aas.core.version.ApiVersion;
 import org.eclipse.slm.aas.server.core.internal.routing.RouteParser;
+import org.eclipse.slm.aas.server.core.provider.ConceptDescriptionProvider;
 import org.eclipse.slm.aas.server.core.provider.RequestContext;
+import org.eclipse.slm.aas.server.core.provider.ShellProvider;
 import org.eclipse.slm.aas.server.core.provider.SubmodelProvider;
 
 import java.net.URI;
@@ -12,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 
 /**
  * One AAS API endpoint of an application: a base path (which may contain variables), an API version and the
@@ -21,27 +24,44 @@ import java.util.Optional;
  * <pre>{@code
  * AasEndpoint.builder("/services/offerings/{offeringId}/versions")
  *         .apiVersion(ApiVersion.V3_0)
+ *         .shells(offeringVersionShells)
  *         .submodels(softwareNameplate, requirements)
+ *         .conceptDescriptions(cds)
  *         .listErrors(ListErrorPolicy.SKIP_AND_LOG)
  *         .externalBaseUrl(URI.create("https://slm.example.com/service-management"))   // optional
  *         .build();
+ *
+ * AasEndpoint.builder("/resources/types")       // a single-shell endpoint: /resources/types/aas, /aas/submodels/…
+ *         .shells(resourceTypesShell)
+ *         .submodels(resourceTypeSubmodels)
+ *         .aasService(ResourceTypesShellProvider.SHELL_ID)
+ *         .build();
  * }</pre>
  *
- * <p>Phase 2 serves the Submodel Repository read profile ({@code /submodels/…}), {@code /description} and
- * {@code /serialization}; shells and concept descriptions follow in phase 3.
+ * <p>The endpoint serves the read profiles of what it has: with submodel providers the Submodel Repository
+ * ({@code /submodels/…}), with shell providers the AAS Repository ({@code /shells/…}, including the superpaths
+ * {@code /shells/{aasId}/submodels/{smId}/…}), with {@link Builder#aasService(String) aasService} the AAS Service
+ * of one shell ({@code /aas/…}), with concept description providers the Concept Description Repository
+ * ({@code /concept-descriptions/…}); always {@code /description} and {@code /serialization}.
  */
 public final class AasEndpoint {
 
     private final BasePath basePath;
     private final ApiVersion apiVersion;
+    private final List<ShellProvider> shellProviders;
     private final List<SubmodelProvider> submodelProviders;
+    private final List<ConceptDescriptionProvider> conceptDescriptionProviders;
+    private final Function<RequestContext, String> aasServiceShellId;
     private final ListErrorPolicy listErrorPolicy;
     private final URI externalBaseUrl;
 
     private AasEndpoint(Builder builder) {
         this.basePath = builder.basePath;
         this.apiVersion = builder.apiVersion;
+        this.shellProviders = List.copyOf(builder.shellProviders);
         this.submodelProviders = List.copyOf(builder.submodelProviders);
+        this.conceptDescriptionProviders = List.copyOf(builder.conceptDescriptionProviders);
+        this.aasServiceShellId = builder.aasServiceShellId;
         this.listErrorPolicy = builder.listErrorPolicy;
         this.externalBaseUrl = builder.externalBaseUrl;
     }
@@ -65,9 +85,35 @@ public final class AasEndpoint {
         return apiVersion;
     }
 
+    /** The shell providers in registration order (the first that handles an id wins). */
+    public List<ShellProvider> shellProviders() {
+        return shellProviders;
+    }
+
     /** The submodel providers in registration order (the first that handles an id wins). */
     public List<SubmodelProvider> submodelProviders() {
         return submodelProviders;
+    }
+
+    /** The concept description providers in registration order (the first that handles an id wins). */
+    public List<ConceptDescriptionProvider> conceptDescriptionProviders() {
+        return conceptDescriptionProviders;
+    }
+
+    /** Whether the endpoint serves the AAS Service form {@code /aas/…} (see {@link Builder#aasService(String)}). */
+    public boolean hasAasService() {
+        return aasServiceShellId != null;
+    }
+
+    /**
+     * The id of the shell that {@code /aas/…} serves for this request, or empty if the endpoint has no AAS Service
+     * form or the configured function returned {@code null} or a blank id.
+     */
+    public Optional<String> aasServiceShellId(RequestContext ctx) {
+        if (aasServiceShellId == null) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(aasServiceShellId.apply(ctx)).filter(id -> !id.isBlank());
     }
 
     public ListErrorPolicy listErrorPolicy() {
@@ -100,14 +146,104 @@ public final class AasEndpoint {
      * for submodel descriptors and links.
      *
      * @throws IllegalArgumentException if a path variable is missing or the id is blank
+     * @throws IllegalStateException    if the endpoint has no submodel providers
      */
     public String submodelUrl(URI baseUrl, Map<String, String> pathVariables, String submodelId) {
+        require(!submodelProviders.isEmpty(), "submodel providers", "/submodels");
         return serviceUrl(baseUrl, pathVariables) + "/submodels/" + IdEncoder.encode(submodelId);
     }
 
     /** {@link #submodelUrl(URI, Map, String)} with the base URL and path variables of the current request. */
     public String submodelUrl(RequestContext ctx, String submodelId) {
         return submodelUrl(ctx.externalBaseUrl(), ctx.pathVariables(), submodelId);
+    }
+
+    /**
+     * The URL of a shell in this endpoint's AAS Repository: {@code serviceUrl + /shells/<Base64URL(id)>}; the
+     * endpoint of an AAS descriptor.
+     *
+     * @throws IllegalArgumentException if a path variable is missing or the id is blank
+     * @throws IllegalStateException    if the endpoint has no shell providers
+     */
+    public String shellUrl(URI baseUrl, Map<String, String> pathVariables, String shellId) {
+        require(!shellProviders.isEmpty(), "shell providers", "/shells");
+        return serviceUrl(baseUrl, pathVariables) + "/shells/" + IdEncoder.encode(shellId);
+    }
+
+    /** {@link #shellUrl(URI, Map, String)} with the base URL and path variables of the current request. */
+    public String shellUrl(RequestContext ctx, String shellId) {
+        return shellUrl(ctx.externalBaseUrl(), ctx.pathVariables(), shellId);
+    }
+
+    /**
+     * The URL of a submodel below its shell: {@code serviceUrl + /shells/<Base64URL(shellId)>/submodels/
+     * <Base64URL(submodelId)>}; the endpoint of a submodel descriptor inside an AAS descriptor.
+     *
+     * @throws IllegalArgumentException if a path variable is missing or an id is blank
+     * @throws IllegalStateException    if the endpoint has no shell providers
+     */
+    public String superpathSubmodelUrl(URI baseUrl, Map<String, String> pathVariables, String shellId,
+                                       String submodelId) {
+        return shellUrl(baseUrl, pathVariables, shellId) + "/submodels/" + IdEncoder.encode(submodelId);
+    }
+
+    /** {@link #superpathSubmodelUrl(URI, Map, String, String)} with the base URL and path variables of the request. */
+    public String superpathSubmodelUrl(RequestContext ctx, String shellId, String submodelId) {
+        return superpathSubmodelUrl(ctx.externalBaseUrl(), ctx.pathVariables(), shellId, submodelId);
+    }
+
+    /**
+     * The URL of the AAS Service form of this endpoint: {@code serviceUrl + /aas}.
+     *
+     * @throws IllegalArgumentException if a path variable is missing
+     * @throws IllegalStateException    if the endpoint has no AAS Service form
+     */
+    public String aasServiceUrl(URI baseUrl, Map<String, String> pathVariables) {
+        require(hasAasService(), "an AAS Service form", "/aas");
+        return serviceUrl(baseUrl, pathVariables) + "/aas";
+    }
+
+    /** {@link #aasServiceUrl(URI, Map)} with the base URL and path variables of the current request. */
+    public String aasServiceUrl(RequestContext ctx) {
+        return aasServiceUrl(ctx.externalBaseUrl(), ctx.pathVariables());
+    }
+
+    /**
+     * The URL of a submodel in the AAS Service form: {@code serviceUrl + /aas/submodels/<Base64URL(id)>}.
+     *
+     * @throws IllegalArgumentException if a path variable is missing or the id is blank
+     * @throws IllegalStateException    if the endpoint has no AAS Service form
+     */
+    public String aasServiceSubmodelUrl(URI baseUrl, Map<String, String> pathVariables, String submodelId) {
+        return aasServiceUrl(baseUrl, pathVariables) + "/submodels/" + IdEncoder.encode(submodelId);
+    }
+
+    /** {@link #aasServiceSubmodelUrl(URI, Map, String)} with the base URL and path variables of the request. */
+    public String aasServiceSubmodelUrl(RequestContext ctx, String submodelId) {
+        return aasServiceSubmodelUrl(ctx.externalBaseUrl(), ctx.pathVariables(), submodelId);
+    }
+
+    /**
+     * The URL of a concept description: {@code serviceUrl + /concept-descriptions/<Base64URL(id)>}.
+     *
+     * @throws IllegalArgumentException if a path variable is missing or the id is blank
+     * @throws IllegalStateException    if the endpoint has no concept description providers
+     */
+    public String conceptDescriptionUrl(URI baseUrl, Map<String, String> pathVariables, String conceptDescriptionId) {
+        require(!conceptDescriptionProviders.isEmpty(), "concept description providers", "/concept-descriptions");
+        return serviceUrl(baseUrl, pathVariables) + "/concept-descriptions/" + IdEncoder.encode(conceptDescriptionId);
+    }
+
+    /** {@link #conceptDescriptionUrl(URI, Map, String)} with the base URL and path variables of the request. */
+    public String conceptDescriptionUrl(RequestContext ctx, String conceptDescriptionId) {
+        return conceptDescriptionUrl(ctx.externalBaseUrl(), ctx.pathVariables(), conceptDescriptionId);
+    }
+
+    private void require(boolean served, String what, String path) {
+        if (!served) {
+            throw new IllegalStateException("The endpoint '" + basePath + "' has no " + what + ", so it does not serve "
+                    + path);
+        }
     }
 
     /**
@@ -122,7 +258,9 @@ public final class AasEndpoint {
     @Override
     public String toString() {
         return "AasEndpoint{" + (basePath.toString().isEmpty() ? "/" : basePath) + ", " + apiVersion
-                + ", submodelProviders=" + submodelProviders.size() + "}";
+                + ", shellProviders=" + shellProviders.size() + ", submodelProviders=" + submodelProviders.size()
+                + ", conceptDescriptionProviders=" + conceptDescriptionProviders.size()
+                + (hasAasService() ? ", aasService" : "") + "}";
     }
 
     /** Builder of {@link AasEndpoint}. */
@@ -130,7 +268,10 @@ public final class AasEndpoint {
 
         private final BasePath basePath;
         private ApiVersion apiVersion = ApiVersion.latest();
+        private final List<ShellProvider> shellProviders = new ArrayList<>();
         private final List<SubmodelProvider> submodelProviders = new ArrayList<>();
+        private final List<ConceptDescriptionProvider> conceptDescriptionProviders = new ArrayList<>();
+        private Function<RequestContext, String> aasServiceShellId;
         private ListErrorPolicy listErrorPolicy = ListErrorPolicy.FAIL;
         private URI externalBaseUrl;
 
@@ -144,6 +285,17 @@ public final class AasEndpoint {
             return this;
         }
 
+        /** Adds shell providers; the order is the routing order. */
+        public Builder shells(ShellProvider... providers) {
+            return shells(List.of(providers));
+        }
+
+        /** Adds shell providers; the order is the routing order. */
+        public Builder shells(List<? extends ShellProvider> providers) {
+            providers.forEach(p -> shellProviders.add(Objects.requireNonNull(p, "provider")));
+            return this;
+        }
+
         /** Adds submodel providers; the order is the routing order. */
         public Builder submodels(SubmodelProvider... providers) {
             return submodels(List.of(providers));
@@ -152,6 +304,43 @@ public final class AasEndpoint {
         /** Adds submodel providers; the order is the routing order. */
         public Builder submodels(List<? extends SubmodelProvider> providers) {
             providers.forEach(p -> submodelProviders.add(Objects.requireNonNull(p, "provider")));
+            return this;
+        }
+
+        /** Adds concept description providers; the order is the routing order. */
+        public Builder conceptDescriptions(ConceptDescriptionProvider... providers) {
+            return conceptDescriptions(List.of(providers));
+        }
+
+        /** Adds concept description providers; the order is the routing order. */
+        public Builder conceptDescriptions(List<? extends ConceptDescriptionProvider> providers) {
+            providers.forEach(p -> conceptDescriptionProviders.add(Objects.requireNonNull(p, "provider")));
+            return this;
+        }
+
+        /**
+         * Serves the AAS Service form {@code {base}/aas}, {@code /aas/asset-information}, {@code /aas/submodel-refs},
+         * {@code /aas/submodels/{smId}/…} for the shell with this id, which the shell providers resolve like any
+         * other id. Replaces the {@code aasServiceForm(boolean)} of the design draft: a boolean cannot say which
+         * shell a single-shell endpoint serves.
+         *
+         * @param shellId the id of the shell, e.g. the fixed id of SLM's resource types shell
+         */
+        public Builder aasService(String shellId) {
+            Objects.requireNonNull(shellId, "shellId");
+            if (shellId.isBlank()) {
+                throw new IllegalArgumentException("shellId must not be blank");
+            }
+            return aasService(ctx -> shellId);
+        }
+
+        /**
+         * Serves the AAS Service form for a shell that depends on the request, typically on a base path variable:
+         * {@code builder("/resources/{resourceId}").aasService(ctx -> "Resource_" +
+         * ctx.pathVariables().get("resourceId"))}. A {@code null} or blank result is answered with 404.
+         */
+        public Builder aasService(Function<RequestContext, String> shellId) {
+            this.aasServiceShellId = Objects.requireNonNull(shellId, "shellId");
             return this;
         }
 
@@ -177,11 +366,15 @@ public final class AasEndpoint {
         }
 
         /**
-         * @throws IllegalStateException if no provider is registered
+         * @throws IllegalStateException if no provider is registered, or the AAS Service form is configured without
+         *                               shell providers
          */
         public AasEndpoint build() {
-            if (submodelProviders.isEmpty()) {
+            if (shellProviders.isEmpty() && submodelProviders.isEmpty() && conceptDescriptionProviders.isEmpty()) {
                 throw new IllegalStateException("An AasEndpoint needs at least one provider: " + basePath);
+            }
+            if (aasServiceShellId != null && shellProviders.isEmpty()) {
+                throw new IllegalStateException("The AAS Service form of " + basePath + " needs a shell provider");
             }
             return new AasEndpoint(this);
         }
