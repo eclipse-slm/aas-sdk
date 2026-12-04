@@ -61,7 +61,14 @@ final class ValueJson {
         }
     }
 
-    private static ValueNode read(JsonParser parser, JsonToken token) throws IOException {
+    /**
+     * Reads the value that starts at {@code token} (the parser's current token). Also used by the Jackson
+     * module, where the parser may be a {@code TokenBuffer}: floats are read with
+     * {@link JsonParser#getDecimalValue()}, which stays exact for buffered tokens too.
+     *
+     * @throws IllegalArgumentException for duplicate keys or numbers out of range
+     */
+    static ValueNode read(JsonParser parser, JsonToken token) throws IOException {
         return switch (token) {
             case START_OBJECT -> {
                 var members = new LinkedHashMap<String, ValueNode>();
@@ -149,7 +156,8 @@ final class ValueJson {
         return text.length() <= 40 ? text : text.substring(0, 37) + "...";
     }
 
-    private static void write(JsonGenerator generator, ValueNode node) throws IOException {
+    /** Writes {@code node} with {@code generator}; also used by the Jackson module. */
+    static void write(JsonGenerator generator, ValueNode node) throws IOException {
         switch (node) {
             case ValueNode.ObjectValue object -> {
                 generator.writeStartObject();

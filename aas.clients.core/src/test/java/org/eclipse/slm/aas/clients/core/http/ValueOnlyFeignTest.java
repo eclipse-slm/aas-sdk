@@ -69,6 +69,13 @@ class ValueOnlyFeignTest {
     }
 
     @Test
+    void decodesNoContentAsNull() {
+        wm.stubFor(get("/submodel/$value").willReturn(aResponse().withStatus(204)));
+
+        assertThat(api().getSubmodelValue()).isNull();
+    }
+
+    @Test
     void encodesValueOnlyBodiesExactly() {
         // request and result of the IDTA-01001 V3.2 example "Value-Only for Invoking of Operations"
         wm.stubFor(post(urlEqualTo("/submodel/submodel-elements/add/invoke/$value"))
