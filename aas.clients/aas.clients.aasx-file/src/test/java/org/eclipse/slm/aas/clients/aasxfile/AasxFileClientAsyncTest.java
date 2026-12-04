@@ -1,5 +1,6 @@
 package org.eclipse.slm.aas.clients.aasxfile;
 
+import org.eclipse.slm.aas.core.profile.AasxFileProfile;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.github.tomakehurst.wiremock.stubbing.Scenario;
 import org.eclipse.slm.aas.clients.core.async.AsyncHandle;

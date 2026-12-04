@@ -1,6 +1,5 @@
-package org.eclipse.slm.aas.clients.shellservice;
+package org.eclipse.slm.aas.core.profile;
 
-import org.eclipse.slm.aas.core.profile.ServiceOperation;
 
 import java.util.Collections;
 import java.util.EnumSet;
@@ -9,7 +8,7 @@ import java.util.Set;
 /**
  * Operations of the Asset Administration Shell Service Specification on the shell itself (named after the spec's
  * operationIds). The operations under {@code /aas/submodels/{submodelIdentifier}} are Submodel Service operations
- * and are checked by the {@code SubmodelServiceClient} returned from {@link AasServiceClient#submodel(String)};
+ * and are checked by the {@code SubmodelServiceClient} returned from {@code AasServiceClient.submodel(String)};
  * only {@code DeleteSubmodelById} has no Submodel Service counterpart and is listed here. Every operation exists
  * since V3.0; {@code GET /description} is always allowed and therefore not listed.
  *

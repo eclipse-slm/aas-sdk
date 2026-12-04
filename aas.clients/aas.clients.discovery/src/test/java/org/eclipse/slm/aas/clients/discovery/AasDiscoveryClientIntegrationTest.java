@@ -1,5 +1,6 @@
 package org.eclipse.slm.aas.clients.discovery;
 
+import org.eclipse.slm.aas.core.profile.AasDiscoveryProfile;
 import org.eclipse.digitaltwin.aas4j.v3.model.SpecificAssetId;
 import org.eclipse.slm.aas.clients.core.error.ConflictException;
 import org.eclipse.slm.aas.core.paging.PageRequest;

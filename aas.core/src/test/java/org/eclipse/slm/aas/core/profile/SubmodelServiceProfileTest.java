@@ -1,6 +1,5 @@
-package org.eclipse.slm.aas.clients.submodelservice;
+package org.eclipse.slm.aas.core.profile;
 
-import org.eclipse.slm.aas.core.profile.ProfileUri;
 import org.eclipse.slm.aas.core.version.ApiVersion;
 import org.junit.jupiter.api.Test;
 
@@ -8,7 +7,7 @@ import java.util.Arrays;
 import java.util.EnumSet;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.eclipse.slm.aas.clients.submodelservice.SubmodelServiceOperation.*;
+import static org.eclipse.slm.aas.core.profile.SubmodelServiceOperation.*;
 
 class SubmodelServiceProfileTest {
 

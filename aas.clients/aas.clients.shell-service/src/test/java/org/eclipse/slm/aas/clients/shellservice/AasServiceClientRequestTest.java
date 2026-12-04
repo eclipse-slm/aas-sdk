@@ -1,5 +1,6 @@
 package org.eclipse.slm.aas.clients.shellservice;
 
+import org.eclipse.slm.aas.core.profile.AasServiceProfile;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import org.eclipse.digitaltwin.aas4j.v3.model.AssetKind;
 import org.eclipse.digitaltwin.aas4j.v3.model.Property;
@@ -17,7 +18,7 @@ import org.eclipse.slm.aas.core.serialization.SerializationFormat;
 import org.eclipse.slm.aas.core.valueonly.ValueOnly;
 import org.eclipse.slm.aas.core.version.ApiVersion;
 import org.eclipse.slm.aas.clients.submodelservice.SubmodelElementNotFoundException;
-import org.eclipse.slm.aas.clients.submodelservice.SubmodelServiceProfile;
+import org.eclipse.slm.aas.core.profile.SubmodelServiceProfile;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;

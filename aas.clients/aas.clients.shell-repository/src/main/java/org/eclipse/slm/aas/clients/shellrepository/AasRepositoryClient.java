@@ -1,5 +1,7 @@
 package org.eclipse.slm.aas.clients.shellrepository;
 
+import org.eclipse.slm.aas.core.profile.AasRepositoryProfile;
+import org.eclipse.slm.aas.core.profile.AasRepositoryOperation;
 import org.eclipse.digitaltwin.aas4j.v3.model.AssetAdministrationShell;
 import org.eclipse.digitaltwin.aas4j.v3.model.Reference;
 import org.eclipse.digitaltwin.aas4j.v3.model.SpecificAssetId;
@@ -22,7 +24,7 @@ import org.eclipse.slm.aas.core.query.QueryPage;
 import org.eclipse.slm.aas.clients.core.serialization.SerializationApi;
 import org.eclipse.slm.aas.core.serialization.SerializationFormat;
 import org.eclipse.slm.aas.clients.shellservice.AasServiceClient;
-import org.eclipse.slm.aas.clients.shellservice.AasServiceOperation;
+import org.eclipse.slm.aas.core.profile.AasServiceOperation;
 
 import java.time.Instant;
 import java.util.List;
@@ -31,7 +33,7 @@ import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
-import static org.eclipse.slm.aas.clients.shellrepository.AasRepositoryOperation.*;
+import static org.eclipse.slm.aas.core.profile.AasRepositoryOperation.*;
 
 /**
  * Client for the Asset Administration Shell Repository Service API (V3.0 - V3.2, profiles SSP-001 Full to SSP-006

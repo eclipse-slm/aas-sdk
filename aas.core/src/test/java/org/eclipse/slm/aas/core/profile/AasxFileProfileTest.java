@@ -1,4 +1,4 @@
-package org.eclipse.slm.aas.clients.aasxfile;
+package org.eclipse.slm.aas.core.profile;
 
 import org.eclipse.slm.aas.core.version.ApiVersion;
 import org.junit.jupiter.api.Test;
@@ -6,8 +6,8 @@ import org.junit.jupiter.api.Test;
 import java.util.Arrays;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.eclipse.slm.aas.clients.aasxfile.AasxFileOperation.*;
-import static org.eclipse.slm.aas.clients.aasxfile.AasxFileProfile.*;
+import static org.eclipse.slm.aas.core.profile.AasxFileOperation.*;
+import static org.eclipse.slm.aas.core.profile.AasxFileProfile.*;
 
 class AasxFileProfileTest {
 

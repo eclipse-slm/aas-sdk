@@ -1,5 +1,6 @@
 package org.eclipse.slm.aas.clients.submodelservice;
 
+import org.eclipse.slm.aas.core.profile.SubmodelServiceProfile;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelDescriptor;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultEndpoint;

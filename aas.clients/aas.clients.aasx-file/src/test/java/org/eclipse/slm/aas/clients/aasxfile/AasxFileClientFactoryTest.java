@@ -1,5 +1,6 @@
 package org.eclipse.slm.aas.clients.aasxfile;
 
+import org.eclipse.slm.aas.core.profile.AasxFileProfile;
 import org.eclipse.slm.aas.clients.core.auth.BearerTokenAuthRequestInterceptor;
 import org.junit.jupiter.api.Test;
 import org.springframework.cloud.client.DefaultServiceInstance;

@@ -1,5 +1,7 @@
 package org.eclipse.slm.aas.clients.submodelrepository;
 
+import org.eclipse.slm.aas.core.profile.SubmodelRepositoryProfile;
+import org.eclipse.slm.aas.core.profile.SubmodelRepositoryOperation;
 import org.eclipse.digitaltwin.aas4j.v3.model.Reference;
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
 import org.eclipse.slm.aas.core.attachment.Attachment;
@@ -25,7 +27,7 @@ import org.eclipse.slm.aas.clients.core.serialization.SerializationApi;
 import org.eclipse.slm.aas.core.serialization.SerializationFormat;
 import org.eclipse.slm.aas.core.valueonly.ValueOnly;
 import org.eclipse.slm.aas.clients.submodelservice.SubmodelServiceClient;
-import org.eclipse.slm.aas.clients.submodelservice.SubmodelServiceOperation;
+import org.eclipse.slm.aas.core.profile.SubmodelServiceOperation;
 
 import java.time.Instant;
 import java.util.EnumSet;
@@ -36,7 +38,7 @@ import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
-import static org.eclipse.slm.aas.clients.submodelrepository.SubmodelRepositoryOperation.*;
+import static org.eclipse.slm.aas.core.profile.SubmodelRepositoryOperation.*;
 
 /**
  * Client for the AAS Submodel Repository Service API (V3.0 - V3.2, profiles SSP-001 Full to SSP-007 History).

@@ -1,5 +1,8 @@
 package org.eclipse.slm.aas.clients.shellservice;
 
+import org.eclipse.slm.aas.core.profile.AasSuperpathProfile;
+import org.eclipse.slm.aas.core.profile.AasServiceProfile;
+import org.eclipse.slm.aas.core.profile.AasServiceOperation;
 import org.eclipse.digitaltwin.aas4j.v3.model.AssetAdministrationShell;
 import org.eclipse.digitaltwin.aas4j.v3.model.AssetInformation;
 import org.eclipse.digitaltwin.aas4j.v3.model.Reference;
@@ -27,7 +30,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Stream;
 
-import static org.eclipse.slm.aas.clients.shellservice.AasServiceOperation.*;
+import static org.eclipse.slm.aas.core.profile.AasServiceOperation.*;
 
 /**
  * Client for the Asset Administration Shell Service API (V3.0 - V3.2, profiles SSP-001 Full and SSP-002 Read).

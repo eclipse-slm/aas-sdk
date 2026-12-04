@@ -1,5 +1,7 @@
 package org.eclipse.slm.aas.clients.conceptdescriptionrepository;
 
+import org.eclipse.slm.aas.core.profile.ConceptDescriptionRepositoryProfile;
+import org.eclipse.slm.aas.core.profile.ConceptDescriptionRepositoryOperation;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import org.eclipse.slm.aas.core.paging.PageRequest;
 import org.eclipse.slm.aas.clients.core.profile.DetectionFallback;

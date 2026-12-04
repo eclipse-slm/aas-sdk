@@ -1,5 +1,7 @@
 package org.eclipse.slm.aas.clients.shellregistry;
 
+import org.eclipse.slm.aas.core.profile.AasRegistryProfile;
+import org.eclipse.slm.aas.core.profile.AasRegistryOperation;
 import org.eclipse.digitaltwin.aas4j.v3.model.AssetAdministrationShellDescriptor;
 import org.eclipse.digitaltwin.aas4j.v3.model.AssetKind;
 import org.eclipse.digitaltwin.aas4j.v3.model.SpecificAssetId;
@@ -33,7 +35,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Stream;
 
-import static org.eclipse.slm.aas.clients.shellregistry.AasRegistryOperation.*;
+import static org.eclipse.slm.aas.core.profile.AasRegistryOperation.*;
 
 /**
  * Client for the AAS Asset Administration Shell Registry Service API (V3.0 - V3.2, profiles SSP-001 to SSP-005),

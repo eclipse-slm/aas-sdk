@@ -1,5 +1,7 @@
 package org.eclipse.slm.aas.clients.shellregistry;
 
+import org.eclipse.slm.aas.core.profile.AasRegistryProfile;
+import org.eclipse.slm.aas.core.profile.AasRegistryOperation;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import org.eclipse.slm.aas.clients.core.async.AsyncHandle;
 import org.eclipse.slm.aas.core.paging.PageRequest;

@@ -1,5 +1,7 @@
 package org.eclipse.slm.aas.clients.submodelregistry;
 
+import org.eclipse.slm.aas.core.profile.SubmodelRegistryProfile;
+import org.eclipse.slm.aas.core.profile.SubmodelRegistryOperation;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelDescriptor;
 import org.eclipse.slm.aas.clients.core.async.AsyncHandle;
 import org.eclipse.slm.aas.clients.core.async.AsyncResponses;
@@ -28,7 +30,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Stream;
 
-import static org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryOperation.*;
+import static org.eclipse.slm.aas.core.profile.SubmodelRegistryOperation.*;
 
 /**
  * Client for the AAS Submodel Registry Service API (V3.0 - V3.2, profiles SSP-001 to SSP-004).

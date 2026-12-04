@@ -1,5 +1,7 @@
 package org.eclipse.slm.aas.clients.conceptdescriptionrepository;
 
+import org.eclipse.slm.aas.core.profile.ConceptDescriptionRepositoryProfile;
+import org.eclipse.slm.aas.core.profile.ConceptDescriptionRepositoryOperation;
 import org.eclipse.digitaltwin.aas4j.v3.model.ConceptDescription;
 import org.eclipse.digitaltwin.aas4j.v3.model.Reference;
 import org.eclipse.slm.aas.core.attachment.Attachment;
@@ -27,7 +29,7 @@ import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
-import static org.eclipse.slm.aas.clients.conceptdescriptionrepository.ConceptDescriptionRepositoryOperation.*;
+import static org.eclipse.slm.aas.core.profile.ConceptDescriptionRepositoryOperation.*;
 
 /**
  * Client for the AAS Concept Description Repository Service API (V3.0 - V3.2, profiles SSP-001 Full, SSP-002

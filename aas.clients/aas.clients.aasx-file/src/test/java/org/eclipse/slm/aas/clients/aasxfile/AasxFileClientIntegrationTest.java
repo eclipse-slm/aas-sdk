@@ -1,5 +1,6 @@
 package org.eclipse.slm.aas.clients.aasxfile;
 
+import org.eclipse.slm.aas.core.profile.AasxFileProfile;
 import org.eclipse.digitaltwin.aas4j.v3.model.PackageDescription;
 import org.eclipse.slm.aas.core.attachment.Attachment;
 import org.eclipse.slm.aas.clients.core.error.BadRequestException;

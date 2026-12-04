@@ -1,15 +1,13 @@
-package org.eclipse.slm.aas.clients.shellservice;
+package org.eclipse.slm.aas.core.profile;
 
-import org.eclipse.slm.aas.core.profile.ProfileUri;
 import org.eclipse.slm.aas.core.version.ApiVersion;
-import org.eclipse.slm.aas.clients.submodelservice.SubmodelServiceProfile;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.EnumSet;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.eclipse.slm.aas.clients.shellservice.AasServiceOperation.*;
+import static org.eclipse.slm.aas.core.profile.AasServiceOperation.*;
 
 class AasServiceProfileTest {
 

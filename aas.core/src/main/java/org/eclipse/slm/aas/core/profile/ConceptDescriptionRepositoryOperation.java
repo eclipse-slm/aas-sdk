@@ -1,6 +1,5 @@
-package org.eclipse.slm.aas.clients.conceptdescriptionrepository;
+package org.eclipse.slm.aas.core.profile;
 
-import org.eclipse.slm.aas.core.profile.ServiceOperation;
 import org.eclipse.slm.aas.core.version.ApiVersion;
 
 import java.util.Collections;

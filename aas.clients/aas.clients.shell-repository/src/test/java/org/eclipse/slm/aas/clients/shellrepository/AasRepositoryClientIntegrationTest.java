@@ -1,5 +1,6 @@
 package org.eclipse.slm.aas.clients.shellrepository;
 
+import org.eclipse.slm.aas.core.profile.AasRepositoryProfile;
 import org.eclipse.digitaltwin.aas4j.v3.model.AssetAdministrationShell;
 import org.eclipse.digitaltwin.aas4j.v3.model.KeyTypes;
 import org.eclipse.digitaltwin.aas4j.v3.model.ReferenceTypes;

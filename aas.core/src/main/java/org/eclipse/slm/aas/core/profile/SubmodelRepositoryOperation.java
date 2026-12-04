@@ -1,20 +1,18 @@
-package org.eclipse.slm.aas.clients.submodelrepository;
+package org.eclipse.slm.aas.core.profile;
 
-import org.eclipse.slm.aas.core.profile.ServiceOperation;
 import org.eclipse.slm.aas.core.version.ApiVersion;
-import org.eclipse.slm.aas.clients.submodelservice.SubmodelServiceOperation;
 
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.Set;
 
-import static org.eclipse.slm.aas.clients.submodelservice.SubmodelServiceOperation.*;
+import static org.eclipse.slm.aas.core.profile.SubmodelServiceOperation.*;
 
 /**
  * Operations of the Submodel Repository Service Specification that are not Submodel Service operations (named after
  * the spec's operationIds). The operations below {@code /submodels/{submodelIdentifier}} that the Submodel Service
  * also has are checked by the {@code SubmodelServiceClient} returned from
- * {@link SubmodelRepositoryClient#submodel(String)}. {@code GET /description} is always allowed and therefore not
+ * {@code SubmodelRepositoryClient.submodel(String)}. {@code GET /description} is always allowed and therefore not
  * listed.
  */
 public enum SubmodelRepositoryOperation implements ServiceOperation {

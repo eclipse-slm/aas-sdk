@@ -1,5 +1,6 @@
 package org.eclipse.slm.aas.clients.conceptdescriptionrepository;
 
+import org.eclipse.slm.aas.core.profile.ConceptDescriptionRepositoryProfile;
 import org.eclipse.digitaltwin.aas4j.v3.model.ConceptDescription;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultDataSpecificationIec61360;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultEmbeddedDataSpecification;

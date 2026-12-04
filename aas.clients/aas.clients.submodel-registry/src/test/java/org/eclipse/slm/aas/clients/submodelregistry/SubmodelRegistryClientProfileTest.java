@@ -1,5 +1,7 @@
 package org.eclipse.slm.aas.clients.submodelregistry;
 
+import org.eclipse.slm.aas.core.profile.SubmodelRegistryProfile;
+import org.eclipse.slm.aas.core.profile.SubmodelRegistryOperation;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import org.eclipse.slm.aas.clients.core.async.AsyncHandle;
 import org.eclipse.slm.aas.core.paging.PageRequest;

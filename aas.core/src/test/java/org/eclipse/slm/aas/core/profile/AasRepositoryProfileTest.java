@@ -1,18 +1,13 @@
-package org.eclipse.slm.aas.clients.shellrepository;
+package org.eclipse.slm.aas.core.profile;
 
 import org.eclipse.slm.aas.core.version.ApiVersion;
-import org.eclipse.slm.aas.clients.shellservice.AasServiceOperation;
-import org.eclipse.slm.aas.clients.shellservice.AasServiceProfile;
-import org.eclipse.slm.aas.clients.shellservice.AasSuperpathProfile;
-import org.eclipse.slm.aas.clients.submodelservice.SubmodelServiceOperation;
-import org.eclipse.slm.aas.clients.submodelservice.SubmodelSuperpathProfile;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.HashSet;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.eclipse.slm.aas.clients.shellrepository.AasRepositoryProfile.*;
+import static org.eclipse.slm.aas.core.profile.AasRepositoryProfile.*;
 
 class AasRepositoryProfileTest {
 

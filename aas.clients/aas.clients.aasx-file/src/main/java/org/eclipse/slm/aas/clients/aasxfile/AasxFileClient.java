@@ -1,5 +1,7 @@
 package org.eclipse.slm.aas.clients.aasxfile;
 
+import org.eclipse.slm.aas.core.profile.AasxFileProfile;
+import org.eclipse.slm.aas.core.profile.AasxFileOperation;
 import feign.form.FormData;
 import org.eclipse.digitaltwin.aas4j.v3.model.PackageDescription;
 import org.eclipse.slm.aas.clients.core.async.AsyncHandle;
@@ -34,7 +36,7 @@ import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
-import static org.eclipse.slm.aas.clients.aasxfile.AasxFileOperation.*;
+import static org.eclipse.slm.aas.core.profile.AasxFileOperation.*;
 
 /**
  * Client for the AAS AASX File Server Service API (V3.0 - V3.2, profiles SSP-001 Full and SSP-002 Async upload).

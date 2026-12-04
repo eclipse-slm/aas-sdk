@@ -1,6 +1,5 @@
-package org.eclipse.slm.aas.clients.submodelservice;
+package org.eclipse.slm.aas.core.profile;
 
-import org.eclipse.slm.aas.core.profile.ServiceOperation;
 
 import java.util.Collections;
 import java.util.EnumSet;

@@ -1,9 +1,6 @@
-package org.eclipse.slm.aas.clients.shellrepository;
+package org.eclipse.slm.aas.core.profile;
 
-import org.eclipse.slm.aas.core.profile.ServiceOperation;
 import org.eclipse.slm.aas.core.version.ApiVersion;
-import org.eclipse.slm.aas.clients.shellservice.AasServiceOperation;
-import org.eclipse.slm.aas.clients.submodelservice.SubmodelServiceOperation;
 
 import java.util.Collections;
 import java.util.EnumSet;
@@ -13,7 +10,7 @@ import java.util.Set;
  * Operations of the Asset Administration Shell Repository Service Specification that are not AAS Service or
  * Submodel Service operations (named after the spec's operationIds). The operations below
  * {@code /shells/{aasIdentifier}} are checked by the {@code AasServiceClient} returned from
- * {@link AasRepositoryClient#shell(String)}, those below {@code /shells/{aasIdentifier}/submodels/{submodelIdentifier}}
+ * {@code AasRepositoryClient.shell(String)}, those below {@code /shells/{aasIdentifier}/submodels/{submodelIdentifier}}
  * by its nested {@code SubmodelServiceClient}. {@code GET /description} is always allowed and therefore not listed.
  */
 public enum AasRepositoryOperation implements ServiceOperation {

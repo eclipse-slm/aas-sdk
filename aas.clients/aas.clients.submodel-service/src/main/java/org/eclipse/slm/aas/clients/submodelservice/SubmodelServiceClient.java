@@ -1,5 +1,8 @@
 package org.eclipse.slm.aas.clients.submodelservice;
 
+import org.eclipse.slm.aas.core.profile.SubmodelSuperpathProfile;
+import org.eclipse.slm.aas.core.profile.SubmodelServiceProfile;
+import org.eclipse.slm.aas.core.profile.SubmodelServiceOperation;
 import org.eclipse.digitaltwin.aas4j.v3.model.OperationRequest;
 import org.eclipse.digitaltwin.aas4j.v3.model.OperationResult;
 import org.eclipse.digitaltwin.aas4j.v3.model.Reference;
@@ -44,7 +47,7 @@ import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
-import static org.eclipse.slm.aas.clients.submodelservice.SubmodelServiceOperation.*;
+import static org.eclipse.slm.aas.core.profile.SubmodelServiceOperation.*;
 
 /**
  * Client for the AAS Submodel Service API (V3.0 - V3.2, profiles SSP-001 Full, SSP-002 Read, SSP-003 Value).

@@ -1,5 +1,7 @@
 package org.eclipse.slm.aas.clients.discovery;
 
+import org.eclipse.slm.aas.core.profile.AasDiscoveryProfile;
+import org.eclipse.slm.aas.core.profile.AasDiscoveryOperation;
 import org.eclipse.digitaltwin.aas4j.v3.model.SpecificAssetId;
 import org.eclipse.slm.aas.clients.core.client.AbstractAasClient;
 import org.eclipse.slm.aas.clients.core.client.AbstractAasClientBuilder;
@@ -19,7 +21,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Stream;
 
-import static org.eclipse.slm.aas.clients.discovery.AasDiscoveryOperation.*;
+import static org.eclipse.slm.aas.core.profile.AasDiscoveryOperation.*;
 
 /**
  * Client for the AAS Discovery Service API (V3.0 - V3.2, profiles SSP-001 and SSP-002).

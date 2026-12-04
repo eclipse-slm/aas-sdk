@@ -1,13 +1,12 @@
-package org.eclipse.slm.aas.clients.shellregistry;
+package org.eclipse.slm.aas.core.profile;
 
-import org.eclipse.slm.aas.core.profile.ProfileUri;
 import org.eclipse.slm.aas.core.version.ApiVersion;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.eclipse.slm.aas.clients.shellregistry.AasRegistryOperation.*;
+import static org.eclipse.slm.aas.core.profile.AasRegistryOperation.*;
 
 class AasRegistryProfileTest {
 

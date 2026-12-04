@@ -1,5 +1,6 @@
 package org.eclipse.slm.aas.clients.shellregistry;
 
+import org.eclipse.slm.aas.core.profile.AasRegistryProfile;
 import org.eclipse.digitaltwin.aas4j.v3.model.AssetAdministrationShellDescriptor;
 import org.eclipse.digitaltwin.aas4j.v3.model.AssetKind;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelDescriptor;

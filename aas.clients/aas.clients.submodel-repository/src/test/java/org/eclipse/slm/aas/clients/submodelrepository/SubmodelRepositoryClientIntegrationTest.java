@@ -1,5 +1,6 @@
 package org.eclipse.slm.aas.clients.submodelrepository;
 
+import org.eclipse.slm.aas.core.profile.SubmodelRepositoryProfile;
 import org.eclipse.digitaltwin.aas4j.v3.model.KeyTypes;
 import org.eclipse.digitaltwin.aas4j.v3.model.ReferenceTypes;
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
@@ -16,7 +17,7 @@ import org.eclipse.slm.aas.core.serialization.SerializationFormat;
 import org.eclipse.slm.aas.core.valueonly.ValueOnly;
 import org.eclipse.slm.aas.core.version.ApiVersion;
 import org.eclipse.slm.aas.clients.submodelservice.SubmodelElementNotFoundException;
-import org.eclipse.slm.aas.clients.submodelservice.SubmodelServiceOperation;
+import org.eclipse.slm.aas.core.profile.SubmodelServiceOperation;
 import org.eclipse.slm.aas.testcontainers.AasEnvironmentTestContainer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
