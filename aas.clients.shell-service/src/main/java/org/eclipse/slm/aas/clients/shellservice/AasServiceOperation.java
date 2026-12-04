@@ -12,6 +12,9 @@ import java.util.Set;
  * and are checked by the {@code SubmodelServiceClient} returned from {@link AasServiceClient#submodel(String)};
  * only {@code DeleteSubmodelById} has no Submodel Service counterpart and is listed here. Every operation exists
  * since V3.0; {@code GET /description} is always allowed and therefore not listed.
+ *
+ * <p>V3.0's {@code DELETE /aas} (removed in V3.0.1) is intentionally not supported: no later version offers it,
+ * and deleting a shell belongs to the AAS Repository.
  */
 public enum AasServiceOperation implements ServiceOperation {
 

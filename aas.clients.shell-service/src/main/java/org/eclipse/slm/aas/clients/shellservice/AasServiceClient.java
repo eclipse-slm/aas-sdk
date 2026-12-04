@@ -39,8 +39,10 @@ import static org.eclipse.slm.aas.clients.shellservice.AasServiceOperation.*;
  * {@code {shell}/submodels/{id}}, so the whole Submodel Service API is available there without duplicating it.
  *
  * <p>Every operation first checks that the active profile supports it and throws
- * {@link OperationNotSupportedByProfileException} without sending a request otherwise. HTTP errors are mapped to
- * subclasses of {@link AasClientException}. Instances are thread-safe.
+ * {@link OperationNotSupportedByProfileException} without sending a request otherwise. Every operation of this
+ * client exists since V3.0 (V3.0+). V3.0's {@code DELETE /aas} is intentionally not supported (see
+ * {@link AasServiceOperation}). HTTP errors are mapped to subclasses of {@link AasClientException}. Instances are
+ * thread-safe.
  *
  * <pre>{@code
  * var shell = AasServiceClient.builder("http://localhost:8081").detectProfile().build();
@@ -107,10 +109,18 @@ public class AasServiceClient extends AbstractAasClient {
      *                       {@code /shells/dXJuOng}
      * @param activeProfiles the AAS Service profiles the client checks its operations against
      * @return the bound client
+     * @throws IllegalArgumentException if a profile is not an {@link AasServiceProfile}
      */
     public static AasServiceClient boundTo(AasClientConfig rootConfig, String shellPath,
                                            ActiveProfiles activeProfiles) {
-        return new AasServiceClient(Objects.requireNonNull(rootConfig, "rootConfig"), shellPath, activeProfiles);
+        Objects.requireNonNull(rootConfig, "rootConfig");
+        for (var profile : Objects.requireNonNull(activeProfiles, "activeProfiles").profiles()) {
+            if (!(profile instanceof AasServiceProfile)) {
+                throw new IllegalArgumentException("An AAS Service client needs AasServiceProfile profiles, got "
+                        + profile);
+            }
+        }
+        return new AasServiceClient(rootConfig, shellPath, activeProfiles);
     }
 
     /** URL of the shell this client is bound to, e.g. {@code http://host/aas}. */
@@ -134,6 +144,7 @@ public class AasServiceClient extends AbstractAasClient {
     /**
      * Replaces the shell. Requires SSP-001.
      *
+     * @param shell the new shell; its {@code id} must match the shell this client is bound to
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
      * @throws AasClientException                      on HTTP or transport errors
      */
@@ -170,6 +181,7 @@ public class AasServiceClient extends AbstractAasClient {
     /**
      * Replaces the asset information. Requires SSP-001.
      *
+     * @param assetInformation the new asset information
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
      * @throws AasClientException                      on HTTP or transport errors
      */
@@ -270,6 +282,7 @@ public class AasServiceClient extends AbstractAasClient {
     /**
      * Adds a submodel reference. Requires SSP-001.
      *
+     * @param reference model reference to the submodel
      * @return the reference as stored by the server
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
      * @throws AasClientException                      on HTTP or transport errors ({@code ConflictException} if
@@ -285,8 +298,9 @@ public class AasServiceClient extends AbstractAasClient {
      * Removes the reference to the submodel with this identifier; the submodel itself is kept. Requires SSP-001.
      *
      * @param submodelId identifier of the submodel (not encoded)
+     * @throws NotFoundException                       if the shell has no reference to this submodel
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on other HTTP or transport errors
      */
     public void deleteSubmodelReference(String submodelId) {
         var encoded = IdEncoder.encode(checkId(submodelId));
@@ -325,8 +339,9 @@ public class AasServiceClient extends AbstractAasClient {
      * Deletes the submodel with this identifier and its reference from the shell. Requires SSP-001.
      *
      * @param submodelId identifier of the submodel (not encoded)
+     * @throws NotFoundException                       if the submodel or the shell does not exist
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on other HTTP or transport errors
      */
     public void deleteSubmodel(String submodelId) {
         var encoded = IdEncoder.encode(checkId(submodelId));

@@ -10,12 +10,14 @@ import org.eclipse.slm.aas.clients.core.auth.BearerTokenAuthRequestInterceptor;
 import org.eclipse.slm.aas.clients.core.error.ConflictException;
 import org.eclipse.slm.aas.clients.core.error.NotFoundException;
 import org.eclipse.slm.aas.clients.core.http.AasClientConfig;
+import org.eclipse.slm.aas.clients.core.modifier.Modifiers;
 import org.eclipse.slm.aas.clients.core.paging.PageRequest;
 import org.eclipse.slm.aas.clients.core.profile.ActiveProfiles;
 import org.eclipse.slm.aas.clients.core.serialization.SerializationFormat;
 import org.eclipse.slm.aas.clients.core.valueonly.ValueOnly;
 import org.eclipse.slm.aas.clients.core.version.ApiVersion;
 import org.eclipse.slm.aas.clients.submodelservice.SubmodelElementNotFoundException;
+import org.eclipse.slm.aas.clients.submodelservice.SubmodelServiceProfile;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -175,6 +177,31 @@ class AasServiceClientRequestTest {
         assertThat(submodel.config().auth()).isSameAs(client.config().auth());
         wm.verify(putRequestedFor(urlEqualTo("/aas/submodels/" + SUBMODEL_ID_B64 + "/submodel-elements/Coll.Temp"))
                 .withHeader("Authorization", equalTo("Bearer t0k")));
+    }
+
+    @Test
+    void boundToRejectsProfilesOfOtherServices() {
+        var config = new AasClientConfig(wm.baseUrl(), null, false, null, null, null, null);
+        var submodelProfiles = ActiveProfiles.of(ApiVersion.V3_1, List.of(SubmodelServiceProfile.SSP_001_V3_1));
+
+        assertThatThrownBy(() -> AasServiceClient.boundTo(config, "/shells/x", submodelProfiles))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("AasServiceProfile");
+        assertThat(AasServiceClient.boundTo(config, "/shells/x",
+                ActiveProfiles.of(ApiVersion.V3_1, List.of(AasServiceProfile.SSP_002_V3_1))).apiVersion())
+                .isEqualTo(ApiVersion.V3_1);
+        wm.verify(0, anyRequestedFor(anyUrl()));
+    }
+
+    @Test
+    void nestedSubmodelClientRejectsExtentOnPathBeforeSending() {
+        var submodel = client.submodel(SUBMODEL_ID);
+
+        assertThatThrownBy(() -> submodel.getSubmodelPath(Modifiers.of(Modifiers.Extent.WITH_BLOB_VALUE)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("extent");
+        assertThatThrownBy(() -> submodel.getSubmodelElement("Coll/Temp"))
+                .isInstanceOf(IllegalArgumentException.class);
+        wm.verify(0, anyRequestedFor(anyUrl()));
     }
 
     @Test

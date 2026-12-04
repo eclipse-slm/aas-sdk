@@ -570,7 +570,9 @@ public class AasRegistryClient extends AbstractAasClient {
      * @param descriptors the descriptors to create
      * @return the handle of the asynchronous operation
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP errors or if the response carries no handle
+     * @throws IllegalStateException                   if the server answers 2xx other than 202 or sends no
+     *                                                 {@code Location}
+     * @throws AasClientException                      on HTTP or transport errors
      */
     public AsyncHandle postShellDescriptorsBulk(List<AssetAdministrationShellDescriptor> descriptors) {
         Objects.requireNonNull(descriptors, "descriptors");
@@ -585,7 +587,9 @@ public class AasRegistryClient extends AbstractAasClient {
      * @param descriptors the descriptors to put
      * @return the handle of the asynchronous operation
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP errors or if the response carries no handle
+     * @throws IllegalStateException                   if the server answers 2xx other than 202 or sends no
+     *                                                 {@code Location}
+     * @throws AasClientException                      on HTTP or transport errors
      */
     public AsyncHandle putShellDescriptorsBulk(List<AssetAdministrationShellDescriptor> descriptors) {
         Objects.requireNonNull(descriptors, "descriptors");
@@ -600,7 +604,9 @@ public class AasRegistryClient extends AbstractAasClient {
      * @param aasIds raw (not encoded) identifiers of the shells
      * @return the handle of the asynchronous operation
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP errors or if the response carries no handle
+     * @throws IllegalStateException                   if the server answers 2xx other than 202 or sends no
+     *                                                 {@code Location}
+     * @throws AasClientException                      on HTTP or transport errors
      */
     public AsyncHandle deleteShellDescriptorsBulk(List<String> aasIds) {
         Objects.requireNonNull(aasIds, "aasIds");
