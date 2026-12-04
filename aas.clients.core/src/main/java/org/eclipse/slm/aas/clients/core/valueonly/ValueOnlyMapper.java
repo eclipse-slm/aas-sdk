@@ -144,7 +144,9 @@ public final class ValueOnlyMapper {
 
     /**
      * Copy of {@code reference} with the value of {@code values} (the bare value of this element). The copy is
-     * an aas4j default implementation ({@code Default…}) of the same element type.
+     * an aas4j default implementation ({@code Default…}) of the same element type, so {@code T} should be an
+     * aas4j interface type such as {@code Property} or {@code SubmodelElementCollection}: with a custom
+     * implementation class as {@code T}, assigning the result throws {@link ClassCastException}.
      *
      * @throws ValueOnlyMappingException if the payload does not fit the reference
      */

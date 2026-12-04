@@ -5,6 +5,7 @@ import org.eclipse.digitaltwin.aas4j.v3.model.AnnotatedRelationshipElement;
 import org.eclipse.digitaltwin.aas4j.v3.model.BasicEventElement;
 import org.eclipse.digitaltwin.aas4j.v3.model.Blob;
 import org.eclipse.digitaltwin.aas4j.v3.model.Capability;
+import org.eclipse.digitaltwin.aas4j.v3.model.DataTypeDefXsd;
 import org.eclipse.digitaltwin.aas4j.v3.model.Entity;
 import org.eclipse.digitaltwin.aas4j.v3.model.File;
 import org.eclipse.digitaltwin.aas4j.v3.model.MultiLanguageProperty;
@@ -63,7 +64,7 @@ final class ValueOnlySerializer {
             }
             var idShort = element.getIdShort();
             if (idShort == null || idShort.isEmpty()) {
-                throw new ValueOnlyMappingException(parent.toString(), "a " + typeName(element)
+                throw new ValueOnlyMappingException(parent.toString(), withArticle(typeName(element))
                         + " without idShort cannot be written as a member of a ValueOnly object");
             }
             var path = parent.key(idShort);
@@ -85,12 +86,21 @@ final class ValueOnlySerializer {
      * @throws ValueOnlyMappingException for Operations, Capabilities and invalid values
      */
     ValueNode value(SubmodelElement element, IdShortPath path) {
+        return value(element, path, null);
+    }
+
+    /**
+     * Value of one element; {@code listValueType} is the {@code valueTypeListElement} of the enclosing list,
+     * used for Property and Range items without their own {@code valueType}.
+     */
+    private ValueNode value(SubmodelElement element, IdShortPath path, DataTypeDefXsd listValueType) {
         return switch (element) {
             case Property property -> propertyValuesAsStrings
                     ? (property.getValue() == null ? ValueNode.nullValue() : ValueNode.text(property.getValue()))
-                    : XsdValues.toJson(property.getValue(), property.getValueType(), path, "Property value");
+                    : XsdValues.toJson(property.getValue(), valueType(property.getValueType(), listValueType),
+                            path, "Property value");
             case MultiLanguageProperty mlp -> multiLanguage(mlp, path);
-            case Range range -> range(range, path);
+            case Range range -> range(range, valueType(range.getValueType(), listValueType), path);
             case File file -> contentObject(file.getContentType(),
                     file.getValue() == null || file.getValue().isEmpty() ? null : file.getValue());
             case Blob blob -> contentObject(blob.getContentType(),
@@ -133,7 +143,8 @@ final class ValueOnlySerializer {
         if (list.getValue() != null) {
             for (var i = 0; i < list.getValue().size(); i++) {
                 var item = list.getValue().get(i);
-                items.add(item == null ? ValueNode.nullValue() : value(item, path.index(i)));
+                items.add(item == null ? ValueNode.nullValue()
+                        : value(item, path.index(i), list.getValueTypeListElement()));
             }
         }
         return new ValueNode.ListValue(items);
@@ -153,13 +164,18 @@ final class ValueOnlySerializer {
         return new ValueNode.ListValue(items);
     }
 
-    private static ValueNode range(Range range, IdShortPath path) {
+    /** The element's own {@code valueType}, or else the {@code valueTypeListElement} of its list. */
+    static DataTypeDefXsd valueType(DataTypeDefXsd own, DataTypeDefXsd listValueType) {
+        return own != null ? own : listValueType;
+    }
+
+    private static ValueNode range(Range range, DataTypeDefXsd valueType, IdShortPath path) {
         var members = new LinkedHashMap<String, ValueNode>();
         if (range.getMin() != null) {
-            members.put("min", XsdValues.toJson(range.getMin(), range.getValueType(), path, "Range min"));
+            members.put("min", XsdValues.toJson(range.getMin(), valueType, path, "Range min"));
         }
         if (range.getMax() != null) {
-            members.put("max", XsdValues.toJson(range.getMax(), range.getValueType(), path, "Range max"));
+            members.put("max", XsdValues.toJson(range.getMax(), valueType, path, "Range max"));
         }
         return new ValueNode.ObjectValue(members);
     }
@@ -215,7 +231,7 @@ final class ValueOnlySerializer {
         if (entity.getSpecificAssetIds() != null && !entity.getSpecificAssetIds().isEmpty()) {
             var ids = new ArrayList<ValueNode>();
             for (var id : entity.getSpecificAssetIds()) {
-                ids.add(specificAssetId(id));
+                ids.add(specificAssetId(id, path));
             }
             members.put("specificAssetIds", new ValueNode.ListValue(ids));
         }
@@ -235,8 +251,19 @@ final class ValueOnlySerializer {
         return new ValueNode.ListValue(items);
     }
 
-    /** {@code {"<name>": "<value>"}} plus {@code externalSubjectId} when set (the form BaSyx uses). */
-    private static ValueNode specificAssetId(SpecificAssetId id) {
+    /**
+     * {@code {"<name>": "<value>"}} plus {@code externalSubjectId} when set (the form BaSyx uses). An id without
+     * name or value, or named {@code externalSubjectId} (it would collide with that member), has no such form.
+     */
+    private static ValueNode specificAssetId(SpecificAssetId id, IdShortPath path) {
+        if (id == null || id.getName() == null || id.getValue() == null) {
+            throw new ValueOnlyMappingException(path.toString(),
+                    "specific asset id without name or value cannot be written as ValueOnly");
+        }
+        if (id.getName().equals("externalSubjectId")) {
+            throw new ValueOnlyMappingException(path.toString(), "specific asset id named 'externalSubjectId'"
+                    + " cannot be written as ValueOnly (it collides with the externalSubjectId member)");
+        }
         var members = new LinkedHashMap<String, ValueNode>();
         members.put(id.getName(), ValueNode.text(id.getValue()));
         if (id.getExternalSubjectId() != null) {
@@ -255,7 +282,12 @@ final class ValueOnlySerializer {
     }
 
     private static ValueOnlyMappingException noValueOnlyForm(SubmodelElement element, IdShortPath path) {
-        return new ValueOnlyMappingException(path.toString(), "a " + typeName(element) + " has no ValueOnly form");
+        return new ValueOnlyMappingException(path.toString(), withArticle(typeName(element)) + " has no ValueOnly form");
+    }
+
+    /** {@code "an Operation"}, {@code "a Property"}: the indefinite article chosen by the first letter. */
+    static String withArticle(String noun) {
+        return ("AEIOUaeiou".indexOf(noun.charAt(0)) >= 0 ? "an " : "a ") + noun;
     }
 
     static String typeName(SubmodelElement element) {

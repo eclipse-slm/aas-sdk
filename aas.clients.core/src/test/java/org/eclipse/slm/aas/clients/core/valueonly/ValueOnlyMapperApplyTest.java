@@ -271,7 +271,7 @@ class ValueOnlyMapperApplyTest {
     @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
             "`{\"Nope\":1}`                                  | Nope       | no submodel element with idShort 'Nope' in the reference",
             "`{\"Coll\":{\"Nope\":1}}`                       | Coll.Nope  | no submodel element with idShort 'Nope' in the reference",
-            "`{\"Op\":{}}`                                   | Op         | a Operation has no ValueOnly form",
+            "`{\"Op\":{}}`                                   | Op         | an Operation has no ValueOnly form",
             "`{\"Coll\":{\"InnerCap\":{}}}`                  | Coll.InnerCap | a Capability has no ValueOnly form",
             "`{\"PInt\":\"abc\"}`                            | PInt       | Property value 'abc' is not a valid xs:int",
             "`{\"PString\":42}`                              | PString    | is a number, which does not fit valueType xs:string",
@@ -302,7 +302,13 @@ class ValueOnlyMapperApplyTest {
             "`{\"Ref\":{\"type\":\"ModelReference\",\"keys\":[{\"type\":\"Submodel\",\"value\":\"x\",\"x\":1}]}}` | Ref | key 0 must be an object with exactly type and value",
             "`{\"Ref\":{\"type\":\"ModelReference\",\"keys\":[\"x\"]}}` | Ref | key 0 must be an object with exactly type and value",
             "`{\"Rel\":{\"first\":{\"type\":\"ModelReference\",\"keys\":[{\"type\":\"Submodel\",\"value\":\"x\"}],\"referredSemanticId\":{\"type\":\"ExternalReference\",\"keys\":[]}}}}` | Rel | first is not a valid Reference: referredSemanticId: keys must not be empty",
-            "`{\"Ent\":{\"specificAssetIds\":[{\"serial\":\"1\",\"externalSubjectId\":{\"type\":\"ExternalReference\",\"keys\":[{}]}}]}}` | Ent | externalSubjectId is not a valid Reference"})
+            "`{\"Ent\":{\"specificAssetIds\":[{\"serial\":\"1\",\"externalSubjectId\":{\"type\":\"ExternalReference\",\"keys\":[{}]}}]}}` | Ent | externalSubjectId is not a valid Reference",
+            "`{\"Ent\":{\"specificAssetIds\":[{\"name\":\"serial\",\"value\":\"1\",\"semanticId\":{\"type\":\"ExternalReference\",\"keys\":[]}}]}}` | Ent | semanticId is not a valid Reference: keys must not be empty",
+            "`{\"Ent\":{\"specificAssetIds\":[{\"name\":\"serial\",\"value\":\"1\",\"supplementalSemanticIds\":[{\"type\":\"ExternalReference\",\"keys\":[]}]}]}}` | Ent | supplementalSemanticIds[0] is not a valid Reference",
+            "`{\"Mlp\":[{\"de\":null}]}`                     | Mlp        | expected text of language 'de' as a string, found null",
+            "`{\"Ent\":{\"specificAssetIds\":[{\"serial\":null}]}}` | Ent | expected specific asset id 'serial' as a string, found null",
+            "`{\"Ent\":{\"specificAssetIds\":[{\"name\":null,\"value\":\"1\"}]}}` | Ent | expected specific asset id name as a string, found null",
+            "`{\"Ent\":{\"specificAssetIds\":[{\"name\":\"serial\",\"value\":null}]}}` | Ent | expected specific asset id value as a string, found null"})
     void rejectsPayloadsThatDoNotFitTheReference(String json, String path, String message) {
         assertThatThrownBy(() -> mapper.applyValues(allTypes(), ValueOnly.parse(json)))
                 .isInstanceOf(ValueOnlyMappingException.class)
@@ -333,7 +339,41 @@ class ValueOnlyMapperApplyTest {
         assertThatThrownBy(() -> mapper.applyValues(allTypes(), null)).isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> mapper.applyValues((Submodel) null, ValueOnly.parse("{}")))
                 .isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> mapper.applyValues(list("L", AasSubmodelElements.PROPERTY), null))
+        assertThatThrownBy(() -> mapper.applyValues(List.of(property("P", DataTypeDefXsd.INT, "1")), null))
                 .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> mapper.applyValues((List<SubmodelElement>) null, ValueOnly.parse("{}")))
+                .isInstanceOf(NullPointerException.class);
+    }
+
+    @Test
+    void skipsNullItemsOfTheReferenceListOnlyForNullPayloadItems() {
+        var reference = list("L", AasSubmodelElements.PROPERTY);
+        reference.setValue(new java.util.ArrayList<>(java.util.Arrays.asList(property(null, DataTypeDefXsd.INT, "1"), null)));
+
+        SubmodelElementList result = mapper.applyValues(reference, ValueOnly.parse("[5,null]"));
+
+        assertThat(result.getValue()).hasSize(2);
+        assertThat(((Property) result.getValue().get(0)).getValue()).isEqualTo("5");
+        assertThat(result.getValue().get(1)).isNull();
+        assertThatThrownBy(() -> mapper.applyValues(reference, ValueOnly.parse("[5,6]")))
+                .isInstanceOf(ValueOnlyMappingException.class)
+                .hasMessage("At '[1]': the reference list has no element at this index (null), so it cannot take the value 6")
+                .extracting(e -> ((ValueOnlyMappingException) e).getIdShortPath()).isEqualTo("[1]");
+    }
+
+    @Test
+    void listItemsWithoutValueTypeUseTheValueTypeOfTheList() {
+        var reference = new org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSubmodelElementList.Builder()
+                .idShort("L").typeValueListElement(AasSubmodelElements.PROPERTY)
+                .valueTypeListElement(DataTypeDefXsd.INT)
+                .value(List.of(property(null, null, "1"), property(null, null, "2")))
+                .build();
+
+        SubmodelElementList result = mapper.applyValues(reference, ValueOnly.parse("[3,\"4\"]"));
+
+        assertThat(result.getValue()).extracting(p -> ((Property) p).getValue()).containsExactly("3", "4");
+        assertThatThrownBy(() -> mapper.applyValues(reference, ValueOnly.parse("[3,\"x\"]")))
+                .isInstanceOf(ValueOnlyMappingException.class)
+                .hasMessage("At '[1]': Property value 'x' is not a valid xs:int");
     }
 }

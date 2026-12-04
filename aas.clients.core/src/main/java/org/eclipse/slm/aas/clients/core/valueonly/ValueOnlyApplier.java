@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import org.eclipse.digitaltwin.aas4j.v3.model.AnnotatedRelationshipElement;
 import org.eclipse.digitaltwin.aas4j.v3.model.BasicEventElement;
 import org.eclipse.digitaltwin.aas4j.v3.model.Blob;
+import org.eclipse.digitaltwin.aas4j.v3.model.DataTypeDefXsd;
 import org.eclipse.digitaltwin.aas4j.v3.model.Entity;
 import org.eclipse.digitaltwin.aas4j.v3.model.EntityType;
 import org.eclipse.digitaltwin.aas4j.v3.model.File;
@@ -28,6 +29,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -58,11 +60,17 @@ final class ValueOnlyApplier {
     /** Applies an object keyed by idShort to {@code elements}. */
     void elements(List<? extends SubmodelElement> elements, ValueNode node, IdShortPath path) {
         var object = object(node, path, "an object keyed by idShort");
+        var byIdShort = new HashMap<String, SubmodelElement>();
+        if (elements != null) {
+            for (var element : elements) {
+                if (element != null && element.getIdShort() != null) {
+                    byIdShort.putIfAbsent(element.getIdShort(), element);
+                }
+            }
+        }
         for (var member : object.members().entrySet()) {
             var childPath = path.key(member.getKey());
-            var child = elements == null ? null : elements.stream()
-                    .filter(e -> e != null && member.getKey().equals(e.getIdShort()))
-                    .findFirst().orElse(null);
+            var child = byIdShort.get(member.getKey());
             if (child == null) {
                 throw new ValueOnlyMappingException(childPath.toString(),
                         "no submodel element with idShort '" + member.getKey() + "' in the reference");
@@ -72,15 +80,24 @@ final class ValueOnlyApplier {
     }
 
     void apply(SubmodelElement element, ValueNode node, IdShortPath path) {
+        apply(element, node, path, null);
+    }
+
+    /**
+     * Applies {@code node} to {@code element}; {@code listValueType} is the {@code valueTypeListElement} of the
+     * enclosing list, used for Property and Range items without their own {@code valueType}.
+     */
+    private void apply(SubmodelElement element, ValueNode node, IdShortPath path, DataTypeDefXsd listValueType) {
         if (!ValueOnlySerializer.hasValueOnlyForm(element)) {
             throw new ValueOnlyMappingException(path.toString(),
-                    "a " + ValueOnlySerializer.typeName(element) + " has no ValueOnly form");
+                    ValueOnlySerializer.withArticle(ValueOnlySerializer.typeName(element)) + " has no ValueOnly form");
         }
         switch (element) {
-            case Property property -> property.setValue(
-                    XsdValues.fromJson(node, property.getValueType(), path, "Property value"));
+            case Property property -> property.setValue(XsdValues.fromJson(node,
+                    ValueOnlySerializer.valueType(property.getValueType(), listValueType), path, "Property value"));
             case MultiLanguageProperty mlp -> mlp.setValue(multiLanguage(node, path));
-            case Range range -> range(range, node, path);
+            case Range range -> range(range, ValueOnlySerializer.valueType(range.getValueType(), listValueType),
+                    node, path);
             case File file -> {
                 var object = nullableObject(node, path, "an object with contentType and value");
                 if (object == null) {
@@ -156,7 +173,16 @@ final class ValueOnlyApplier {
                     "the reference list has only " + existing + " element(s); ValueOnly cannot add elements");
         }
         for (var i = 0; i < items.items().size(); i++) {
-            apply(list.getValue().get(i), items.items().get(i), path.index(i));
+            var item = list.getValue().get(i);
+            var value = items.items().get(i);
+            if (item == null) {
+                if (value.isNull()) {
+                    continue;
+                }
+                throw new ValueOnlyMappingException(path.index(i).toString(), "the reference list has no element"
+                        + " at this index (null), so it cannot take the value " + abbreviated(value));
+            }
+            apply(item, value, path.index(i), list.getValueTypeListElement());
         }
     }
 
@@ -178,14 +204,14 @@ final class ValueOnlyApplier {
             for (var entry : languages.members().entrySet()) {
                 texts.add(new DefaultLangStringTextType.Builder()
                         .language(entry.getKey())
-                        .text(text(entry.getValue(), path, "text of language '" + entry.getKey() + "'"))
+                        .text(nonNullText(entry.getValue(), path, "text of language '" + entry.getKey() + "'"))
                         .build());
             }
         }
         return texts;
     }
 
-    private static void range(Range range, ValueNode node, IdShortPath path) {
+    private static void range(Range range, DataTypeDefXsd valueType, ValueNode node, IdShortPath path) {
         var object = nullableObject(node, path, "an object with min and max");
         if (object == null) {
             range.setMin(null);
@@ -194,10 +220,10 @@ final class ValueOnlyApplier {
         }
         checkKeys(object, path, Set.of("min", "max"));
         if (object.has("min")) {
-            range.setMin(XsdValues.fromJson(object.get("min"), range.getValueType(), path, "Range min"));
+            range.setMin(XsdValues.fromJson(object.get("min"), valueType, path, "Range min"));
         }
         if (object.has("max")) {
-            range.setMax(XsdValues.fromJson(object.get("max"), range.getValueType(), path, "Range max"));
+            range.setMax(XsdValues.fromJson(object.get("max"), valueType, path, "Range max"));
         }
     }
 
@@ -264,6 +290,21 @@ final class ValueOnlyApplier {
         }
         var keys = object.members().keySet();
         if (keys.contains("name") && keys.contains("value") && NORMAL_SPECIFIC_ASSET_ID_KEYS.containsAll(keys)) {
+            nonNullText(object.get("name"), path, "specific asset id name");
+            nonNullText(object.get("value"), path, "specific asset id value");
+            for (var member : List.of("externalSubjectId", "semanticId")) {
+                if (object.has(member)) {
+                    nullableReference(object.get(member), path, member);
+                }
+            }
+            if (object.has("supplementalSemanticIds") && !object.get("supplementalSemanticIds").isNull()) {
+                if (!(object.get("supplementalSemanticIds") instanceof ValueNode.ListValue supplemental)) {
+                    throw expected(path, "supplementalSemanticIds as a list", object.get("supplementalSemanticIds"));
+                }
+                for (var i = 0; i < supplemental.items().size(); i++) {
+                    reference(supplemental.items().get(i), path, "supplementalSemanticIds[" + i + "]");
+                }
+            }
             try {
                 return AasJson.mapper().readValue(object.toJson(), SpecificAssetId.class);
             } catch (JsonProcessingException e) {
@@ -279,7 +320,7 @@ final class ValueOnlyApplier {
         var name = names.get(0);
         var id = new DefaultSpecificAssetId.Builder()
                 .name(name)
-                .value(text(object.get(name), path, "specific asset id '" + name + "'"))
+                .value(nonNullText(object.get(name), path, "specific asset id '" + name + "'"))
                 .build();
         var template = previous.stream().filter(p -> p != null && name.equals(p.getName())).findFirst()
                 .orElse(index < previous.size() ? previous.get(index) : null);
@@ -413,6 +454,14 @@ final class ValueOnlyApplier {
             case ValueNode.NullValue ignored -> null;
             default -> throw expected(path, what + " as a string", node);
         };
+    }
+
+    /** Like {@link #text}, but JSON {@code null} is an error, for values that aas4j requires. */
+    private static String nonNullText(ValueNode node, IdShortPath path, String what) {
+        if (node instanceof ValueNode.TextValue text) {
+            return text.value();
+        }
+        throw expected(path, what + " as a string", node);
     }
 
     private static ValueNode.ObjectValue object(ValueNode node, IdShortPath path, String expected) {

@@ -3,7 +3,10 @@ package org.eclipse.slm.aas.clients.core.valueonly;
 import org.eclipse.digitaltwin.aas4j.v3.model.AasSubmodelElements;
 import org.eclipse.digitaltwin.aas4j.v3.model.DataTypeDefXsd;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultEntity;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultRange;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSpecificAssetId;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSubmodel;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSubmodelElementList;
 import org.eclipse.slm.aas.clients.core.version.ApiVersion;
 import org.junit.jupiter.api.Test;
 
@@ -145,7 +148,7 @@ class ValueOnlyMapperWriteTest {
     void rejectsElementsWithoutValueOnlyForm() {
         assertThatThrownBy(() -> mapper.toValueOnly(operation("Op")))
                 .isInstanceOf(ValueOnlyMappingException.class)
-                .hasMessage("At the root: a Operation has no ValueOnly form");
+                .hasMessage("At the root: an Operation has no ValueOnly form");
         assertThatThrownBy(() -> mapper.toValueOnly(list("L", AasSubmodelElements.CAPABILITY, capability(null))))
                 .isInstanceOf(ValueOnlyMappingException.class)
                 .hasMessageContaining("a SubmodelElementList has no ValueOnly form");
@@ -179,6 +182,44 @@ class ValueOnlyMapperWriteTest {
                 .hasMessage("At 'P': duplicate idShort 'P'");
         assertThatThrownBy(() -> mapper.toValueOnly(missing)).isInstanceOf(ValueOnlyMappingException.class)
                 .hasMessageContaining("At 'C': a Property without idShort");
+    }
+
+    @Test
+    void usesAnBeforeVowels() {
+        var submodel = new DefaultSubmodel.Builder().id("urn:x:noid")
+                .submodelElements(collection("C", annotatedRelationship(null)))
+                .build();
+
+        assertThatThrownBy(() -> mapper.toValueOnly(submodel)).isInstanceOf(ValueOnlyMappingException.class)
+                .hasMessage("At 'C': an AnnotatedRelationshipElement without idShort cannot be written as a member"
+                        + " of a ValueOnly object");
+    }
+
+    @Test
+    void rejectsSpecificAssetIdsWithoutShortForm() {
+        for (var id : List.of(
+                new DefaultSpecificAssetId.Builder().value("x").build(),
+                new DefaultSpecificAssetId.Builder().name("serial").build(),
+                new DefaultSpecificAssetId.Builder().name("externalSubjectId").value("x").build())) {
+            var entity = new DefaultEntity.Builder().idShort("E").specificAssetIds(id).build();
+            var submodel = new DefaultSubmodel.Builder().id("urn:x:ids").submodelElements(entity).build();
+
+            assertThatThrownBy(() -> mapper.toValueOnly(submodel)).as(id.toString())
+                    .isInstanceOf(ValueOnlyMappingException.class)
+                    .hasMessageStartingWith("At 'E': specific asset id ")
+                    .extracting(e -> ((ValueOnlyMappingException) e).getIdShortPath()).isEqualTo("E");
+        }
+    }
+
+    @Test
+    void listItemsWithoutValueTypeUseTheValueTypeOfTheList() {
+        var list = new DefaultSubmodelElementList.Builder().idShort("L")
+                .typeValueListElement(AasSubmodelElements.PROPERTY).valueTypeListElement(DataTypeDefXsd.INT)
+                .value(List.of(property(null, null, "1"), property(null, DataTypeDefXsd.STRING, "2"),
+                        new DefaultRange.Builder().min("3").build()))
+                .build();
+
+        assertThat(mapper.toValueOnly(list).toJson()).isEqualTo("[1,\"2\",{\"min\":3}]");
     }
 
     @Test
