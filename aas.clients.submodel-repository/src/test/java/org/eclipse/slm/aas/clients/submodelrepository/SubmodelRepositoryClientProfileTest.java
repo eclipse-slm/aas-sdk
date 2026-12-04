@@ -1,0 +1,119 @@
+package org.eclipse.slm.aas.clients.submodelrepository;
+
+import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
+import org.eclipse.slm.aas.clients.core.paging.PageRequest;
+import org.eclipse.slm.aas.clients.core.profile.OperationNotSupportedByProfileException;
+import org.eclipse.slm.aas.clients.core.query.AasQuery;
+import org.eclipse.slm.aas.clients.core.valueonly.ValueOnly;
+import org.eclipse.slm.aas.clients.core.version.ApiVersion;
+import org.eclipse.slm.aas.clients.submodelservice.SubmodelServiceOperation;
+import org.eclipse.slm.aas.clients.submodelservice.SubmodelServiceProfile;
+import org.eclipse.slm.aas.clients.submodelservice.SubmodelSuperpathProfile;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+
+import java.time.Instant;
+
+import static com.github.tomakehurst.wiremock.client.WireMock.*;
+import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.eclipse.slm.aas.clients.submodelrepository.Submodels.*;
+
+class SubmodelRepositoryClientProfileTest {
+
+    @RegisterExtension
+    static WireMockExtension wm = WireMockExtension.newInstance().options(wireMockConfig().dynamicPort()).build();
+
+    @Test
+    void readProfileRejectsWritesOnRepositoryAndBoundSubmodels() {
+        var client = SubmodelRepositoryClient.builder(wm.baseUrl())
+                .profile(SubmodelRepositoryProfile.SSP_002_V3_1).build();
+        var bound = client.submodel(SUBMODEL_ID);
+
+        assertThatThrownBy(() -> client.postSubmodel(submodel(SUBMODEL_ID, "a")))
+                .isInstanceOf(OperationNotSupportedByProfileException.class);
+        assertThatThrownBy(() -> client.deleteSubmodel(SUBMODEL_ID))
+                .isInstanceOf(OperationNotSupportedByProfileException.class);
+        assertThatThrownBy(() -> client.putSubmodel(submodel(SUBMODEL_ID, "a")))
+                .isInstanceOf(OperationNotSupportedByProfileException.class);
+        assertThatThrownBy(() -> client.upsertSubmodel(submodel(SUBMODEL_ID, "a")))
+                .isInstanceOf(OperationNotSupportedByProfileException.class);
+        assertThatThrownBy(() -> client.querySubmodels(AasQuery.parse("{\"$condition\":true}"), PageRequest.unpaged()))
+                .isInstanceOf(OperationNotSupportedByProfileException.class);
+        assertThatThrownBy(() -> bound.patchSubmodelValue(ValueOnly.parse("{}")))
+                .isInstanceOf(OperationNotSupportedByProfileException.class);
+        assertThat(bound.activeProfiles().profiles()).containsExactly(SubmodelServiceProfile.SSP_002_V3_1);
+        assertThat(bound.supports(SubmodelServiceOperation.GET_SUBMODEL_ELEMENT_BY_PATH_VALUE)).isTrue();
+        wm.verify(0, anyRequestedFor(anyUrl()));
+    }
+
+    @Test
+    void templateProfileAllowsElementWritesButNoValuesOfWholeSubmodelsOrInvocation() {
+        var client = SubmodelRepositoryClient.builder(wm.baseUrl())
+                .profile(SubmodelRepositoryProfile.SSP_003_V3_0).build();
+        var bound = client.submodel(SUBMODEL_ID);
+
+        assertThat(bound.supports(SubmodelServiceOperation.PUT_SUBMODEL_ELEMENT_BY_PATH)).isTrue();
+        assertThat(bound.supports(SubmodelServiceOperation.INVOKE_OPERATION)).isFalse();
+        assertThatThrownBy(bound::getSubmodelValue).isInstanceOf(OperationNotSupportedByProfileException.class)
+                .hasMessageContaining("SubmodelRepositoryServiceSpecification/SSP-003");
+        assertThatThrownBy(() -> client.getAllSubmodelsReference(SubmodelFilter.none(), PageRequest.unpaged()))
+                .isInstanceOf(OperationNotSupportedByProfileException.class);
+        assertThat(client.supports(SubmodelRepositoryOperation.POST_SUBMODEL)).isTrue();
+        wm.verify(0, anyRequestedFor(anyUrl()));
+    }
+
+    @Test
+    void queryOnlyProfileOffersNothingBelowTheSubmodel() {
+        var client = SubmodelRepositoryClient.builder(wm.baseUrl())
+                .profile(SubmodelRepositoryProfile.SSP_005_V3_2).build();
+
+        assertThatThrownBy(() -> client.getSubmodel(SUBMODEL_ID))
+                .isInstanceOf(OperationNotSupportedByProfileException.class);
+        assertThatThrownBy(() -> client.getAllSubmodels(PageRequest.unpaged()))
+                .isInstanceOf(OperationNotSupportedByProfileException.class);
+        assertThatThrownBy(() -> client.getSignedSubmodel(SUBMODEL_ID))
+                .isInstanceOf(OperationNotSupportedByProfileException.class);
+        wm.verify(0, anyRequestedFor(anyUrl()));
+    }
+
+    @Test
+    void versionGatesRecentChangesAndSignature() {
+        var v31 = SubmodelRepositoryClient.builder(wm.baseUrl()).apiVersion(ApiVersion.V3_1).build();
+
+        assertThatThrownBy(() -> v31.getRecentlyChangedSubmodels(SubmodelRecentChangesFilter.none(),
+                PageRequest.unpaged())).isInstanceOf(OperationNotSupportedByProfileException.class)
+                .hasMessageContaining("requires V3.2");
+        assertThatThrownBy(() -> v31.getSubmodelAtDate(SUBMODEL_ID, Instant.EPOCH))
+                .isInstanceOf(OperationNotSupportedByProfileException.class);
+        assertThat(v31.supports(SubmodelRepositoryOperation.QUERY_SUBMODELS)).isTrue();
+        wm.verify(0, anyRequestedFor(anyUrl()));
+    }
+
+    @Test
+    void detectsBasyxProfilesAndCombinesThemForBoundClients() {
+        // what BaSyx milestone-15 (aas-environment) reports
+        wm.stubFor(get("/description").willReturn(okJson("""
+                {"profiles":[
+                 "https://admin-shell.io/aas/API/3/0/AssetAdministrationShellRepositoryServiceSpecification/SSP-001",
+                 "https://admin-shell.io/aas/API/3/0/SubmodelRepositoryServiceSpecification/SSP-001",
+                 "https://admin-shell.io/aas/API/3/0/SubmodelRepositoryServiceSpecification/SSP-002",
+                 "https://admin-shell.io/aas/API/3/0/SubmodelRepositoryServiceSpecification/SSP-003",
+                 "https://admin-shell.io/aas/API/3/0/SubmodelRepositoryServiceSpecification/SSP-004",
+                 "https://basyx.org/aas/API/3/0/BaSyxServiceSpecification/SSP-001"]}""")));
+
+        var client = SubmodelRepositoryClient.builder(wm.baseUrl()).detectProfile().build();
+        var bound = client.submodel(SUBMODEL_ID);
+
+        assertThat(client.apiVersion()).isEqualTo(ApiVersion.V3_0);
+        assertThat(client.activeProfiles().profiles()).containsExactly(SubmodelRepositoryProfile.SSP_001_V3_0,
+                SubmodelRepositoryProfile.SSP_002_V3_0, SubmodelRepositoryProfile.SSP_003_V3_0,
+                SubmodelRepositoryProfile.SSP_004_V3_0);
+        assertThat(bound.activeProfiles().profiles()).hasSize(4)
+                .startsWith(SubmodelServiceProfile.SSP_001_V3_0, SubmodelServiceProfile.SSP_002_V3_0)
+                .last().isInstanceOf(SubmodelSuperpathProfile.class);
+        assertThat(bound.supports(SubmodelServiceOperation.INVOKE_OPERATION)).isTrue();
+        wm.verify(1, getRequestedFor(urlEqualTo("/description")));
+    }
+}
