@@ -127,6 +127,64 @@ class SubmodelListerTest {
         assertThatThrownBy(() -> lister.list(SubmodelFilter.none(), new PageRequest(1, "garbage!"), ctx))
                 .isInstanceOf(BadRequestException.class);
         assertThatThrownBy(() -> lister.list(SubmodelFilter.none(),
-                new PageRequest(1, CompositeCursor.start(5).encode()), ctx)).isInstanceOf(BadRequestException.class);
+                new PageRequest(1, CompositeCursor.start(5, CompositeCursor.END_FINGERPRINT).encode()), ctx)).isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    void aCursorOfAnotherProviderListIsABadRequest() {
+        var paging = new TestProviders.Paging(plain("urn:p1", "P1", null), plain("urn:p2", "P2", null),
+                plain("urn:p3", "P3", null));
+        var cursor = new SubmodelLister(List.of(paging), ListErrorPolicy.FAIL)
+                .list(SubmodelFilter.none(), PageRequest.of(1), ctx).nextCursor().orElseThrow();
+        var otherProviders = new SubmodelLister(List.of(new TestProviders.Fixed(plain("urn:a", "A", null))),
+                ListErrorPolicy.FAIL);
+
+        assertThatThrownBy(() -> otherProviders.list(SubmodelFilter.none(), new PageRequest(1, cursor), ctx))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("Invalid cursor");
+        assertThat(ids(new SubmodelLister(List.of(paging), ListErrorPolicy.FAIL)
+                .list(SubmodelFilter.none(), new PageRequest(1, cursor), ctx))).containsExactly("urn:p2");
+    }
+
+    @Test
+    void anInnerCursorThatTheProviderCannotParseIsABadRequestEvenWhenFailingProvidersAreSkipped() {
+        var paging = new TestProviders.Paging(plain("urn:p1", "P1", null), plain("urn:p2", "P2", null));
+        var forged = new CompositeCursor(0, CompositeCursor.fingerprint(paging), CompositeCursor.Kind.NATIVE,
+                "not-a-number").encode();
+
+        for (var policy : ListErrorPolicy.values()) {
+            assertThatThrownBy(() -> new SubmodelLister(List.of(paging), policy)
+                    .list(SubmodelFilter.none(), new PageRequest(1, forged), ctx))
+                    .as(policy.name()).isInstanceOf(BadRequestException.class);
+        }
+        var rejecting = new TestProviders.Paging(plain("urn:p1", "P1", null)) {
+            @Override
+            public Page<Submodel> listSubmodels(SubmodelFilter filter, PageRequest page, RequestContext ctx) {
+                throw new BadRequestException("expired cursor");
+            }
+        };
+        var forgedForRejecting = new CompositeCursor(0, CompositeCursor.fingerprint(rejecting),
+                CompositeCursor.Kind.NATIVE, "1").encode();
+        assertThatThrownBy(() -> new SubmodelLister(List.of(rejecting), ListErrorPolicy.SKIP_AND_LOG)
+                .list(SubmodelFilter.none(), new PageRequest(1, forgedForRejecting), ctx))
+                .isInstanceOf(BadRequestException.class).hasMessage("expired cursor");
+    }
+
+    @Test
+    void submodelsWithoutIdAreLeftOutAlsoAtPageBoundaries() {
+        var nullId = new org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSubmodel.Builder().idShort("NoId").build();
+        var sdkPaged = new TestProviders.Fixed(plain("urn:a", "A", null), plain("urn:b", "B", null)) {
+            @Override
+            public Page<Submodel> listSubmodels(SubmodelFilter filter, PageRequest page, RequestContext ctx) {
+                return new Page<>(List.of(plain("urn:b", "B", null), nullId, plain("urn:a", "A", null)),
+                        java.util.Optional.empty());
+            }
+        };
+        var nativePaged = new TestProviders.Paging(plain("urn:p1", "P1", null), nullId, plain("urn:p3", "P3", null));
+        var lister = new SubmodelLister(List.of(sdkPaged, nativePaged), ListErrorPolicy.FAIL);
+
+        assertThat(allPages(lister, SubmodelFilter.none(), 1, ctx).stream().flatMap(List::stream).toList())
+                .containsExactly("urn:a", "urn:b", "urn:p1", "urn:p3");
+        assertThat(ids(lister.list(SubmodelFilter.none(), PageRequest.unpaged(), ctx)))
+                .doesNotContainNull().hasSize(4);
     }
 }
