@@ -2,9 +2,11 @@ package org.eclipse.slm.aas.server.core.internal.description;
 
 import org.eclipse.slm.aas.core.profile.AasRepositoryProfile;
 import org.eclipse.slm.aas.core.profile.AasServiceProfile;
+import org.eclipse.slm.aas.core.profile.ConceptDescriptionRepositoryProfile;
 import org.eclipse.slm.aas.core.profile.SubmodelRepositoryProfile;
 import org.eclipse.slm.aas.core.version.ApiVersion;
 import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
+import org.eclipse.slm.aas.server.core.testing.MemoryProviders;
 import org.eclipse.slm.aas.server.core.testing.TestProviders;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -50,5 +52,38 @@ class ServedProfilesTest {
         assertThat(ServedProfiles.of(endpoint)).containsExactly(
                 AasServiceProfile.of(ApiVersion.V3_2, "SSP-002").orElseThrow(),
                 SubmodelRepositoryProfile.of(ApiVersion.V3_2, "SSP-002").orElseThrow());
+    }
+
+    @ParameterizedTest
+    @EnumSource(ApiVersion.class)
+    void fullProfilesAreAnnouncedOnlyIfEveryProviderHasEveryCapability(ApiVersion version) {
+        var full = new MemoryProviders.Full("urn:test:", (operation, request) -> null);
+        var shells = new MemoryProviders.Shells("urn:test:aas:");
+        var conceptDescriptions = new MemoryProviders.ConceptDescriptions("urn:test:cd:");
+        var endpoint = AasEndpoint.builder("/api").apiVersion(version).shells(shells).submodels(full)
+                .conceptDescriptions(conceptDescriptions).aasService("urn:test:aas:1").build();
+
+        assertThat(ServedProfiles.of(endpoint)).containsExactly(
+                AasRepositoryProfile.of(version, "SSP-001").orElseThrow(),
+                AasServiceProfile.of(version, "SSP-001").orElseThrow(),
+                SubmodelRepositoryProfile.of(version, "SSP-001").orElseThrow(),
+                ConceptDescriptionRepositoryProfile.of(version, "SSP-001").orElseThrow());
+
+        var withoutOperations = AasEndpoint.builder("/api").apiVersion(version).shells(shells)
+                .submodels(new MemoryProviders.Attachments("urn:test:")).build();
+        assertThat(ServedProfiles.of(withoutOperations)).containsExactly(
+                AasRepositoryProfile.of(version, "SSP-002").orElseThrow(),
+                SubmodelRepositoryProfile.of(version, "SSP-002").orElseThrow());
+
+        var mixed = AasEndpoint.builder("/api").apiVersion(version).shells(shells, new TestProviders.FixedShells())
+                .submodels(full, new TestProviders.Fixed())
+                .conceptDescriptions(conceptDescriptions, new TestProviders.FixedConceptDescriptions()).build();
+        assertThat(ServedProfiles.of(mixed)).containsExactly(
+                AasRepositoryProfile.of(version, "SSP-002").orElseThrow(),
+                SubmodelRepositoryProfile.of(version, "SSP-002").orElseThrow());
+
+        var shellsOnly = AasEndpoint.builder("/api").apiVersion(version).shells(shells).build();
+        assertThat(ServedProfiles.of(shellsOnly)).containsExactly(
+                AasRepositoryProfile.of(version, "SSP-001").orElseThrow());
     }
 }
