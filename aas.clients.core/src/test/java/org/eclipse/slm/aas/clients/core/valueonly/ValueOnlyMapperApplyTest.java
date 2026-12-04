@@ -267,6 +267,14 @@ class ValueOnlyMapperApplyTest {
         assertThat(result.getContentType()).isEqualTo("application/octet-stream");
     }
 
+    @Test
+    void readsLineWrappedBase64BlobValues() {
+        Blob result = mapper.applyValues(blob("B", "application/octet-stream", null),
+                ValueOnly.parse("{\"value\":\"VGhpcyBp\\r\\ncyBteSBi\\nbG9i\\n\"}"));
+
+        assertThat(new String(result.getValue(), StandardCharsets.UTF_8)).isEqualTo("This is my blob");
+    }
+
     @ParameterizedTest(name = "{0}")
     @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
             "`{\"Nope\":1}`                                  | Nope       | no submodel element with idShort 'Nope' in the reference",

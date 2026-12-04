@@ -20,8 +20,8 @@ import java.util.Objects;
  *
  * <p><b>Reading</b> ({@code applyValues}): the ValueOnly JSON alone is ambiguous, so values are merged onto a
  * <b>copy</b> of a reference model that has the full element structure (from a normal GET or a template;
- * {@code $metadata} is not enough for submodels, collections and lists because it leaves out their
- * children). The reference is never modified. Elements missing from the payload keep their reference value;
+ * {@code $metadata} is not enough for submodels, collections, lists, entities and annotated relationships,
+ * because format "Metadata" leaves out their children). The reference is never modified. Elements missing from the payload keep their reference value;
  * JSON {@code null} clears a value. Unknown idShorts, JSON types that do not fit, invalid values and lists
  * longer than the reference throw {@link ValueOnlyMappingException} with the idShort path.
  *

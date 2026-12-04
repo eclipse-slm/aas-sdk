@@ -19,6 +19,10 @@ import java.util.Optional;
  * whether it came from a Range or from a collection with two properties. Use {@link ValueOnlyMapper} with
  * a reference model to get typed aas4j elements.
  *
+ * <p>{@link #get(String)}, {@link #find(String)} and {@link #has(String)} take a single member key, not an
+ * idShort path: {@code node.get("a.b")} looks up the member named {@code a.b}. To navigate by idShort path
+ * ({@code "a.b[0].c"}) use {@link ValueOnly#get(String)} and {@link ValueOnly#find(String)}.
+ *
  * <p>The scalar accessors are lenient where servers differ: {@link #asInt()}, {@link #asLong()},
  * {@link #asDecimal()}, {@link #asDouble()} and {@link #asBoolean()} also parse a {@link TextValue},
  * because some servers (e.g. BaSyx 2.0.0-milestone-15) send every property value as a JSON string.
@@ -96,13 +100,17 @@ public sealed interface ValueNode
     }
 
     /**
-     * Member of an object.
+     * Member of an object. {@code key} is a single member key, not an idShort path; see
+     * {@link ValueOnly#get(String)} for paths.
      *
      * @throws IllegalStateException  if this node is not an object
      * @throws NoSuchElementException if the object has no member {@code key}
      */
     default ValueNode get(String key) {
         Objects.requireNonNull(key, "key");
+        if (!(this instanceof ObjectValue)) {
+            throw new IllegalStateException("Not an object: " + abbreviated());
+        }
         var node = find(key).orElse(null);
         if (node == null) {
             throw new NoSuchElementException("No member '" + key + "' in " + abbreviated());
@@ -111,16 +119,13 @@ public sealed interface ValueNode
     }
 
     /**
-     * Member of an object, or empty if there is none.
-     *
-     * @throws IllegalStateException if this node is not an object
+     * Member of an object, or empty if there is none or this node is not an object (like
+     * {@link ValueOnly#find(String)}). {@code key} is a single member key, not an idShort path; see
+     * {@link ValueOnly#find(String)} for paths.
      */
     default Optional<ValueNode> find(String key) {
         Objects.requireNonNull(key, "key");
-        if (this instanceof ObjectValue object) {
-            return Optional.ofNullable(object.members().get(key));
-        }
-        throw new IllegalStateException("Not an object: " + abbreviated());
+        return this instanceof ObjectValue object ? Optional.ofNullable(object.members().get(key)) : Optional.empty();
     }
 
     /** {@code true} if this is an object with a member {@code key}; {@code false} for every other node. */
@@ -221,8 +226,28 @@ public sealed interface ValueNode
         }
     }
 
-    /** @throws IllegalStateException if this node is not a number */
+    /**
+     * The number as a {@code double}; the texts {@code INF}, {@code +INF}, {@code -INF} and {@code NaN} (the
+     * {@code xs:double} special values) give the matching {@link Double} constants.
+     *
+     * @throws IllegalStateException if this node is not a number
+     */
     default double asDouble() {
+        if (this instanceof TextValue text) {
+            switch (text.value().trim()) {
+                case "INF", "+INF" -> {
+                    return Double.POSITIVE_INFINITY;
+                }
+                case "-INF" -> {
+                    return Double.NEGATIVE_INFINITY;
+                }
+                case "NaN" -> {
+                    return Double.NaN;
+                }
+                default -> {
+                }
+            }
+        }
         return asDecimal().doubleValue();
     }
 

@@ -58,6 +58,27 @@ class ValueNodeTest {
     }
 
     @Test
+    void findTakesOneMemberKeyAndIsEmptyForNonObjects() {
+        var node = ValueNode.parse("{\"a\":{\"b\":1},\"a.b\":2,\"l\":[1]}");
+
+        assertThat(node.find("a.b")).contains(ValueNode.number(2));
+        assertThat(node.get("a.b")).isEqualTo(ValueNode.number(2));
+        assertThat(node.get("l").find("x")).isEmpty();
+        assertThat(ValueNode.text("x").find("x")).isEmpty();
+        assertThat(ValueNode.nullValue().find("x")).isEmpty();
+    }
+
+    @Test
+    void asDoubleReadsTheXsSpecialValues() {
+        assertThat(ValueNode.text("INF").asDouble()).isEqualTo(Double.POSITIVE_INFINITY);
+        assertThat(ValueNode.text("+INF").asDouble()).isEqualTo(Double.POSITIVE_INFINITY);
+        assertThat(ValueNode.text(" -INF ").asDouble()).isEqualTo(Double.NEGATIVE_INFINITY);
+        assertThat(ValueNode.text("NaN").asDouble()).isNaN();
+        assertThatThrownBy(() -> ValueNode.text("Infinity").asDouble()).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Not a number");
+    }
+
+    @Test
     void scalarAccessorsAlsoParseTextBecauseSomeServersSendStrings() {
         assertThat(ValueNode.text("5000").asInt()).isEqualTo(5000);
         assertThat(ValueNode.text(" 9007199254740993 ").asLong()).isEqualTo(9007199254740993L);

@@ -32,6 +32,7 @@ import java.util.LinkedHashMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -40,6 +41,9 @@ import java.util.stream.Collectors;
  * value.
  */
 final class ValueOnlyApplier {
+
+    /** Line breaks of wrapped Base64; removed before strict decoding. */
+    private static final Pattern LINE_BREAKS = Pattern.compile("[\r\n]");
 
     private static final Set<String> NORMAL_SPECIFIC_ASSET_ID_KEYS =
             Set.of("name", "value", "externalSubjectId", "semanticId", "supplementalSemanticIds");
@@ -442,7 +446,8 @@ final class ValueOnlyApplier {
             return null;
         }
         try {
-            return Base64.getDecoder().decode(text);
+            // line-wrapped Base64 (MIME, PEM) is accepted; other characters such as spaces are not
+            return Base64.getDecoder().decode(LINE_BREAKS.matcher(text).replaceAll(""));
         } catch (IllegalArgumentException e) {
             throw new ValueOnlyMappingException(path.toString(), "Blob value is not valid Base64", e);
         }
