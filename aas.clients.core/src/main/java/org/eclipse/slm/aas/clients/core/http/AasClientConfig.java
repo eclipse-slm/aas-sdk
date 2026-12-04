@@ -42,4 +42,16 @@ public record AasClientConfig(String baseUrl,
         }
         profileSelection = profileSelection != null ? profileSelection : ProfileSelection.none();
     }
+
+    /**
+     * The same configuration for another base URL, e.g. the URL of one submodel inside a repository
+     * ({@code http://host/submodels/<id>}) for a client bound to it.
+     *
+     * @param baseUrl the new base URL; normalized like in the constructor
+     * @return a copy with the new base URL and all other settings unchanged
+     */
+    public AasClientConfig withBaseUrl(String baseUrl) {
+        return new AasClientConfig(baseUrl, auth, disableSslCertificateValidation, connectTimeout, readTimeout,
+                apiVersion, profileSelection);
+    }
 }
