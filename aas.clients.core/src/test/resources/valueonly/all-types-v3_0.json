@@ -1,0 +1,39 @@
+{
+  "PString": "hello",
+  "PInt": 5000,
+  "PDecimal": 100000.00,
+  "PDouble": 2.5,
+  "PBool": true,
+  "PDateTime": "2000-01-01T14:23:00.66372+14:00",
+  "Mlp": [{"de": "Hallo"}, {"en": "Hello"}],
+  "RangeInt": {"min": 3, "max": 15},
+  "RangeDate": {"min": "2000-01-01"},
+  "Doc": {"contentType": "application/pdf", "value": "/aasx/doc.pdf"},
+  "DocEmpty": {"contentType": "application/pdf"},
+  "Lib": {"contentType": "application/octet-stream", "value": "VGhpcyBpcyBteSBibG9i"},
+  "Ref": {"type": "ExternalReference", "keys": [{"type": "GlobalReference", "value": "0173-1#02-BAA120#008"}]},
+  "Rel": {
+    "first": {"type": "ModelReference", "keys": [{"type": "Submodel", "value": "urn:x:sm:all"}, {"type": "Property", "value": "PInt"}]},
+    "second": {"type": "ModelReference", "keys": [{"type": "Submodel", "value": "urn:x:sm:all"}, {"type": "Property", "value": "PString"}]}
+  },
+  "ARel": {
+    "first": {"type": "ModelReference", "keys": [{"type": "Submodel", "value": "urn:x:sm:all"}, {"type": "Property", "value": "PInt"}]},
+    "second": {"type": "ModelReference", "keys": [{"type": "Submodel", "value": "urn:x:sm:all"}, {"type": "Property", "value": "PString"}]},
+    "annotations": [{"AppliedRule": "TechnicalCurrentFlowDirection"}, {"Weight": 7}]
+  },
+  "Ent": {
+    "statements": [{"MaxRotationSpeed": 5000}, {"Name": [{"en": "Sub"}]}],
+    "entityType": "SelfManagedEntity",
+    "globalAssetId": "urn:asset:sub:1",
+    "specificAssetIds": [
+      {"serial": "sn-1"},
+      {"vendor": "acme", "externalSubjectId": {"type": "ExternalReference", "keys": [{"type": "GlobalReference", "value": "urn:vendor"}]}}
+    ]
+  },
+  "Evt": {"observed": {"type": "ModelReference", "keys": [{"type": "Submodel", "value": "urn:x:sm:all"}, {"type": "Property", "value": "PInt"}]}},
+  "Coll": {"Inner": 2.5, "Nested": {"Deep": false}},
+  "CollEmpty": {},
+  "ListProps": [1, null, 2],
+  "ListColls": [{"System": "ECLASS"}, {"System": "IEC CDD"}],
+  "ListEmpty": []
+}
