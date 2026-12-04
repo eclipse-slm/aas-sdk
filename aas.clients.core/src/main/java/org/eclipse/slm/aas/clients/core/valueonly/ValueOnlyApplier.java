@@ -7,12 +7,14 @@ import org.eclipse.digitaltwin.aas4j.v3.model.Blob;
 import org.eclipse.digitaltwin.aas4j.v3.model.Entity;
 import org.eclipse.digitaltwin.aas4j.v3.model.EntityType;
 import org.eclipse.digitaltwin.aas4j.v3.model.File;
+import org.eclipse.digitaltwin.aas4j.v3.model.KeyTypes;
 import org.eclipse.digitaltwin.aas4j.v3.model.LangStringTextType;
 import org.eclipse.digitaltwin.aas4j.v3.model.MultiLanguageProperty;
 import org.eclipse.digitaltwin.aas4j.v3.model.Property;
 import org.eclipse.digitaltwin.aas4j.v3.model.Range;
 import org.eclipse.digitaltwin.aas4j.v3.model.Reference;
 import org.eclipse.digitaltwin.aas4j.v3.model.ReferenceElement;
+import org.eclipse.digitaltwin.aas4j.v3.model.ReferenceTypes;
 import org.eclipse.digitaltwin.aas4j.v3.model.RelationshipElement;
 import org.eclipse.digitaltwin.aas4j.v3.model.SpecificAssetId;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElement;
@@ -23,10 +25,12 @@ import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSpecificAssetId;
 import org.eclipse.slm.aas.clients.core.http.AasJson;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Writes the values of a ValueOnly tree into aas4j elements <b>in place</b>. {@link ValueOnlyMapper} only
@@ -37,6 +41,19 @@ final class ValueOnlyApplier {
 
     private static final Set<String> NORMAL_SPECIFIC_ASSET_ID_KEYS =
             Set.of("name", "value", "externalSubjectId", "semanticId", "supplementalSemanticIds");
+
+    private static final Set<String> REFERENCE_MEMBERS = Set.of("type", "keys", "referredSemanticId");
+
+    private static final Set<String> KEY_MEMBERS = Set.of("type", "value");
+
+    private static final Set<String> REFERENCE_TYPES = specNames(ReferenceTypes.values());
+
+    private static final Set<String> KEY_TYPES = specNames(KeyTypes.values());
+
+    private static Set<String> specNames(Enum<?>[] values) {
+        return Arrays.stream(values).map(v -> AasJson.mapper().convertValue(v, String.class))
+                .collect(Collectors.toUnmodifiableSet());
+    }
 
     /** Applies an object keyed by idShort to {@code elements}. */
     void elements(List<? extends SubmodelElement> elements, ValueNode node, IdShortPath path) {
@@ -208,14 +225,16 @@ final class ValueOnlyApplier {
             entity.setGlobalAssetId(text(object.get("globalAssetId"), path, "globalAssetId"));
         }
         if (object.has("specificAssetIds")) {
+            var previous = entity.getSpecificAssetIds() == null ? List.<SpecificAssetId>of()
+                    : entity.getSpecificAssetIds();
             var ids = new ArrayList<SpecificAssetId>();
             var value = object.get("specificAssetIds");
             if (!value.isNull()) {
                 if (!(value instanceof ValueNode.ListValue list)) {
                     throw expected(path, "specificAssetIds as a list", value);
                 }
-                for (var item : list.items()) {
-                    ids.add(specificAssetId(item, path));
+                for (var i = 0; i < list.items().size(); i++) {
+                    ids.add(specificAssetId(list.items().get(i), i, previous, path));
                 }
             }
             entity.setSpecificAssetIds(ids);
@@ -233,9 +252,13 @@ final class ValueOnlyApplier {
     /**
      * Accepts both {@code {"name":"serial","value":"sn-1"}} (format "Normal", IDTA-01001 text) and
      * {@code {"serial":"sn-1"}} (the OpenAPI description and BaSyx), the latter optionally with
-     * {@code externalSubjectId}.
+     * {@code externalSubjectId}. The short form cannot carry {@code semanticId} and
+     * {@code supplementalSemanticIds}, so they are taken from the reference id with the same name, or else
+     * from the one at the same index; so is {@code externalSubjectId} unless the payload has that member
+     * (JSON {@code null} clears it). The Normal form replaces the id as it is.
      */
-    private static SpecificAssetId specificAssetId(ValueNode node, IdShortPath path) {
+    private static SpecificAssetId specificAssetId(ValueNode node, int index, List<SpecificAssetId> previous,
+                                                   IdShortPath path) {
         if (!(node instanceof ValueNode.ObjectValue object)) {
             throw expected(path, "a specific asset id object", node);
         }
@@ -254,13 +277,23 @@ final class ValueOnlyApplier {
                     + " {\"<name>\": \"<value>\"} member, found " + object.toJson());
         }
         var name = names.get(0);
-        var builder = new DefaultSpecificAssetId.Builder()
+        var id = new DefaultSpecificAssetId.Builder()
                 .name(name)
-                .value(text(object.get(name), path, "specific asset id '" + name + "'"));
-        if (object.has("externalSubjectId")) {
-            builder.externalSubjectId(nullableReference(object.get("externalSubjectId"), path, "externalSubjectId"));
+                .value(text(object.get(name), path, "specific asset id '" + name + "'"))
+                .build();
+        var template = previous.stream().filter(p -> p != null && name.equals(p.getName())).findFirst()
+                .orElse(index < previous.size() ? previous.get(index) : null);
+        if (template != null) {
+            id.setSemanticId(template.getSemanticId());
+            if (template.getSupplementalSemanticIds() != null) {
+                id.setSupplementalSemanticIds(new ArrayList<>(template.getSupplementalSemanticIds()));
+            }
+            id.setExternalSubjectId(template.getExternalSubjectId());
         }
-        return builder.build();
+        if (object.has("externalSubjectId")) {
+            id.setExternalSubjectId(nullableReference(object.get("externalSubjectId"), path, "externalSubjectId"));
+        }
+        return id;
     }
 
     /**
@@ -293,12 +326,20 @@ final class ValueOnlyApplier {
         return node.isNull() ? null : reference(node, path, what);
     }
 
-    /** A Reference in format "Normal": an object with {@code type} and {@code keys}. */
+    /**
+     * A Reference in format "Normal": an object with {@code type}, a non-empty list of {@code keys} (each
+     * exactly {@code {"type": "<KeyTypes>", "value": "…"}}) and optionally {@code referredSemanticId}, which
+     * is checked the same way. The aas4j mapper ignores unknown members, so the shape is checked here.
+     */
     private static Reference reference(ValueNode node, IdShortPath path, String what) {
         if (!(node instanceof ValueNode.ObjectValue object)
                 || !(object.members().get("type") instanceof ValueNode.TextValue)
                 || !(object.members().get("keys") instanceof ValueNode.ListValue)) {
             throw expected(path, what + " as a Reference with type and keys", node);
+        }
+        var problem = referenceProblem(object);
+        if (problem != null) {
+            throw new ValueOnlyMappingException(path.toString(), what + " is not a valid Reference: " + problem);
         }
         try {
             return AasJson.mapper().readValue(object.toJson(), Reference.class);
@@ -306,6 +347,52 @@ final class ValueOnlyApplier {
             throw new ValueOnlyMappingException(path.toString(), what + " is not a valid Reference: "
                     + e.getOriginalMessage(), e);
         }
+    }
+
+    /** What is wrong with a Reference in format "Normal", or {@code null} if nothing is. */
+    private static String referenceProblem(ValueNode node) {
+        if (!(node instanceof ValueNode.ObjectValue object)) {
+            return "expected an object, found " + abbreviated(node);
+        }
+        for (var member : object.members().keySet()) {
+            if (!REFERENCE_MEMBERS.contains(member)) {
+                return "unexpected member '" + member + "' (allowed: "
+                        + REFERENCE_MEMBERS.stream().sorted().toList() + ")";
+            }
+        }
+        if (!(object.members().get("type") instanceof ValueNode.TextValue type)) {
+            return "type must be a string";
+        }
+        if (!REFERENCE_TYPES.contains(type.value())) {
+            return "unknown reference type '" + type.value() + "'";
+        }
+        if (!(object.members().get("keys") instanceof ValueNode.ListValue keys)) {
+            return "keys must be a list";
+        }
+        if (keys.items().isEmpty()) {
+            return "keys must not be empty";
+        }
+        for (var i = 0; i < keys.items().size(); i++) {
+            var key = keys.items().get(i);
+            if (!(key instanceof ValueNode.ObjectValue keyObject) || !keyObject.members().keySet().equals(KEY_MEMBERS)) {
+                return "key " + i + " must be an object with exactly type and value, found " + abbreviated(key);
+            }
+            if (!(keyObject.members().get("type") instanceof ValueNode.TextValue keyType)
+                    || !(keyObject.members().get("value") instanceof ValueNode.TextValue)) {
+                return "key " + i + " needs type and value as strings, found " + abbreviated(key);
+            }
+            if (!KEY_TYPES.contains(keyType.value())) {
+                return "unknown key type '" + keyType.value() + "' in key " + i;
+            }
+        }
+        var referred = object.members().get("referredSemanticId");
+        if (referred != null && !referred.isNull()) {
+            var problem = referenceProblem(referred);
+            if (problem != null) {
+                return "referredSemanticId: " + problem;
+            }
+        }
+        return null;
     }
 
     private static byte[] base64(ValueNode node, IdShortPath path) {
@@ -349,8 +436,11 @@ final class ValueOnlyApplier {
     }
 
     private static ValueOnlyMappingException expected(IdShortPath path, String expected, ValueNode found) {
-        var json = found.toJson();
-        return new ValueOnlyMappingException(path.toString(), "expected " + expected + ", found "
-                + (json.length() <= 80 ? json : json.substring(0, 77) + "..."));
+        return new ValueOnlyMappingException(path.toString(), "expected " + expected + ", found " + abbreviated(found));
+    }
+
+    private static String abbreviated(ValueNode node) {
+        var json = node.toJson();
+        return json.length() <= 80 ? json : json.substring(0, 77) + "...";
     }
 }

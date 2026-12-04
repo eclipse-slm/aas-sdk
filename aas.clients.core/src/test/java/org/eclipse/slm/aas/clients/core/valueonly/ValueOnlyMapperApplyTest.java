@@ -177,12 +177,58 @@ class ValueOnlyMapperApplyTest {
         assertThat(fromV31.getEntityType()).isEqualTo(EntityType.CO_MANAGED_ENTITY);
         assertThat(fromV31.getGlobalAssetId()).isEqualTo("urn:asset:new");
         assertThat(fromV31.getSpecificAssetIds()).containsExactly(
-                new DefaultSpecificAssetId.Builder().name("serial").value("sn-2").build(),
+                new DefaultSpecificAssetId.Builder().name("serial").value("sn-2")
+                        .semanticId(externalReference("urn:sem:serial")).build(),
                 new DefaultSpecificAssetId.Builder().name("vendor").value("other").build());
         assertThat(((Property) fromV30.getStatements().get(0)).getValue()).isEqualTo("6001");
         assertThat(((MultiLanguageProperty) fromV30.getStatements().get(1)).getValue())
                 .containsExactly(new DefaultLangStringTextType.Builder().language("de").text("Unter").build());
         assertThat(fromV30.getGlobalAssetId()).isEqualTo("urn:asset:sub:1");
+    }
+
+    @ParameterizedTest
+    @EnumSource(ApiVersion.class)
+    void roundTripsAnEntityWhoseAssetIdsHaveMetadata(ApiVersion version) {
+        var versionMapper = ValueOnlyMapper.forVersion(version);
+        var entity = entity("E");
+        entity.getSpecificAssetIds().get(1).setSupplementalSemanticIds(List.of(externalReference("urn:sem:extra")));
+
+        Entity result = versionMapper.applyValues(entity, versionMapper.toValueOnly(entity));
+
+        assertThat(result).isEqualTo(entity);
+        assertThat(result.getSpecificAssetIds().get(0).getSemanticId()).isEqualTo(externalReference("urn:sem:serial"));
+    }
+
+    @Test
+    void keepsAssetIdMetadataByNameOrElseByIndex() {
+        var values = ValueOnly.parse("""
+                {"specificAssetIds": [{"vendor": "other"}, {"lot": "7", "externalSubjectId": null}, {"extra": "x"}]}""");
+
+        Entity result = mapper.applyValues(entity("E"), values);
+
+        assertThat(result.getSpecificAssetIds()).containsExactly(
+                // same name: semanticId and externalSubjectId of "vendor"
+                new DefaultSpecificAssetId.Builder().name("vendor").value("other")
+                        .externalSubjectId(externalReference("urn:vendor")).build(),
+                // no name match: metadata of the id at the same index ("vendor"), externalSubjectId cleared
+                new DefaultSpecificAssetId.Builder().name("lot").value("7").build(),
+                // neither: nothing to keep
+                new DefaultSpecificAssetId.Builder().name("extra").value("x").build());
+        var renamed = mapper.applyValues(entity("E"), ValueOnly.parse("{\"specificAssetIds\": [{\"lot\": \"7\"}]}"));
+        assertThat(renamed.getSpecificAssetIds()).containsExactly(new DefaultSpecificAssetId.Builder().name("lot")
+                .value("7").semanticId(externalReference("urn:sem:serial")).build());
+    }
+
+    @Test
+    void appliesReferencesWithReferredSemanticId() {
+        var reference = new org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultReference.Builder()
+                .type(org.eclipse.digitaltwin.aas4j.v3.model.ReferenceTypes.MODEL_REFERENCE)
+                .keys(modelReference("urn:x:sm:all", "PInt").getKeys())
+                .referredSemanticId(externalReference("urn:sem:1"))
+                .build();
+        var element = referenceElement("R", reference);
+
+        assertThat(mapper.applyValues(referenceElement("R", null), mapper.toValueOnly(element))).isEqualTo(element);
     }
 
     @Test
@@ -247,7 +293,16 @@ class ValueOnlyMapperApplyTest {
             "`{\"Ent\":{\"entityType\":\"Managed\"}}`        | Ent        | unknown entityType 'Managed'",
             "`{\"Ent\":{\"specificAssetIds\":[{\"a\":\"1\",\"b\":\"2\"}]}}` | Ent | a specific asset id needs exactly one",
             "`{\"Ent\":{\"statements\":5}}`                  | Ent        | statements as an object or a list of objects",
-            "`{\"Evt\":{\"observed\":\"x\"}}`                | Evt        | expected observed as a Reference with type and keys"})
+            "`{\"Evt\":{\"observed\":\"x\"}}`                | Evt        | expected observed as a Reference with type and keys",
+            "`{\"Ref\":{\"type\":\"ModelReference\",\"keys\":[{}]}}` | Ref | the value is not a valid Reference: key 0 must be an object with exactly type and value, found {}",
+            "`{\"Ref\":{\"type\":\"ModelReference\",\"keys\":[]}}` | Ref   | the value is not a valid Reference: keys must not be empty",
+            "`{\"Ref\":{\"type\":\"ModelReference\",\"keys\":[{\"type\":\"Submodel\",\"value\":\"x\"}],\"foo\":1}}` | Ref | the value is not a valid Reference: unexpected member 'foo'",
+            "`{\"Ref\":{\"type\":\"ModelReference\",\"keys\":[{\"type\":\"Nope\",\"value\":\"x\"}]}}` | Ref | the value is not a valid Reference: unknown key type 'Nope' in key 0",
+            "`{\"Ref\":{\"type\":\"ModelReference\",\"keys\":[{\"type\":\"Submodel\",\"value\":1}]}}` | Ref | the value is not a valid Reference: key 0 needs type and value as strings",
+            "`{\"Ref\":{\"type\":\"ModelReference\",\"keys\":[{\"type\":\"Submodel\",\"value\":\"x\",\"x\":1}]}}` | Ref | key 0 must be an object with exactly type and value",
+            "`{\"Ref\":{\"type\":\"ModelReference\",\"keys\":[\"x\"]}}` | Ref | key 0 must be an object with exactly type and value",
+            "`{\"Rel\":{\"first\":{\"type\":\"ModelReference\",\"keys\":[{\"type\":\"Submodel\",\"value\":\"x\"}],\"referredSemanticId\":{\"type\":\"ExternalReference\",\"keys\":[]}}}}` | Rel | first is not a valid Reference: referredSemanticId: keys must not be empty",
+            "`{\"Ent\":{\"specificAssetIds\":[{\"serial\":\"1\",\"externalSubjectId\":{\"type\":\"ExternalReference\",\"keys\":[{}]}}]}}` | Ent | externalSubjectId is not a valid Reference"})
     void rejectsPayloadsThatDoNotFitTheReference(String json, String path, String message) {
         assertThatThrownBy(() -> mapper.applyValues(allTypes(), ValueOnly.parse(json)))
                 .isInstanceOf(ValueOnlyMappingException.class)
