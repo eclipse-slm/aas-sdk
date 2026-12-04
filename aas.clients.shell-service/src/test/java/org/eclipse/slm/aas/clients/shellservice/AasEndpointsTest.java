@@ -50,6 +50,25 @@ class AasEndpointsTest {
     }
 
     @Test
+    void acceptsUnderscoreHostNames() {
+        var client = AasEndpoints.forUrl("http://aas_env/shells/QQ/aas", ApiVersion.V3_0, null);
+        assertThat(client.baseUrl()).isEqualTo("http://aas_env/shells/QQ");
+        assertThat(AasEndpoints.forUrl("http://my_svc:8081/aas", ApiVersion.V3_0, null).baseUrl())
+                .isEqualTo("http://my_svc:8081");
+        assertThat(AasEndpoints.forUrl("http://u:p@my_svc:8081/shells/QQ", ApiVersion.V3_0, null).baseUrl())
+                .isEqualTo("http://u:p@my_svc:8081");
+    }
+
+    @Test
+    void rejectsUnderscoreAuthoritiesThatAreNotServerBased() {
+        for (var url : List.of("http://my_svc:/aas", "http://my_svc:x/aas", "http://my svc_/aas",
+                "http://@/aas", "http://my_svc:8081/aas?x=1")) {
+            assertThatThrownBy(() -> AasEndpoints.forUrl(url, ApiVersion.V3_0, null))
+                    .as(url).isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
     void schemeIsCaseInsensitiveAndPathPrefixMayLookLikeASuperpath() {
         assertThat(AasEndpoints.forUrl("HTTPS://h/aas", ApiVersion.V3_0, null).baseUrl()).isEqualTo("https://h");
         // only the end of the path is the superpath: an AAS Service below the prefix /shells/QQ

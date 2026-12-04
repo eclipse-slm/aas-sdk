@@ -42,6 +42,24 @@ class SubmodelEndpointsTest {
     }
 
     @Test
+    void acceptsUnderscoreHostNames() {
+        var client = SubmodelEndpoints.forUrl("http://my_svc:8081/submodel", ApiVersion.V3_0, null);
+        assertThat(client.baseUrl()).isEqualTo("http://my_svc:8081");
+        assertThat(client.submodelUrl()).isEqualTo("http://my_svc:8081/submodel");
+        assertThat(SubmodelEndpoints.forUrl("http://u:p@sub_env.local/submodels/YQ", ApiVersion.V3_0, null).baseUrl())
+                .isEqualTo("http://u:p@sub_env.local");
+    }
+
+    @Test
+    void rejectsUnderscoreAuthoritiesThatAreNotServerBased() {
+        for (var url : List.of("http://my_svc:/submodel", "http://my_svc:x/submodel", "http://my svc_/submodel",
+                "http://my_svc:8081?x=1", "http://@/submodel", "http://my_svc:8081/submodel?x=1")) {
+            assertThatThrownBy(() -> SubmodelEndpoints.forUrl(url, ApiVersion.V3_0, null))
+                    .as(url).isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
     void rejectsUrlsThatAreNotASubmodel() {
         for (var url : List.of("http://h/shells/QQ", "http://h/submodels", "http://h/submodels/YQ/submodel-elements/P",
                 "http://h/submodels/YQ?level=core", "http://h/submodel#x", "/submodel", "h/submodel",

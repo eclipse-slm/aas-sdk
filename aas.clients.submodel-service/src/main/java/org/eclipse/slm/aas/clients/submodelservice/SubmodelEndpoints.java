@@ -27,7 +27,7 @@ import java.util.regex.Pattern;
  *   <li>{@code {root}/aas/submodels/{b64}} — AAS Service</li>
  *   <li>{@code {root}/shells/{b64}/submodels/{b64}} — AAS Repository</li>
  * </ul>
- * The URL must be absolute, with scheme {@code http} or {@code https}, a host, and no query or fragment. Only the
+ * The URL must be absolute, with scheme {@code http} or {@code https}, a host (underscores in host names are accepted), and no query or fragment. Only the
  * end of its (raw, still percent-encoded) path is matched against these forms; scheme, authority and the rest of
  * the path become {@code root}. A host is therefore never taken for a superpath ({@code http://submodel} is
  * rejected), and a path prefix that itself looks like a superpath stays part of {@code root}:
@@ -45,6 +45,8 @@ import java.util.regex.Pattern;
  * }</pre>
  */
 public final class SubmodelEndpoints {
+
+    private static final Pattern SERVER_AUTHORITY = Pattern.compile("(?:[^@/\\[\\]]+@)?[A-Za-z0-9_.-]+(?::[0-9]+)?");
 
     private static final Pattern SUBMODEL_PATH = Pattern.compile(
             "^(.*?)(/shells/[^/]+/submodels/[^/]+|/aas/submodels/[^/]+|/submodels/[^/]+|/submodel)$");
@@ -123,6 +125,15 @@ public final class SubmodelEndpoints {
                 template.apiVersion() != null ? template.apiVersion() : ApiVersion.latest());
     }
 
+    /**
+     * {@code java.net.URI} returns a null host for names with underscores (docker-compose service names such as
+     * {@code my_svc}); those are accepted when the raw authority is a server-based one.
+     */
+    private static boolean hasServerAuthority(URI uri) {
+        return uri.getHost() != null
+                || (uri.getRawAuthority() != null && SERVER_AUTHORITY.matcher(uri.getRawAuthority()).matches());
+    }
+
     private static SubmodelServiceClient bind(String submodelUrl, AasClientConfig template, ApiVersion apiVersion) {
         Objects.requireNonNull(submodelUrl, "submodelUrl");
         var invalid = "Not a submodel URL: '" + submodelUrl + "'; expected an http(s) URL {root}/submodel,"
@@ -134,7 +145,7 @@ public final class SubmodelEndpoints {
             throw new IllegalArgumentException(invalid, e);
         }
         var scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
-        if (!(scheme.equals("http") || scheme.equals("https")) || uri.isOpaque() || uri.getHost() == null
+        if (!(scheme.equals("http") || scheme.equals("https")) || uri.isOpaque() || !hasServerAuthority(uri)
                 || uri.getRawQuery() != null || uri.getRawFragment() != null) {
             throw new IllegalArgumentException(invalid);
         }

@@ -48,10 +48,7 @@ public enum SubmodelRepositoryOperation implements ServiceOperation {
             GET_ALL_SUBMODELS_PATH, POST_SUBMODEL, DELETE_SUBMODEL_BY_ID, GENERATE_SERIALIZATION_BY_IDS));
 
     /** SSP-001 Full, V3.2: adds GET /submodels/$recent-changes. */
-    static final Set<SubmodelRepositoryOperation> FULL_V3_2 = Collections.unmodifiableSet(EnumSet.of(
-            GET_ALL_SUBMODELS, GET_ALL_SUBMODELS_METADATA, GET_ALL_SUBMODELS_VALUE_ONLY, GET_ALL_SUBMODELS_REFERENCE,
-            GET_ALL_SUBMODELS_PATH, POST_SUBMODEL, DELETE_SUBMODEL_BY_ID, GENERATE_SERIALIZATION_BY_IDS,
-            GET_ALL_SUBMODEL_RECENT_CHANGES));
+    static final Set<SubmodelRepositoryOperation> FULL_V3_2 = with(FULL, GET_ALL_SUBMODEL_RECENT_CHANGES);
 
     /** SSP-002 Read. */
     static final Set<SubmodelRepositoryOperation> READ = Collections.unmodifiableSet(EnumSet.of(
@@ -102,6 +99,13 @@ public enum SubmodelRepositoryOperation implements ServiceOperation {
             GET_SUBMODEL_ELEMENT_BY_PATH, GET_SUBMODEL_ELEMENT_BY_PATH_METADATA, GET_SUBMODEL_ELEMENT_BY_PATH_VALUE,
             GET_SUBMODEL_ELEMENT_BY_PATH_REFERENCE, GET_SUBMODEL_ELEMENT_BY_PATH_PATH, GET_FILE_BY_PATH,
             SubmodelServiceOperation.GENERATE_SERIALIZATION_BY_IDS));
+
+    private static Set<SubmodelRepositoryOperation> with(Set<SubmodelRepositoryOperation> base,
+            SubmodelRepositoryOperation added) {
+        var result = EnumSet.copyOf(base);
+        result.add(added);
+        return Collections.unmodifiableSet(result);
+    }
 
     private final ApiVersion since;
 
