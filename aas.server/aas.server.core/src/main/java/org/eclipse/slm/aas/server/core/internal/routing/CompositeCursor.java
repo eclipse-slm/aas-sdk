@@ -2,8 +2,6 @@ package org.eclipse.slm.aas.server.core.internal.routing;
 
 import org.eclipse.slm.aas.server.core.error.BadRequestException;
 
-import org.eclipse.slm.aas.server.core.provider.SubmodelProvider;
-
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -13,9 +11,9 @@ import java.util.Objects;
 import java.util.regex.Pattern;
 
 /**
- * The opaque cursor of the merged {@code GET /submodels} list: the index of the provider to continue with, a short
- * fingerprint of that provider and how to continue there. On the wire it is the Base64URL (no padding) of
- * {@code 2:<index>:<fingerprint>:<kind>:<inner>}.
+ * The opaque cursor of the merged lists ({@code GET /shells}, {@code /submodels}, {@code /concept-descriptions}):
+ * the index of the provider to continue with, a short fingerprint of that provider and how to continue there. On the
+ * wire it is the Base64URL (no padding) of {@code 2:<index>:<fingerprint>:<kind>:<inner>}.
  *
  * <p>The fingerprint (8 hex characters of the SHA-256 of the provider's class name, {@link #END_FINGERPRINT} for the
  * position behind the last provider) makes a cursor from another provider list, for example from before a
@@ -24,10 +22,10 @@ import java.util.regex.Pattern;
  * <p><b>Internal:</b> used by the server core; not part of the public API and may change without notice.
  *
  * @param providerIndex index of the provider in registration order
- * @param fingerprint   {@link #fingerprint(SubmodelProvider)} of that provider
+ * @param fingerprint   {@link #fingerprint(Object)} of that provider
  * @param kind          {@link Kind#START}: start that provider from its beginning; {@link Kind#NATIVE}: pass
  *                      {@code inner} back as the provider's own cursor; {@link Kind#SDK}: the provider does not page,
- *                      continue after the submodel id {@code inner} in id order
+ *                      continue after the id {@code inner} in id order
  * @param inner         the provider cursor or last id; {@code null} for {@code START}
  */
 public record CompositeCursor(int providerIndex, String fingerprint, Kind kind, String inner) {
@@ -76,7 +74,7 @@ public record CompositeCursor(int providerIndex, String fingerprint, Kind kind, 
     }
 
     /** 8 hex characters of the SHA-256 of the provider's class name. */
-    public static String fingerprint(SubmodelProvider provider) {
+    public static String fingerprint(Object provider) {
         try {
             var hash = MessageDigest.getInstance("SHA-256")
                     .digest(provider.getClass().getName().getBytes(StandardCharsets.UTF_8));

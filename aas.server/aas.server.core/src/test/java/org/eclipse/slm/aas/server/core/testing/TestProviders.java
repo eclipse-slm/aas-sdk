@@ -208,4 +208,25 @@ public final class TestProviders {
             return new Page<>(List.copyOf(conceptDescriptions.values()), Optional.empty());
         }
     }
+
+    /**
+     * Serves fixed submodels like {@link Fixed} and contributes submodel ids to shells through
+     * {@code submodelIdsOf}; records the shells it was asked for.
+     */
+    public static class Contributing extends Fixed {
+
+        private final Map<String, List<String>> idsByShell;
+        public final List<String> askedFor = new CopyOnWriteArrayList<>();
+
+        public Contributing(Map<String, List<String>> idsByShell, Submodel... submodels) {
+            super(submodels);
+            this.idsByShell = Map.copyOf(idsByShell);
+        }
+
+        @Override
+        public List<String> submodelIdsOf(String shellId, RequestContext ctx) {
+            askedFor.add(shellId);
+            return idsByShell.getOrDefault(shellId, List.of());
+        }
+    }
 }

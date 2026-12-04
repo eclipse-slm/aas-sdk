@@ -25,6 +25,17 @@ class ReferencesAndPathsTest {
     }
 
     @Test
+    void shellReferenceAndTheSubmodelIdOfAReference() {
+        assertThat(References.ofShell("urn:aas").getKeys()).extracting(Key::getType, Key::getValue)
+                .containsExactly(tuple(KeyTypes.ASSET_ADMINISTRATION_SHELL, "urn:aas"));
+        assertThat(References.submodelIdOf(References.ofSubmodel("urn:x"))).contains("urn:x");
+        assertThat(References.submodelIdOf(References.ofShell("urn:aas"))).isEmpty();
+        assertThat(References.submodelIdOf(new org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultReference()))
+                .isEmpty();
+        assertThat(References.submodelIdOf(null)).isEmpty();
+    }
+
+    @Test
     void elementReferenceFollowsThePathWithTypedKeysAndIndices() {
         var nested = IdShortPath.parse("Nameplate.Address.City");
         var item = IdShortPath.parse("Readings[1]");
