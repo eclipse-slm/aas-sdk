@@ -83,16 +83,16 @@ aas.bom/                       one BOM for core, clients, server and model (repl
 `aas.core` holds what clients and server both need.
 It is extracted from `aas.clients.core` into the new package `org.eclipse.slm.aas.core.*` and does not depend on Feign or HttpClient.
 Phase 1 fixed the list (`docs/superpowers/plans/2026-12-04-server-phase1-aas-core.md`).
-A class from `org.eclipse.slm.aas.clients.core.<pkg>` keeps its sub-package (`org.eclipse.slm.aas.core.<pkg>`); the profile and operation enums of the services move from their client packages to `org.eclipse.slm.aas.core.profile`.
+A class from `org.eclipse.slm.aas.clients.core.<pkg>` keeps its sub-package (`org.eclipse.slm.aas.core.<pkg>`), except `AasJson`, `IdEncoder` and `ModifierChecks`, which leave `http` for `json`, `id` and `modifier` (`aas.core` has no HTTP); the profile and operation enums of the services move from their client packages to `org.eclipse.slm.aas.core.profile`.
 Everything that touches Feign, HttpClient or the client builders stays in `aas.clients.core`.
 `aas.core` declares one dependency, `aas4j-dataformat-json` (which brings the aas4j model and Jackson).
 
 | Topic | Classes in `aas.core` (`org.eclipse.slm.aas.core.*`) |
 |---|---|
 | ValueOnly | `valueonly.*` (`IdShortPath`, `ValueJson`, `ValueNode`, `ValueOnly`, `ValueOnlyApplier`, `ValueOnlyJackson`, `ValueOnlyJsonModule`, `ValueOnlyMapper`, `ValueOnlyMappingException`, `ValueOnlySerializer`, `XsdValues`) |
-| AAS JSON | `http.AasJson` (AAS4J `JsonMapperFactory` with `SimpleAbstractTypeResolverFactory`) |
-| Identifiers | `http.IdEncoder` |
-| Modifiers | `modifier.Modifiers`, `http.ModifierChecks` (the whole class: it holds only the validation rules) |
+| AAS JSON | `json.AasJson` (AAS4J `JsonMapperFactory` with `SimpleAbstractTypeResolverFactory`) |
+| Identifiers | `id.IdEncoder` |
+| Modifiers | `modifier.Modifiers`, `modifier.ModifierChecks` (the whole class: it holds only the validation rules) |
 | Versions | `version.ApiVersion` |
 | Profiles | `profile.ProfileUri`, `ServiceProfile`, `ServiceOperation`, and the profile and operation enums of all nine services (`SubmodelService…`, `AasService…`, `SubmodelRepository…`, `AasRepository…`, `ConceptDescriptionRepository…`, `SubmodelRegistry…`, `AasRegistry…`, `AasDiscovery…`, `AasxFile…` `Profile`/`Operation`), with `SubmodelSuperpathProfile` and `AasSuperpathProfile` |
 | Paging | `paging.Page`, `PageRequest`, `PagingMetadata`, `PagedResultDto`, `Pages` |

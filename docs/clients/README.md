@@ -32,7 +32,7 @@ There is no dependency on BaSyx client libraries.
 ### Packages of the shared types
 
 `aas.core` holds the types that the clients and the AAS server share.
-Every client module brings it in; you do not declare it.
+It comes transitively with every client module; declare it (version from the BOM) if your code uses its types directly.
 
 | Package (`org.eclipse.slm.aas.core.`) | Types |
 |---|---|
@@ -40,7 +40,9 @@ Every client module brings it in; you do not declare it.
 | `profile` | `ServiceProfile`, `ServiceOperation`, `ProfileUri`, the profile and operation enums of every service (`SubmodelRepositoryProfile`, `SubmodelRepositoryOperation`, `AasRegistryProfile`, ...), `SubmodelSuperpathProfile`, `AasSuperpathProfile` |
 | `valueonly` | `ValueOnly`, `ValueNode`, `ValueOnlyMapper`, `IdShortPath`, `ValueOnlyMappingException`, ... |
 | `paging` | `Page`, `PageRequest`, `Pages` |
-| `modifier` | `Modifiers` (with `Level` and `Extent`) |
+| `modifier` | `Modifiers` (with `Level` and `Extent`), `ModifierChecks` (internal) |
+| `json` | `AasJson` (the AAS4J-configured Jackson mapper for AAS model JSON) |
+| `id` | `IdEncoder` (internal; UTF8-BASE64-URL encoding of identifiers) |
 | `query` | `AasQuery`, `QueryPage` |
 | `operation` | `OperationRequestValueOnly`, `OperationResultValueOnly` |
 | `async` | `ExecutionState`, `BaseOperationResult` |

@@ -72,7 +72,7 @@ with the BOM and the modules you use:
 | `auth.*` | `aas.clients.core` (comes with every module) |
 | `IDTASubmodelTemplates` | `aas.model` |
 
-Every client module brings `aas.core` (API versions, profiles, ValueOnly, paging, ...); you do not declare it.
+Every client module brings `aas.core` (API versions, profiles, ValueOnly, paging, ...); it comes transitively with every client module. Declare it (version from the BOM) if your code uses its types directly.
 
 **Import the BOM before `spring-cloud-dependencies`.** Otherwise Spring Cloud's Feign 13.17 wins over the 13.19 the clients need.
 
@@ -155,7 +155,9 @@ If your code was migrated against such a snapshot, change these imports:
 | `org.eclipse.slm.aas.clients.<service>.<Name>Profile` and `<Name>Operation`, for example `submodelrepository.SubmodelRepositoryProfile`, `shellregistry.AasRegistryOperation`; `submodelservice.SubmodelSuperpathProfile`, `shellservice.AasSuperpathProfile` | `org.eclipse.slm.aas.core.profile.<same name>` |
 | `org.eclipse.slm.aas.clients.core.description.ServiceDescription` | `org.eclipse.slm.aas.core.description.ServiceDescription` |
 | `org.eclipse.slm.aas.clients.core.serialization.SerializationFormat` | `org.eclipse.slm.aas.core.serialization.SerializationFormat` |
-| `org.eclipse.slm.aas.clients.core.http.AasJson`, `IdEncoder`, `ModifierChecks` (internal) | `org.eclipse.slm.aas.core.http.AasJson`, `IdEncoder`, `ModifierChecks` |
+| `org.eclipse.slm.aas.clients.core.http.AasJson` | `org.eclipse.slm.aas.core.json.AasJson` |
+| `org.eclipse.slm.aas.clients.core.http.IdEncoder` (internal) | `org.eclipse.slm.aas.core.id.IdEncoder` |
+| `org.eclipse.slm.aas.clients.core.http.ModifierChecks` (internal) | `org.eclipse.slm.aas.core.modifier.ModifierChecks` |
 | BOM `org.eclipse.slm:aas.clients.bom` | BOM `org.eclipse.slm:aas.bom` |
 
 In short: for a type from `clients.core`, drop `.clients` from the package; the profile and operation enums of the services go to `org.eclipse.slm.aas.core.profile`.

@@ -85,7 +85,7 @@ grep -rn --include=*.java -E 'org\.eclipse\.slm\.aas\.model\.(discovery|shellreg
 grep -rn --include=*.java -E 'org\.eclipse\.digitaltwin\.basyx\.' .
 
 # types that moved to aas.core, and the old BOM (projects migrated against an earlier 1.1.0-SNAPSHOT)
-grep -rn --include=*.java -E 'org\.eclipse\.slm\.aas\.clients\.core\.(version|valueonly|paging|modifier|query|operation|attachment)\b|org\.eclipse\.slm\.aas\.clients\.core\.(http\.(AasJson|IdEncoder|ModifierChecks)|error\.(Result|Message)|async\.(ExecutionState|BaseOperationResult)|description\.ServiceDescription|serialization\.SerializationFormat|profile\.(ServiceProfile|ServiceOperation|ProfileUri))\b|org\.eclipse\.slm\.aas\.clients\.[a-z]+\.(Aas|Submodel|ConceptDescription)\w*(Profile|Operation)\b' .
+grep -rn --include='*.java' --include='*.kt' --include='*.groovy' -E 'org\.eclipse\.slm\.aas\.clients\.core\.(version|valueonly|paging|modifier|query|operation|attachment)\b|org\.eclipse\.slm\.aas\.clients\.core\.(http\.(AasJson|IdEncoder|ModifierChecks)|error\.(Result|Message)|async\.(ExecutionState|BaseOperationResult)|description\.ServiceDescription|serialization\.SerializationFormat|profile\.(ServiceProfile|ServiceOperation|ProfileUri))\b|org\.eclipse\.slm\.aas\.clients\.[a-z]+\.(Aas|Submodel|ConceptDescription)\w*(Profile|Operation)\b' .
 grep -rn --include=pom.xml 'aas\.clients\.bom' .
 
 # configuration and host names
@@ -141,9 +141,12 @@ Use MIGRATION §3–§5 as the lookup tables.
   - types that moved to `aas.core` (MIGRATION §3, "Types in `aas.core`"). This command rewrites their fully qualified names; afterwards, add `org.eclipse.slm.aas.core.<package>.*` where a file has a wildcard import of a split package, and let the compiler find the rest:
 
     ```bash
-    grep -rlE --include=*.java 'org\.eclipse\.slm\.aas\.clients\.' . | xargs -r perl -pi -e '
+    grep -rlZE --include='*.java' --include='*.kt' --include='*.groovy' 'org\.eclipse\.slm\.aas\.clients\.' . | xargs -0 -r perl -pi -e '
       s/\borg\.eclipse\.slm\.aas\.clients\.core\.(version|valueonly|paging|modifier|query|operation|attachment)\b/org.eclipse.slm.aas.core.$1/g;
-      s/\borg\.eclipse\.slm\.aas\.clients\.core\.(http\.(?:AasJson|IdEncoder|ModifierChecks)|error\.(?:Result|Message)|async\.(?:ExecutionState|BaseOperationResult)|description\.ServiceDescription|serialization\.SerializationFormat|profile\.(?:ServiceProfile|ServiceOperation|ProfileUri))\b/org.eclipse.slm.aas.core.$1/g;
+      s/\borg\.eclipse\.slm\.aas\.clients\.core\.http\.AasJson\b/org.eclipse.slm.aas.core.json.AasJson/g;
+      s/\borg\.eclipse\.slm\.aas\.clients\.core\.http\.IdEncoder\b/org.eclipse.slm.aas.core.id.IdEncoder/g;
+      s/\borg\.eclipse\.slm\.aas\.clients\.core\.http\.ModifierChecks\b/org.eclipse.slm.aas.core.modifier.ModifierChecks/g;
+      s/\borg\.eclipse\.slm\.aas\.clients\.core\.(error\.(?:Result|Message)|async\.(?:ExecutionState|BaseOperationResult)|description\.ServiceDescription|serialization\.SerializationFormat|profile\.(?:ServiceProfile|ServiceOperation|ProfileUri))\b/org.eclipse.slm.aas.core.$1/g;
       s/\borg\.eclipse\.slm\.aas\.clients\.(?:submodelservice|shellservice|submodelrepository|shellrepository|submodelregistry|shellregistry|discovery|aasxfile|conceptdescriptionrepository)\.((?:Aas|Submodel|ConceptDescription)\w*(?:Profile|Operation))\b/org.eclipse.slm.aas.core.profile.$1/g'
     ```
 - **Same simple names, different packages:** `SubmodelNotFoundException`, `ShellNotFoundException` and `SubmodelDescriptorNotFoundException` exist server side (`aas.model`, `aas.repositories`) and in the client modules. Around client calls, import the client's class. Check every existing `catch` of these names.
