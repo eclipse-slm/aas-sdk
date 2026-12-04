@@ -1,8 +1,12 @@
 package org.eclipse.slm.aas.server.core.testing;
 
+import org.eclipse.digitaltwin.aas4j.v3.model.File;
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
+import org.eclipse.slm.aas.core.attachment.Attachment;
 import org.eclipse.slm.aas.core.paging.Page;
 import org.eclipse.slm.aas.core.paging.PageRequest;
+import org.eclipse.slm.aas.server.core.provider.AttachmentProvider;
+import org.eclipse.slm.aas.server.core.provider.IdShortPath;
 import org.eclipse.slm.aas.server.core.provider.PutResult;
 import org.eclipse.slm.aas.server.core.provider.RequestContext;
 import org.eclipse.slm.aas.server.core.provider.SubmodelFilter;
@@ -58,6 +62,33 @@ public final class MemoryProviders {
         @Override
         public boolean deleteSubmodel(String submodelId, RequestContext ctx) {
             return store.remove(submodelId) != null;
+        }
+    }
+
+    /** {@link Submodels} with File contents in memory, keyed by {@code submodelId + "/" + path}. */
+    public static class Attachments extends Submodels implements AttachmentProvider {
+
+        public final Map<String, Attachment> files = new ConcurrentSkipListMap<>();
+
+        public Attachments(String prefix, Submodel... submodels) {
+            super(prefix, submodels);
+        }
+
+        @Override
+        public Optional<Attachment> getAttachment(String submodelId, IdShortPath path, File file,
+                                                  RequestContext ctx) {
+            return Optional.ofNullable(files.get(submodelId + "/" + path));
+        }
+
+        @Override
+        public void putAttachment(String submodelId, IdShortPath path, File file, Attachment attachment,
+                                  RequestContext ctx) {
+            files.put(submodelId + "/" + path, attachment);
+        }
+
+        @Override
+        public boolean deleteAttachment(String submodelId, IdShortPath path, File file, RequestContext ctx) {
+            return files.remove(submodelId + "/" + path) != null;
         }
     }
 }

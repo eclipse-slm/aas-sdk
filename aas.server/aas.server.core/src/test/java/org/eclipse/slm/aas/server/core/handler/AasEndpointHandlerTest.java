@@ -233,7 +233,7 @@ class AasEndpointHandlerTest {
         assertThat(attachments.handle(AasRequest.of("GET", base + "Missing/attachment")).status()).isEqualTo(404);
         var file = attachments.handle(AasRequest.of("GET", base + "Manual/attachment"));
         assertThat(file.status()).isEqualTo(501);
-        assertThat(text(file)).contains("File").contains("attachment provider");
+        assertThat(text(file)).contains("File").contains("AttachmentProvider");
         var property = attachments.handle(AasRequest.of("GET", base + "Temperature/attachment"));
         assertThat(property.status()).isEqualTo(405);
         assertThat(text(property)).contains("neither a File nor a Blob");

@@ -13,6 +13,7 @@ import org.eclipse.slm.aas.server.core.internal.handler.PathSegments;
 import org.eclipse.slm.aas.server.core.internal.handler.QueryParameters;
 import org.eclipse.slm.aas.server.core.internal.handler.ServiceReads;
 import org.eclipse.slm.aas.server.core.internal.handler.ShellReads;
+import org.eclipse.slm.aas.server.core.internal.handler.AttachmentWrites;
 import org.eclipse.slm.aas.server.core.internal.handler.SubmodelReads;
 import org.eclipse.slm.aas.server.core.internal.handler.SubmodelWrites;
 import org.eclipse.slm.aas.server.core.provider.RequestContext;
@@ -44,6 +45,7 @@ public final class AasEndpointHandler {
     private final Capabilities capabilities;
     private final SubmodelReads submodelReads;
     private final SubmodelWrites submodelWrites;
+    private final AttachmentWrites attachmentWrites;
     private final ShellReads shellReads;
     private final ConceptDescriptionReads conceptDescriptionReads;
     private final ServiceReads serviceReads;
@@ -67,6 +69,7 @@ public final class AasEndpointHandler {
         var conceptDescriptionLister = new ConceptDescriptionLister(endpoint.conceptDescriptionProviders(), policy);
         this.submodelReads = new SubmodelReads(endpoint.apiVersion(), resolver, lister);
         this.submodelWrites = new SubmodelWrites(endpoint, resolver);
+        this.attachmentWrites = new AttachmentWrites(resolver, submodelWrites);
         this.shellReads = new ShellReads(endpoint, new ShellResolver(endpoint.shellProviders()), shellLister,
                 new SubmodelReferences(endpoint.submodelProviders(), policy));
         this.conceptDescriptionReads = new ConceptDescriptionReads(endpoint.apiVersion(),
@@ -187,6 +190,12 @@ public final class AasEndpointHandler {
                     shellReads.requireReference(route, ctx);
                 }
                 yield submodelWrites.write(route, method, request, ctx);
+            }
+            case ATTACHMENT -> {
+                if (route.scope() != Route.Scope.REPOSITORY) {
+                    shellReads.requireReference(route, ctx);
+                }
+                yield attachmentWrites.write(route, method, request, ctx);
             }
             default -> throw new NotImplementedException(route.describe(method) + " is not implemented by this"
                     + " server");
