@@ -11,6 +11,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Instant;
@@ -76,6 +77,25 @@ public class TestApplication {
         return AasEndpoint.builder("/multi").apiVersion(ApiVersion.V3_2).submodels(fixtures, paged).build();
     }
 
+    /**
+     * Shells and concept descriptions from two providers each, the second one paging natively; no submodels.
+     * {@code /multi-shells/shells} and {@code /multi-shells/concept-descriptions} merge both.
+     */
+    @Bean
+    AasEndpoint multiShellEndpoint(FixtureShellProvider shells, FixtureConceptDescriptionProvider conceptDescriptions) {
+        return AasEndpoint.builder("/multi-shells").apiVersion(ApiVersion.V3_2)
+                .shells(shells, new PagedShellProvider())
+                .conceptDescriptions(conceptDescriptions, new PagedConceptDescriptionProvider()).build();
+    }
+
+    /** A resource endpoint with the AAS Service form only: {@code /resources/{resourceId}/aas}, no {@code /shells}. */
+    @Bean
+    AasEndpoint resourceEndpoint(FixtureProvider provider) {
+        return AasEndpoint.builder("/resources/{resourceId}").apiVersion(ApiVersion.V3_2)
+                .shells(new ResourceShellProvider()).shellRepository(false)
+                .aasService(ctx -> "Resource_" + ctx.pathVariable("resourceId")).submodels(provider).build();
+    }
+
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         return http.authorizeHttpRequests(requests -> requests.anyRequest().permitAll())
@@ -110,6 +130,11 @@ public class TestApplication {
         @GetMapping("/multi/shells")
         String shells() {
             return "app-shells";
+        }
+
+        @GetMapping("/resources/{resourceId}/shells")
+        String resourceShells(@PathVariable("resourceId") String resourceId) {
+            return "app-resource-shells-" + resourceId;
         }
     }
 }
