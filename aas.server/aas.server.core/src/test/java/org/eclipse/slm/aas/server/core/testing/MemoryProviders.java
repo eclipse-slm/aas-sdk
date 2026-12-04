@@ -3,6 +3,9 @@ package org.eclipse.slm.aas.server.core.testing;
 import org.eclipse.digitaltwin.aas4j.v3.model.AssetAdministrationShell;
 import org.eclipse.digitaltwin.aas4j.v3.model.ConceptDescription;
 import org.eclipse.digitaltwin.aas4j.v3.model.File;
+import org.eclipse.digitaltwin.aas4j.v3.model.Operation;
+import org.eclipse.digitaltwin.aas4j.v3.model.OperationRequest;
+import org.eclipse.digitaltwin.aas4j.v3.model.OperationResult;
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
 import org.eclipse.slm.aas.core.attachment.Attachment;
 import org.eclipse.slm.aas.core.paging.Page;
@@ -10,6 +13,7 @@ import org.eclipse.slm.aas.core.paging.PageRequest;
 import org.eclipse.slm.aas.server.core.provider.AttachmentProvider;
 import org.eclipse.slm.aas.server.core.provider.ConceptDescriptionFilter;
 import org.eclipse.slm.aas.server.core.provider.IdShortPath;
+import org.eclipse.slm.aas.server.core.provider.OperationProvider;
 import org.eclipse.slm.aas.server.core.provider.PutResult;
 import org.eclipse.slm.aas.server.core.provider.RequestContext;
 import org.eclipse.slm.aas.server.core.provider.ShellFilter;
@@ -23,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentSkipListMap;
+import java.util.function.BiFunction;
 
 /** Writable in-memory providers for the core tests of the optional capabilities. */
 public final class MemoryProviders {
@@ -193,6 +198,24 @@ public final class MemoryProviders {
         @Override
         public boolean deleteConceptDescription(String conceptDescriptionId, RequestContext ctx) {
             return store.remove(conceptDescriptionId) != null;
+        }
+    }
+
+    /** {@link Attachments} whose operations run {@code invoker} (operation, request) → result. */
+    public static class Full extends Attachments implements OperationProvider {
+
+        private final BiFunction<Operation, OperationRequest, OperationResult> invoker;
+
+        public Full(String prefix, BiFunction<Operation, OperationRequest, OperationResult> invoker,
+                    Submodel... submodels) {
+            super(prefix, submodels);
+            this.invoker = invoker;
+        }
+
+        @Override
+        public OperationResult invokeOperation(String submodelId, IdShortPath path, Operation operation,
+                                               OperationRequest request, RequestContext ctx) {
+            return invoker.apply(operation, request);
         }
     }
 }

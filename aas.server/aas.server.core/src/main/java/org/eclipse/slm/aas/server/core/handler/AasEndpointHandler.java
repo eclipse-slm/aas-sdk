@@ -1,5 +1,6 @@
 package org.eclipse.slm.aas.server.core.handler;
 
+import org.eclipse.slm.aas.core.valueonly.ValueOnlyMapper;
 import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
 import org.eclipse.slm.aas.server.core.error.AasServerException;
 import org.eclipse.slm.aas.server.core.error.MethodNotAllowedException;
@@ -15,6 +16,8 @@ import org.eclipse.slm.aas.server.core.internal.handler.ServiceReads;
 import org.eclipse.slm.aas.server.core.internal.handler.ShellReads;
 import org.eclipse.slm.aas.server.core.internal.handler.AttachmentWrites;
 import org.eclipse.slm.aas.server.core.internal.handler.ConceptDescriptionWrites;
+import org.eclipse.slm.aas.server.core.internal.handler.OperationCalls;
+import org.eclipse.slm.aas.server.core.internal.handler.Operations;
 import org.eclipse.slm.aas.server.core.internal.handler.ShellWrites;
 import org.eclipse.slm.aas.server.core.internal.handler.SubmodelReads;
 import org.eclipse.slm.aas.server.core.internal.handler.SubmodelWrites;
@@ -50,6 +53,7 @@ public final class AasEndpointHandler {
     private final SubmodelWrites submodelWrites;
     private final AttachmentWrites attachmentWrites;
     private final ShellWrites shellWrites;
+    private final Operations operations;
     private final ShellReads shellReads;
     private final ConceptDescriptionReads conceptDescriptionReads;
     private final ConceptDescriptionWrites conceptDescriptionWrites;
@@ -75,6 +79,8 @@ public final class AasEndpointHandler {
         this.submodelReads = new SubmodelReads(endpoint.apiVersion(), resolver, lister);
         this.submodelWrites = new SubmodelWrites(endpoint, resolver);
         this.attachmentWrites = new AttachmentWrites(resolver, submodelWrites);
+        this.operations = new Operations(new OperationCalls(resolver,
+                ValueOnlyMapper.forVersion(endpoint.apiVersion())));
         var shellResolver = new ShellResolver(endpoint.shellProviders());
         this.shellReads = new ShellReads(endpoint, shellResolver, shellLister,
                 new SubmodelReferences(endpoint.submodelProviders(), policy));
@@ -213,6 +219,12 @@ public final class AasEndpointHandler {
                     shellReads.requireReference(route, ctx);
                 }
                 yield attachmentWrites.write(route, method, request, ctx);
+            }
+            case INVOKE -> {
+                if (route.scope() != Route.Scope.REPOSITORY) {
+                    shellReads.requireReference(route, ctx);
+                }
+                yield operations.invoke(route, request, ctx);
             }
             default -> throw new NotImplementedException(route.describe(method) + " is not implemented by this"
                     + " server");

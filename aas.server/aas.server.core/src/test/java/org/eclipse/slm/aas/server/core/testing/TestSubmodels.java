@@ -121,6 +121,31 @@ public final class TestSubmodels {
                 .build();
     }
 
+    /**
+     * {@code urn:test:sm:operations}: {@code Add} (Operation with the int inputs {@code a}, {@code b} and the
+     * output {@code sum}), {@code Calc.Add} (the same inside a collection) and {@code Temperature} (Property).
+     */
+    public static Submodel operations() {
+        return new DefaultSubmodel.Builder().id("urn:test:sm:operations").idShort("Operations")
+                .submodelElements(add())
+                .submodelElements(new org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSubmodelElementCollection
+                        .Builder().idShort("Calc").value(add()).build())
+                .submodelElements(property("Temperature", DataTypeDefXsd.DOUBLE, "21.5"))
+                .build();
+    }
+
+    private static DefaultOperation add() {
+        return new DefaultOperation.Builder().idShort("Add")
+                .inputVariables(java.util.List.of(variable("a"), variable("b")))
+                .outputVariables(variable("sum"))
+                .build();
+    }
+
+    private static org.eclipse.digitaltwin.aas4j.v3.model.OperationVariable variable(String idShort) {
+        return new org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultOperationVariable.Builder()
+                .value(property(idShort, DataTypeDefXsd.INT, null)).build();
+    }
+
     public static DefaultProperty property(String idShort, DataTypeDefXsd type, String value) {
         return new DefaultProperty.Builder().idShort(idShort).valueType(type).value(value).build();
     }

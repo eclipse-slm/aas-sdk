@@ -73,11 +73,12 @@ public record Route(RouteKind kind, Representation representation, Scope scope, 
     /**
      * The HTTP methods the specification defines for this path, with {@code HEAD} after every {@code GET} (the
      * server answers HEAD wherever it answers GET). Representations other than NORMAL have GET, and PATCH for
-     * {@code $metadata} and {@code $value} of submodels and elements. {@code /aas} has no DELETE.
+     * {@code $metadata} and {@code $value} of submodels and elements; {@code invoke[-async]/$value} has POST.
+     * {@code /aas} has no DELETE.
      */
     public List<String> methods() {
         List<String> defined;
-        if (representation == Representation.NORMAL) {
+        if (representation == Representation.NORMAL || kind == RouteKind.INVOKE || kind == RouteKind.INVOKE_ASYNC) {
             defined = kind == RouteKind.SHELL && scope == Scope.AAS ? List.of("GET", "PUT") : kind.methods();
         } else {
             var patchable = (kind == RouteKind.SUBMODEL || kind == RouteKind.ELEMENT)
