@@ -52,6 +52,7 @@ public final class MergedLister<P, T> {
         Page<T> list(P provider, PageRequest request);
     }
 
+    private final String list;
     private final String kind;
     private final List<P> providers;
     private final ListErrorPolicy errorPolicy;
@@ -59,14 +60,16 @@ public final class MergedLister<P, T> {
     private final Function<T, String> idShortOf;
 
     /**
+     * @param list        the {@link CompositeCursor} list marker, e.g. {@link CompositeCursor#SUBMODELS}
      * @param kind        the item kind for messages, e.g. {@code "submodel"}
      * @param providers   the providers in registration order
      * @param errorPolicy what a failing provider does to the list
      * @param idOf        the id of an item ({@code null} if it has none)
      * @param idShortOf   the idShort of an item, for the warning about items without id
      */
-    public MergedLister(String kind, List<P> providers, ListErrorPolicy errorPolicy, Function<T, String> idOf,
+    public MergedLister(String list, String kind, List<P> providers, ListErrorPolicy errorPolicy, Function<T, String> idOf,
                         Function<T, String> idShortOf) {
+        this.list = Objects.requireNonNull(list, "list");
         this.kind = Objects.requireNonNull(kind, "kind");
         this.providers = List.copyOf(providers);
         this.errorPolicy = Objects.requireNonNull(errorPolicy, "errorPolicy");
@@ -124,7 +127,7 @@ public final class MergedLister<P, T> {
                             + " returned " + page.items().size() + " items and a cursor for limit " + remaining);
                 }
                 collected.addAll(items);
-                return new Page<>(collected, Optional.of(new CompositeCursor(index,
+                return new Page<>(collected, Optional.of(new CompositeCursor(list, index,
                         CompositeCursor.fingerprint(provider), CompositeCursor.Kind.NATIVE, page.nextCursor().get())
                         .encode()));
             }
@@ -138,7 +141,7 @@ public final class MergedLister<P, T> {
                 if (remaining != null && sorted.size() > remaining) {
                     var taken = sorted.subList(0, remaining);
                     collected.addAll(taken);
-                    return new Page<>(collected, Optional.of(new CompositeCursor(index,
+                    return new Page<>(collected, Optional.of(new CompositeCursor(list, index,
                             CompositeCursor.fingerprint(provider), CompositeCursor.Kind.SDK,
                             idOf.apply(taken.getLast())).encode()));
                 }
@@ -152,14 +155,14 @@ public final class MergedLister<P, T> {
 
     /** The start of provider {@code index}, or of the end behind the last provider. */
     private CompositeCursor start(int index) {
-        return CompositeCursor.start(index, index < providers.size() ? CompositeCursor.fingerprint(providers.get(index))
+        return CompositeCursor.start(list, index, index < providers.size() ? CompositeCursor.fingerprint(providers.get(index))
                 : CompositeCursor.END_FINGERPRINT);
     }
 
     private CompositeCursor checked(CompositeCursor cursor, String raw) {
         var expected = start(cursor.providerIndex() > providers.size() ? providers.size() : cursor.providerIndex())
                 .fingerprint();
-        if (cursor.providerIndex() > providers.size() || !cursor.fingerprint().equals(expected)
+        if (cursor.providerIndex() > providers.size() || !cursor.list().equals(list) || !cursor.fingerprint().equals(expected)
                 || (cursor.providerIndex() == providers.size() && cursor.kind() != CompositeCursor.Kind.START)) {
             throw new BadRequestException("Invalid cursor '" + raw + "'");
         }

@@ -10,9 +10,9 @@ class CompositeCursorTest {
 
     @Test
     void roundTripsAllKindsIncludingInnerCursorsWithColons() {
-        for (var cursor : new CompositeCursor[]{CompositeCursor.start(2, "0a1b2c3d"),
-                new CompositeCursor(0, "deadbeef", CompositeCursor.Kind.NATIVE, "a:b:c"),
-                new CompositeCursor(1, "00000000", CompositeCursor.Kind.SDK, "urn:x:sm:9")}) {
+        for (var cursor : new CompositeCursor[]{CompositeCursor.start(CompositeCursor.SHELLS, 2, "0a1b2c3d"),
+                new CompositeCursor(CompositeCursor.SUBMODELS, 0, "deadbeef", CompositeCursor.Kind.NATIVE, "a:b:c"),
+                new CompositeCursor(CompositeCursor.CONCEPT_DESCRIPTIONS, 1, "00000000", CompositeCursor.Kind.SDK, "urn:x:sm:9")}) {
             assertThat(cursor.encode()).matches("[A-Za-z0-9_-]+");
             assertThat(CompositeCursor.decode(cursor.encode())).isEqualTo(cursor);
         }
@@ -23,7 +23,7 @@ class CompositeCursorTest {
     @Test
     void foreignCursorsAreBadRequests() {
         for (var invalid : new String[]{"!!", "eDox", "MTpYOlM6", "MjowOkI6", "MTowOkI6", "MjowOnh4eHh4eHh4OkI6",
-                "MjowOkRFQURCRUVGOkI6"}) {
+                "MjowOkRFQURCRUVGOkI6", "MzpCYWQ6MDowMDAwMDAwMDpCOg"}) {
             assertThatThrownBy(() -> CompositeCursor.decode(invalid)).as(invalid)
                     .isInstanceOf(BadRequestException.class);
         }

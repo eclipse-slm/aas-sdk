@@ -25,7 +25,7 @@ public final class ConceptDescriptionLister {
     private final MergedLister<ConceptDescriptionProvider, ConceptDescription> lister;
 
     public ConceptDescriptionLister(List<ConceptDescriptionProvider> providers, ListErrorPolicy errorPolicy) {
-        this.lister = new MergedLister<>("concept description", providers, errorPolicy, ConceptDescription::getId,
+        this.lister = new MergedLister<>(CompositeCursor.CONCEPT_DESCRIPTIONS, "concept description", providers, errorPolicy, ConceptDescription::getId,
                 ConceptDescription::getIdShort);
     }
 

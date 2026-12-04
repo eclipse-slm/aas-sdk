@@ -127,7 +127,7 @@ class SubmodelListerTest {
         assertThatThrownBy(() -> lister.list(SubmodelFilter.none(), new PageRequest(1, "garbage!"), ctx))
                 .isInstanceOf(BadRequestException.class);
         assertThatThrownBy(() -> lister.list(SubmodelFilter.none(),
-                new PageRequest(1, CompositeCursor.start(5, CompositeCursor.END_FINGERPRINT).encode()), ctx)).isInstanceOf(BadRequestException.class);
+                new PageRequest(1, CompositeCursor.start(CompositeCursor.SUBMODELS, 5, CompositeCursor.END_FINGERPRINT).encode()), ctx)).isInstanceOf(BadRequestException.class);
     }
 
     @Test
@@ -148,7 +148,7 @@ class SubmodelListerTest {
     @Test
     void anInnerCursorThatTheProviderCannotParseIsABadRequestEvenWhenFailingProvidersAreSkipped() {
         var paging = new TestProviders.Paging(plain("urn:p1", "P1", null), plain("urn:p2", "P2", null));
-        var forged = new CompositeCursor(0, CompositeCursor.fingerprint(paging), CompositeCursor.Kind.NATIVE,
+        var forged = new CompositeCursor(CompositeCursor.SUBMODELS, 0, CompositeCursor.fingerprint(paging), CompositeCursor.Kind.NATIVE,
                 "not-a-number").encode();
 
         for (var policy : ListErrorPolicy.values()) {
@@ -162,7 +162,7 @@ class SubmodelListerTest {
                 throw new BadRequestException("expired cursor");
             }
         };
-        var forgedForRejecting = new CompositeCursor(0, CompositeCursor.fingerprint(rejecting),
+        var forgedForRejecting = new CompositeCursor(CompositeCursor.SUBMODELS, 0, CompositeCursor.fingerprint(rejecting),
                 CompositeCursor.Kind.NATIVE, "1").encode();
         assertThatThrownBy(() -> new SubmodelLister(List.of(rejecting), ListErrorPolicy.SKIP_AND_LOG)
                 .list(SubmodelFilter.none(), new PageRequest(1, forgedForRejecting), ctx))

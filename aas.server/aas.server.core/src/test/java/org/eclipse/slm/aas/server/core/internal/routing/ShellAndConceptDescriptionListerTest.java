@@ -86,6 +86,60 @@ class ShellAndConceptDescriptionListerTest {
                 TestShells.IEC61360)), PageRequest.unpaged(), ctx).items()).hasSize(2);
     }
 
+    /** One provider class that is both a shell and a concept description provider, so it can sit in both lists. */
+    private static final class Both implements org.eclipse.slm.aas.server.core.provider.ShellProvider,
+            org.eclipse.slm.aas.server.core.provider.ConceptDescriptionProvider {
+
+        @Override
+        public Set<FilterParameter> supportedFilters() {
+            return Set.of();
+        }
+
+        @Override
+        public boolean handles(String id) {
+            return false;
+        }
+
+        @Override
+        public java.util.Optional<AssetAdministrationShell> getShell(String shellId, RequestContext ctx) {
+            return java.util.Optional.empty();
+        }
+
+        @Override
+        public java.util.Optional<ConceptDescription> getConceptDescription(String id, RequestContext ctx) {
+            return java.util.Optional.empty();
+        }
+
+        @Override
+        public Page<AssetAdministrationShell> listShells(ShellFilter filter, PageRequest page, RequestContext ctx) {
+            return new Page<>(List.of(TestShells.shell("urn:aas:a", "A"), TestShells.shell("urn:aas:b", "B")),
+                    java.util.Optional.empty());
+        }
+
+        @Override
+        public Page<ConceptDescription> listConceptDescriptions(ConceptDescriptionFilter filter, PageRequest page,
+                                                                RequestContext ctx) {
+            return new Page<>(List.of(TestShells.conceptDescription("urn:cd:1", "One", null),
+                    TestShells.conceptDescription("urn:cd:2", "Two", null)), java.util.Optional.empty());
+        }
+    }
+
+    @Test
+    void aCursorOfOneListIsABadRequestOnAnotherListEvenForTheSameProviderClassAtTheSamePosition() {
+        var shells = new ShellLister(List.of(new Both()), ListErrorPolicy.FAIL);
+        var conceptDescriptions = new ConceptDescriptionLister(List.of(new Both()), ListErrorPolicy.FAIL);
+        var shellCursor = shells.list(ShellFilter.none(), PageRequest.of(1), ctx).nextCursor().orElseThrow();
+        var cdCursor = conceptDescriptions.list(ConceptDescriptionFilter.none(), PageRequest.of(1), ctx)
+                .nextCursor().orElseThrow();
+
+        assertThatThrownBy(() -> conceptDescriptions.list(ConceptDescriptionFilter.none(),
+                new PageRequest(1, shellCursor), ctx)).isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> shells.list(ShellFilter.none(), new PageRequest(1, cdCursor), ctx))
+                .isInstanceOf(BadRequestException.class);
+        assertThat(shellIds(shells.list(ShellFilter.none(), new PageRequest(1, shellCursor), ctx)))
+                .containsExactly("urn:aas:b");
+    }
+
     @Test
     void failingShellProvidersFailTheListOrAreSkipped() {
         var failing = new TestProviders.FixedShells() {
