@@ -1,0 +1,30 @@
+package org.eclipse.slm.aas.server.spring;
+
+import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.context.annotation.Bean;
+import org.springframework.web.servlet.function.RouterFunction;
+import org.springframework.web.servlet.function.ServerResponse;
+
+/**
+ * Serves every {@link AasEndpoint} bean of a servlet web application through one {@link RouterFunction} bean named
+ * {@code aasRouterFunction} (in bean order, see {@link org.springframework.core.annotation.Order}). Define a bean of
+ * that name to take over the registration.
+ */
+@AutoConfiguration
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+@ConditionalOnClass(RouterFunction.class)
+public class AasServerAutoConfiguration {
+
+    @Bean
+    @ConditionalOnBean(AasEndpoint.class)
+    @ConditionalOnMissingBean(name = "aasRouterFunction")
+    public RouterFunction<ServerResponse> aasRouterFunction(ObjectProvider<AasEndpoint> endpoints) {
+        return AasRouterFunctions.of(endpoints.orderedStream().toList());
+    }
+}

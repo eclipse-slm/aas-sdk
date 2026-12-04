@@ -1,0 +1,17 @@
+{"modelType":"Submodel","id":"urn:aas-sdk:test:sm:fixture","idShort":"Fixture","kind":"Instance",
+ "semanticId":{"type":"ExternalReference","keys":[{"type":"GlobalReference","value":"urn:aas-sdk:test:semantic:fixture"}]},
+ "submodelElements":[
+  {"modelType":"Property","idShort":"Temperature","valueType":"xs:double","value":"21.5"},
+  {"modelType":"Property","idShort":"Count","valueType":"xs:int","value":"42"},
+  {"modelType":"Property","idShort":"Enabled","valueType":"xs:boolean","value":"true"},
+  {"modelType":"MultiLanguageProperty","idShort":"Name","value":[{"language":"en","text":"Pump"},{"language":"de","text":"Pumpe"}]},
+  {"modelType":"Range","idShort":"Limits","valueType":"xs:int","min":"0","max":"100"},
+  {"modelType":"File","idShort":"Manual","contentType":"application/pdf","value":"/docs/manual.pdf"},
+  {"modelType":"ReferenceElement","idShort":"Ref","value":{"type":"ExternalReference","keys":[{"type":"GlobalReference","value":"urn:x"}]}},
+  {"modelType":"SubmodelElementCollection","idShort":"Nameplate","value":[
+     {"modelType":"Property","idShort":"Serial","valueType":"xs:string","value":"SN-1"},
+     {"modelType":"SubmodelElementCollection","idShort":"Address","value":[{"modelType":"Property","idShort":"City","valueType":"xs:string","value":"Berlin"}]}]},
+  {"modelType":"SubmodelElementList","idShort":"Readings","orderRelevant":true,"typeValueListElement":"Property","valueTypeListElement":"xs:int","value":[
+     {"modelType":"Property","valueType":"xs:int","value":"1"},{"modelType":"Property","valueType":"xs:int","value":"2"}]},
+  {"modelType":"Entity","idShort":"Device","entityType":"SelfManagedEntity","globalAssetId":"urn:asset:1","statements":[{"modelType":"Property","idShort":"Status","valueType":"xs:string","value":"ok"}]}
+ ]}

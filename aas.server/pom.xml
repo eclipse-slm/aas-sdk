@@ -31,6 +31,7 @@
 
     <modules>
         <module>aas.server.core</module>
+        <module>aas.server.spring</module>
     </modules>
 
     <!--
