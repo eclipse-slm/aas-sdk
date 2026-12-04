@@ -144,13 +144,22 @@ public class SubmodelServiceClient extends AbstractAasClient {
      *                       (where {@code /description} and {@code /serialization} are)
      * @param submodelPath   path of the submodel below the root, with Base64URL-encoded identifiers, e.g.
      *                       {@code /submodels/dXJuOng}
-     * @param activeProfiles the Submodel Service profiles the client checks its operations against
+     * @param activeProfiles the profiles the client checks its operations against: {@link SubmodelServiceProfile}s,
+     *                       or {@link SubmodelSuperpathProfile}s for superpaths that offer another set of operations
      * @return the bound client
+     * @throws IllegalArgumentException if a profile is neither a {@link SubmodelServiceProfile} nor a
+     *                                  {@link SubmodelSuperpathProfile}, or the path is invalid
      */
     public static SubmodelServiceClient boundTo(AasClientConfig rootConfig, String submodelPath,
                                                 ActiveProfiles activeProfiles) {
-        return new SubmodelServiceClient(Objects.requireNonNull(rootConfig, "rootConfig"), submodelPath,
-                activeProfiles);
+        Objects.requireNonNull(rootConfig, "rootConfig");
+        for (var profile : Objects.requireNonNull(activeProfiles, "activeProfiles").profiles()) {
+            if (!(profile instanceof SubmodelServiceProfile) && !(profile instanceof SubmodelSuperpathProfile)) {
+                throw new IllegalArgumentException("A Submodel Service client needs SubmodelServiceProfile or"
+                        + " SubmodelSuperpathProfile profiles, got " + profile);
+            }
+        }
+        return new SubmodelServiceClient(rootConfig, submodelPath, activeProfiles);
     }
 
     /** URL of the submodel this client is bound to, e.g. {@code http://host/submodel}. */

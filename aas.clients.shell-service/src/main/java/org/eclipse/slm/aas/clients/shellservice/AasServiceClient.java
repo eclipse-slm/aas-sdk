@@ -107,17 +107,19 @@ public class AasServiceClient extends AbstractAasClient {
      * @param rootConfig     configuration whose base URL is the root of the service that exposes the superpath
      * @param shellPath      path of the shell below the root, with a Base64URL-encoded identifier, e.g.
      *                       {@code /shells/dXJuOng}
-     * @param activeProfiles the AAS Service profiles the client checks its operations against
+     * @param activeProfiles the profiles the client checks its operations against: {@link AasServiceProfile}s, or
+     *                       {@link AasSuperpathProfile}s for superpaths that offer another set of operations
      * @return the bound client
-     * @throws IllegalArgumentException if a profile is not an {@link AasServiceProfile}
+     * @throws IllegalArgumentException if a profile is neither an {@link AasServiceProfile} nor an
+     *                                  {@link AasSuperpathProfile}
      */
     public static AasServiceClient boundTo(AasClientConfig rootConfig, String shellPath,
                                            ActiveProfiles activeProfiles) {
         Objects.requireNonNull(rootConfig, "rootConfig");
         for (var profile : Objects.requireNonNull(activeProfiles, "activeProfiles").profiles()) {
-            if (!(profile instanceof AasServiceProfile)) {
-                throw new IllegalArgumentException("An AAS Service client needs AasServiceProfile profiles, got "
-                        + profile);
+            if (!(profile instanceof AasServiceProfile) && !(profile instanceof AasSuperpathProfile)) {
+                throw new IllegalArgumentException("An AAS Service client needs AasServiceProfile or"
+                        + " AasSuperpathProfile profiles, got " + profile);
             }
         }
         return new AasServiceClient(rootConfig, shellPath, activeProfiles);
@@ -314,8 +316,8 @@ public class AasServiceClient extends AbstractAasClient {
      * Returns a client for the Submodel Service API of one submodel of this shell, at
      * {@code {shell}/submodels/{Base64URL(submodelId)}}. No request is sent. The returned client shares this
      * client's configuration and checks its operations against the Submodel Service profile that belongs to the
-     * active AAS Service profile ({@link AasServiceProfile#submodelProfile()}); an unrestricted client returns an
-     * unrestricted one.
+     * active AAS Service profile ({@link AasServiceProfile#submodelProfile()} or
+     * {@link AasSuperpathProfile#submodelProfile()}); an unrestricted client returns an unrestricted one.
      *
      * @param submodelId identifier of the submodel (not encoded)
      * @return the bound Submodel Service client
@@ -331,7 +333,9 @@ public class AasServiceClient extends AbstractAasClient {
             return ActiveProfiles.unrestricted(active.apiVersion());
         }
         return ActiveProfiles.of(active.apiVersion(), active.profiles().stream()
-                .map(p -> ((AasServiceProfile) p).submodelProfile())
+                .map(p -> p instanceof AasServiceProfile service ? service.submodelProfile()
+                        : ((AasSuperpathProfile) p).submodelProfile())
+                .distinct()
                 .toList());
     }
 
