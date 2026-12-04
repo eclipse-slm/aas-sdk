@@ -25,7 +25,7 @@ import java.util.Set;
  *   <tr><td>{@code $path}</td><td>level deep|core</td><td>level deep|core</td></tr>
  * </table>
  *
- * <p>Any other modifier, or an unknown value, is answered with 400.
+ * <p>{@code …/attachment} accepts none. Any other modifier, or an unknown value, is answered with 400.
  *
  * <p><b>Internal:</b> used by the server core; not part of the public API and may change without notice.
  */
@@ -48,13 +48,14 @@ public final class ModifierRules {
         var extent = single(query, "extent");
         var modifiers = new Modifiers(level == null ? null : level(level), extent == null ? null : extent(extent));
         var list = route.isList();
-        var levels = switch (route.representation()) {
+        var noModifiers = route.kind() == RouteKind.ATTACHMENT;
+        var levels = noModifiers ? NONE : switch (route.representation()) {
             case NORMAL, VALUE, PATH -> ALL;
             case METADATA -> NONE;
             case REFERENCE -> list ? CORE : NONE;
         };
-        var extentAllowed = route.representation() == Representation.NORMAL
-                || route.representation() == Representation.VALUE;
+        var extentAllowed = !noModifiers && (route.representation() == Representation.NORMAL
+                || route.representation() == Representation.VALUE);
         try {
             return ModifierChecks.check(modifiers, route.describe(method), levels, extentAllowed);
         } catch (IllegalArgumentException e) {

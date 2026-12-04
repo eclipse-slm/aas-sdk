@@ -189,7 +189,6 @@ class AasEndpointHandlerTest {
         assertThat(handler.handle(AasRequest.of("PUT", "/api/t1/submodels/" + NAMEPLATE)).status()).isEqualTo(501);
         assertThat(handler.handle(AasRequest.of("PATCH", element + "/$value")).status()).isEqualTo(501);
         assertThat(handler.handle(AasRequest.of("POST", element + "/invoke")).status()).isEqualTo(501);
-        assertThat(handler.handle(AasRequest.of("GET", element + "/attachment")).status()).isEqualTo(501);
         assertThat(get("/submodels/" + IdEncoder.encode("urn:x") + "/$history").status()).isEqualTo(501);
         assertThat(get("/submodels/" + NAMEPLATE + "?date=2026-01-01T00:00:00Z").status()).isEqualTo(501);
         var notAllowed = handler.handle(AasRequest.of("DELETE", "/api/t1/submodels"));
@@ -207,6 +206,38 @@ class AasEndpointHandlerTest {
                 .isEqualTo(404);
         assertThat(v30.handle(AasRequest.of("GET", "/api/t1/submodels/" + NAMEPLATE + "?date=x")).status())
                 .isEqualTo(200);
+    }
+
+    @Test
+    void serveTheContentOfBlobsAsAttachmentsAndNotYetThatOfFiles() {
+        var attachments = handler(ApiVersion.V3_2, new TestProviders.Fixed(TestSubmodels.attachments()));
+        var base = "/api/t1/submodels/" + IdEncoder.encode("urn:test:sm:attachments") + "/submodel-elements/";
+
+        var image = attachments.handle(AasRequest.of("GET", base + "Image/attachment"));
+        assertThat(image.status()).isEqualTo(200);
+        assertThat(image.header("Content-Type")).contains("image/png");
+        assertThat(image.header("Content-Disposition")).contains("attachment; filename=\"Image\"; filename*=UTF-8''Image");
+        assertThat(image.bodyBytes()).isEqualTo("png".getBytes(StandardCharsets.UTF_8));
+        var raw = attachments.handle(AasRequest.of("GET", base + "Raw/attachment"));
+        assertThat(raw.header("Content-Type")).contains("application/octet-stream");
+        assertThat(raw.bodyBytes()).isEqualTo(new byte[] {0, 1, (byte) 0xFF});
+        var head = attachments.handle(AasRequest.of("HEAD", base + "Image/attachment"));
+        assertThat(head.status()).isEqualTo(200);
+        assertThat(head.header("Content-Type")).contains("image/png");
+        assertThat(head.bodyBytes()).isEmpty();
+
+        assertThat(attachments.handle(AasRequest.of("GET", base + "Empty/attachment")).status()).isEqualTo(404);
+        assertThat(attachments.handle(AasRequest.of("GET", base + "Missing/attachment")).status()).isEqualTo(404);
+        var file = attachments.handle(AasRequest.of("GET", base + "Manual/attachment"));
+        assertThat(file.status()).isEqualTo(501);
+        assertThat(text(file)).contains("File").contains("attachment provider");
+        var property = attachments.handle(AasRequest.of("GET", base + "Temperature/attachment"));
+        assertThat(property.status()).isEqualTo(405);
+        assertThat(text(property)).contains("neither a File nor a Blob");
+        assertThat(attachments.handle(AasRequest.of("GET", base + "Reset/attachment")).status()).isEqualTo(405);
+        assertThat(attachments.handle(AasRequest.of("GET", base + "Image/attachment?level=core")).status())
+                .isEqualTo(400);
+        assertThat(attachments.handle(AasRequest.of("PUT", base + "Image/attachment")).status()).isEqualTo(501);
     }
 
     @Test

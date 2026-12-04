@@ -1,6 +1,8 @@
 package org.eclipse.slm.aas.server.core.internal.handler;
 
+import org.eclipse.digitaltwin.aas4j.v3.model.Blob;
 import org.eclipse.digitaltwin.aas4j.v3.model.Capability;
+import org.eclipse.digitaltwin.aas4j.v3.model.File;
 import org.eclipse.digitaltwin.aas4j.v3.model.Operation;
 import org.eclipse.digitaltwin.aas4j.v3.model.Reference;
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
@@ -13,6 +15,7 @@ import org.eclipse.slm.aas.core.valueonly.ValueOnly;
 import org.eclipse.slm.aas.core.valueonly.ValueOnlyMapper;
 import org.eclipse.slm.aas.core.version.ApiVersion;
 import org.eclipse.slm.aas.server.core.error.BadRequestException;
+import org.eclipse.slm.aas.server.core.error.MethodNotAllowedException;
 import org.eclipse.slm.aas.server.core.error.NotFoundException;
 import org.eclipse.slm.aas.server.core.error.NotImplementedException;
 import org.eclipse.slm.aas.server.core.http.AasResponse;
@@ -81,6 +84,7 @@ public final class SubmodelReads {
             case SUBMODEL -> submodel(route.submodelId(), route.representation(), modifiers, ctx);
             case ELEMENTS -> elements(route.submodelId(), route.representation(), modifiers, query, ctx);
             case ELEMENT -> element(route.submodelId(), route.idShortPath(), route.representation(), modifiers, ctx);
+            case ATTACHMENT -> attachment(route.submodelId(), route.idShortPath(), ctx);
             default -> throw new IllegalStateException("Not a submodel read route: " + route);
         };
     }
@@ -176,6 +180,57 @@ public final class SubmodelReads {
             case REFERENCE -> throw new IllegalStateException("handled above");
         };
         return AasResponse.json(200, body);
+    }
+
+    /**
+     * {@code GET …/attachment}: the content of a Blob with its content type ({@code application/octet-stream} if it
+     * has none) and a {@code Content-Disposition} with the idShort as file name. A Blob without value is 404, a File
+     * needs the attachment provider of phase 4 (501), any other element is 405 as the specification says
+     * ("Download only valid for File submodel element"; Blob is served in addition).
+     */
+    private AasResponse attachment(String id, IdShortPath path, RequestContext ctx) {
+        var element = resolver.element(id, path, ctx).orElseThrow(() -> elementNotFound(id, path));
+        switch (element) {
+            case Blob blob -> {
+                if (blob.getValue() == null || blob.getValue().length == 0) {
+                    throw new NotFoundException("Blob '" + path + "' of submodel '" + id + "' has no content");
+                }
+                var fileName = fileNameOf(blob.getIdShort());
+                return AasResponse.builder(200)
+                        .header(AasResponse.CONTENT_TYPE, blob.getContentType() == null || blob.getContentType().isBlank()
+                                ? "application/octet-stream" : blob.getContentType())
+                        .header("Content-Disposition", "attachment; filename=\"" + asciiFallback(fileName)
+                                + "\"; filename*=UTF-8''" + percentEncode(fileName))
+                        .body(blob.getValue()).build();
+            }
+            case File file -> throw new NotImplementedException("Downloading the attachment of the File element '"
+                    + path + "' needs an attachment provider, which this server does not offer yet");
+            default -> throw MethodNotAllowedException.withMessage("Submodel element '" + path
+                    + "' is neither a File nor a Blob: an attachment can only be downloaded from those",
+                    List.of());
+        }
+    }
+
+    private static String fileNameOf(String idShort) {
+        return idShort == null || idShort.isBlank() ? "attachment" : idShort;
+    }
+
+    private static String asciiFallback(String name) {
+        return name.replaceAll("[^A-Za-z0-9._-]", "_");
+    }
+
+    private static String percentEncode(String name) {
+        var builder = new StringBuilder();
+        for (var b : name.getBytes(java.nio.charset.StandardCharsets.UTF_8)) {
+            var c = (char) (b & 0xFF);
+            if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '.'
+                    || c == '_' || c == '~') {
+                builder.append(c);
+            } else {
+                builder.append('%').append(String.format("%02X", b & 0xFF));
+            }
+        }
+        return builder.toString();
     }
 
     private static IdShortPath topLevel(SubmodelElement element) {

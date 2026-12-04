@@ -88,8 +88,10 @@ class RouteParserTest {
         var value = parse(v30, "submodels/" + ID + "/$value");
         assertThat(value.disposition("PATCH")).isEqualTo(Route.Disposition.NOT_IMPLEMENTED);
         assertThat(value.disposition("PUT")).isEqualTo(Route.Disposition.NOT_ALLOWED);
-        assertThat(parse(v30, "submodels/" + ID + "/submodel-elements/F/attachment").disposition("GET"))
-                .isEqualTo(Route.Disposition.NOT_IMPLEMENTED);
+        var attachment = parse(v30, "submodels/" + ID + "/submodel-elements/F/attachment");
+        assertThat(attachment.disposition("GET")).isEqualTo(Route.Disposition.SERVE);
+        assertThat(attachment.disposition("PUT")).isEqualTo(Route.Disposition.NOT_IMPLEMENTED);
+        assertThat(attachment.disposition("PATCH")).isEqualTo(Route.Disposition.NOT_ALLOWED);
     }
 
     @Test

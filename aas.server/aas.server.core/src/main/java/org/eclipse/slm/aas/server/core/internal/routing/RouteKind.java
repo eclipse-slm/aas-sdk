@@ -30,8 +30,8 @@ public enum RouteKind {
     ELEMENTS(ApiVersion.V3_0, List.of("GET", "POST"), List.of("GET")),
     /** {@code /submodels/{id}/submodel-elements/{idShortPath}} and its representations */
     ELEMENT(ApiVersion.V3_0, List.of("GET", "PUT", "POST", "PATCH", "DELETE"), List.of("GET")),
-    /** {@code …/{idShortPath}/attachment} */
-    ATTACHMENT(ApiVersion.V3_0, List.of("GET", "PUT", "DELETE"), List.of()),
+    /** {@code …/{idShortPath}/attachment}; GET serves the content of Blob elements (File elements follow in phase 4) */
+    ATTACHMENT(ApiVersion.V3_0, List.of("GET", "PUT", "DELETE"), List.of("GET")),
     /** {@code …/{idShortPath}/invoke}, {@code invoke/$value}, {@code invoke-async}, {@code invoke-async/$value} */
     INVOKE(ApiVersion.V3_0, List.of("POST"), List.of()),
     /** {@code …/{idShortPath}/operation-status/{handleId}} */
@@ -59,7 +59,7 @@ public enum RouteKind {
         return methods;
     }
 
-    /** The methods this server implements (phase 2: the GETs of the read profile). */
+    /** The methods this server implements (phase 2: the GETs of the read profile and of Blob attachments). */
     public List<String> served() {
         return served;
     }

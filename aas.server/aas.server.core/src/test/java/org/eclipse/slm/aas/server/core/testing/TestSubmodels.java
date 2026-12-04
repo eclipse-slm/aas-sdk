@@ -100,6 +100,25 @@ public final class TestSubmodels {
                 .build();
     }
 
+    /**
+     * {@code urn:test:sm:attachments}: {@code Image} (Blob, image/png, bytes "png"), {@code Raw} (Blob without
+     * content type), {@code Empty} (Blob without value), {@code Manual} (File), {@code Temperature} (Property) and
+     * {@code Reset} (Operation).
+     */
+    public static Submodel attachments() {
+        return new DefaultSubmodel.Builder().id("urn:test:sm:attachments").idShort("Attachments")
+                .submodelElements(new DefaultBlob.Builder().idShort("Image").contentType("image/png")
+                        .value("png".getBytes(StandardCharsets.UTF_8)).build())
+                .submodelElements(new DefaultBlob.Builder().idShort("Raw")
+                        .value(new byte[] {0, 1, (byte) 0xFF}).build())
+                .submodelElements(new DefaultBlob.Builder().idShort("Empty").contentType("image/png").build())
+                .submodelElements(new org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultFile.Builder()
+                        .idShort("Manual").contentType("application/pdf").value("/docs/manual.pdf").build())
+                .submodelElements(property("Temperature", DataTypeDefXsd.DOUBLE, "21.5"))
+                .submodelElements(new DefaultOperation.Builder().idShort("Reset").build())
+                .build();
+    }
+
     public static DefaultProperty property(String idShort, DataTypeDefXsd type, String value) {
         return new DefaultProperty.Builder().idShort(idShort).valueType(type).value(value).build();
     }

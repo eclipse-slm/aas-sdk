@@ -12,8 +12,18 @@ public final class MethodNotAllowedException extends AasServerException {
     private final List<String> allowedMethods;
 
     public MethodNotAllowedException(String method, List<String> allowedMethods) {
-        super(405, "Method " + method + " is not allowed here; allowed: " + String.join(", ", allowedMethods));
+        this("Method " + method + " is not allowed here; allowed: " + String.join(", ", allowedMethods),
+                allowedMethods, true);
+    }
+
+    private MethodNotAllowedException(String message, List<String> allowedMethods, boolean unused) {
+        super(405, message);
         this.allowedMethods = List.copyOf(allowedMethods);
+    }
+
+    /** A 405 with a specific message, e.g. for an attachment request on an element that has none. */
+    public static MethodNotAllowedException withMessage(String message, List<String> allowedMethods) {
+        return new MethodNotAllowedException(message, allowedMethods, true);
     }
 
     public List<String> allowedMethods() {
