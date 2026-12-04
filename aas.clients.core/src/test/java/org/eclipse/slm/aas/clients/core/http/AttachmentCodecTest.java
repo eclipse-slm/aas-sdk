@@ -95,6 +95,16 @@ class AttachmentCodecTest {
     }
 
     @Test
+    void downloadPrefersTheXFileNameHeaderOfTheAasxFileServer() {
+        wm.stubFor(get("/files/Pkg/attachment").willReturn(aResponse().withStatus(200)
+                .withHeader("X-FileName", "../packages/motor.aasx")
+                .withHeader("Content-Disposition", "attachment; filename=test.aasx")
+                .withBody(new byte[] {1})));
+
+        assertThat(api().get("Pkg").fileName()).contains("motor.aasx");
+    }
+
+    @Test
     void downloadWithoutHeadersUsesDefaults() {
         wm.stubFor(get("/files/Raw/attachment").willReturn(aResponse().withStatus(200).withBody(new byte[] {9})));
 

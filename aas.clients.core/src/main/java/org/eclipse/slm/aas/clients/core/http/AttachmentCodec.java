@@ -32,6 +32,9 @@ public final class AttachmentCodec {
     private static final Pattern FILENAME = Pattern.compile(
             "(?i)(?:^|;)\\s*filename\\s*=\\s*(?:\"((?:[^\"\\\\]|\\\\.)*)\"|([^;\\s]+))");
 
+    /** Header with the file name of an AASX package download (AASX File Server API). */
+    static final String X_FILE_NAME = "X-FileName";
+
     private AttachmentCodec() {
     }
 
@@ -60,12 +63,12 @@ public final class AttachmentCodec {
 
     /**
      * Builds an attachment from a successful download response: the whole body, the {@code Content-Type}
-     * header and the file name from {@code Content-Disposition} ({@code filename*} preferred over
-     * {@code filename}; sanitized, see {@link #fileName(String)}). The body is buffered completely in memory.
+     * header and the file name (see {@link #downloadFileName(Response)}). The body is buffered completely in
+     * memory.
      */
     public static Attachment fromResponse(Response response) throws IOException {
         var contentType = header(response, "Content-Type");
-        var fileName = fileName(header(response, "Content-Disposition"));
+        var fileName = downloadFileName(response);
         if (response.body() == null) {
             return Attachment.of(new byte[0], contentType, fileName);
         }
@@ -75,6 +78,17 @@ public final class AttachmentCodec {
         } catch (UncheckedIOException e) {
             throw e.getCause();
         }
+    }
+
+    /**
+     * The sanitized file name of a download response, or {@code null}: the {@code X-FileName} header, which the
+     * AASX File Server API defines for {@code GET /packages/{packageId}}, wins over the file name of
+     * {@code Content-Disposition} ({@code filename*} preferred over {@code filename}). See
+     * {@link #fileName(String)} for the sanitizing.
+     */
+    static String downloadFileName(Response response) {
+        var explicit = sanitize(header(response, X_FILE_NAME));
+        return explicit != null ? explicit : fileName(header(response, "Content-Disposition"));
     }
 
     /**
@@ -116,7 +130,7 @@ public final class AttachmentCodec {
         return clean.isEmpty() || clean.equals(".") || clean.equals("..") ? null : clean;
     }
 
-    private static String header(Response response, String name) {
+    static String header(Response response, String name) {
         Collection<String> values = response.headers().get(name);
         if (values == null) {
             for (var entry : response.headers().entrySet()) {
