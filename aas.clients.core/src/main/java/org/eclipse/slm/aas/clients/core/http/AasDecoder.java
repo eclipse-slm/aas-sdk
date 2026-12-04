@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import feign.Response;
 import feign.codec.Decoder;
 import feign.jackson.JacksonDecoder;
+import org.eclipse.slm.aas.clients.core.attachment.Attachment;
 import org.eclipse.slm.aas.clients.core.valueonly.ValueOnly;
 import org.eclipse.slm.aas.clients.core.valueonly.ValueOnlyJackson;
 
@@ -21,8 +22,12 @@ import java.lang.reflect.Type;
  * type an empty body (e.g. 204 No Content) gives {@code null}, while a JSON {@code null} body gives
  * {@code ValueOnly.of(ValueNode.nullValue())}, the value of an element without a value.
  *
- * <p>{@code InputStream} results are buffered in memory, because Feign closes the response after
- * decoding. Endpoints that must stream large payloads need their own decoder (see {@link FeignOptions}).
+ * <p>An {@link Attachment} return type gets the whole body together with the {@code Content-Type} header and
+ * the file name from {@code Content-Disposition} (see {@link AttachmentCodec#fromResponse}).
+ *
+ * <p>{@code InputStream} and {@code Attachment} results are buffered in memory, because Feign closes the
+ * response after decoding. Endpoints that must stream large payloads need their own decoder (see
+ * {@link FeignOptions}).
  *
  * <p><b>Internal:</b> used by client implementations; not part of the public API and may change without notice.
  */
@@ -39,6 +44,9 @@ public final class AasDecoder implements Decoder {
     public Object decode(Response response, Type type) throws IOException {
         if (type == byte[].class || type == String.class) {
             return raw.decode(response, type);
+        }
+        if (type == Attachment.class) {
+            return AttachmentCodec.fromResponse(response);
         }
         if (type == InputStream.class) {
             var bytes = (byte[]) raw.decode(response, byte[].class);
