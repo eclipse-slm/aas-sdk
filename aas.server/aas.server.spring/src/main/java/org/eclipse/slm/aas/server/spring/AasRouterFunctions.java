@@ -33,7 +33,7 @@ public final class AasRouterFunctions {
         }
         RouterFunction<ServerResponse> routes = null;
         for (var endpoint : endpoints) {
-            var route = of(new AasEndpointHandler(endpoint));
+            var route = of(AasEndpointHandler.of(endpoint));
             routes = routes == null ? route : routes.and(route);
         }
         return routes;

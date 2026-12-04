@@ -8,7 +8,7 @@ import org.eclipse.slm.aas.core.id.IdEncoder;
 import org.eclipse.slm.aas.core.json.AasJson;
 import org.eclipse.slm.aas.core.version.ApiVersion;
 import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
-import org.eclipse.slm.aas.server.core.error.ErrorResponses;
+import org.eclipse.slm.aas.server.core.internal.error.ErrorResponses;
 import org.eclipse.slm.aas.server.core.http.AasRequest;
 import org.eclipse.slm.aas.server.core.http.AasResponse;
 import org.eclipse.slm.aas.server.core.testing.TestProviders;
@@ -231,7 +231,7 @@ class AasEndpointHandlerTest {
         var endpoint = AasEndpoint.builder("/api/{tenant}").submodels(provider)
                 .externalBaseUrl(URI.create("https://public.example.com/slm")).build();
 
-        new AasEndpointHandler(endpoint).handle(AasRequest.of("GET", "/api/t1/submodels/" + NAMEPLATE)
+        AasEndpointHandler.of(endpoint).handle(AasRequest.of("GET", "/api/t1/submodels/" + NAMEPLATE)
                 .withBaseUrl(URI.create("http://internal:8080")));
 
         assertThat(provider.contexts.getLast().externalBaseUrl()).isEqualTo(URI.create("https://public.example.com/slm"));

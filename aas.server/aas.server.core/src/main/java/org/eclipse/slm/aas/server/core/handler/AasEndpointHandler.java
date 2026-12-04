@@ -2,16 +2,20 @@ package org.eclipse.slm.aas.server.core.handler;
 
 import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
 import org.eclipse.slm.aas.server.core.error.AasServerException;
-import org.eclipse.slm.aas.server.core.error.ErrorResponses;
 import org.eclipse.slm.aas.server.core.error.MethodNotAllowedException;
 import org.eclipse.slm.aas.server.core.error.NotFoundException;
 import org.eclipse.slm.aas.server.core.error.NotImplementedException;
 import org.eclipse.slm.aas.server.core.http.AasRequest;
 import org.eclipse.slm.aas.server.core.http.AasResponse;
+import org.eclipse.slm.aas.server.core.internal.error.ErrorResponses;
+import org.eclipse.slm.aas.server.core.internal.handler.PathSegments;
+import org.eclipse.slm.aas.server.core.internal.handler.QueryParameters;
+import org.eclipse.slm.aas.server.core.internal.handler.ServiceReads;
+import org.eclipse.slm.aas.server.core.internal.handler.SubmodelReads;
 import org.eclipse.slm.aas.server.core.provider.RequestContext;
-import org.eclipse.slm.aas.server.core.routing.RouteParser;
-import org.eclipse.slm.aas.server.core.routing.SubmodelLister;
-import org.eclipse.slm.aas.server.core.routing.SubmodelResolver;
+import org.eclipse.slm.aas.server.core.internal.routing.RouteParser;
+import org.eclipse.slm.aas.server.core.internal.routing.SubmodelLister;
+import org.eclipse.slm.aas.server.core.internal.routing.SubmodelResolver;
 
 import java.util.Objects;
 
@@ -29,12 +33,12 @@ public final class AasEndpointHandler {
     private final ErrorResponses errors;
 
     /** A handler with the system clock and random correlation ids for 500 responses. */
-    public AasEndpointHandler(AasEndpoint endpoint) {
-        this(endpoint, new ErrorResponses());
+    public static AasEndpointHandler of(AasEndpoint endpoint) {
+        return new AasEndpointHandler(endpoint, new ErrorResponses());
     }
 
-    /** For tests: with a fixed clock and correlation ids. */
-    public AasEndpointHandler(AasEndpoint endpoint, ErrorResponses errors) {
+    /** For tests (same package): with a fixed clock and correlation ids. */
+    AasEndpointHandler(AasEndpoint endpoint, ErrorResponses errors) {
         this.endpoint = Objects.requireNonNull(endpoint, "endpoint");
         this.errors = Objects.requireNonNull(errors, "errors");
         this.parser = new RouteParser(endpoint.apiVersion());
