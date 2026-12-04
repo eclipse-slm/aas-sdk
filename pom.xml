@@ -58,6 +58,7 @@
         <module>aas.clients.discovery</module>
         <module>aas.clients.shell-registry</module>
         <module>aas.clients.submodel-registry</module>
+        <module>aas.clients.submodel-service</module>
         <module>aas.model</module>
         <module>aas.repositories</module>
         <module>aas.test</module>
