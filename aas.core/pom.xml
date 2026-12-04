@@ -32,6 +32,43 @@
     <!-- Sources and javadoc jars, required by Maven Central (as in aas.model and the client modules) -->
     <build>
         <plugins>
+            <!-- aas.core must stay free of the HTTP stack and Spring (test scope may use them) -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <version>${maven.plugin.enforcer}</version>
+                <executions>
+                    <execution>
+                        <id>ban-http-stack-and-spring</id>
+                        <phase>validate</phase>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <searchTransitive>true</searchTransitive>
+                                    <excludes>
+                                        <exclude>io.github.openfeign:*:*:*:compile</exclude>
+                                        <exclude>io.github.openfeign:*:*:*:runtime</exclude>
+                                        <exclude>org.apache.httpcomponents:*:*:*:compile</exclude>
+                                        <exclude>org.apache.httpcomponents:*:*:*:runtime</exclude>
+                                        <exclude>org.apache.httpcomponents.client5:*:*:*:compile</exclude>
+                                        <exclude>org.apache.httpcomponents.client5:*:*:*:runtime</exclude>
+                                        <exclude>org.apache.httpcomponents.core5:*:*:*:compile</exclude>
+                                        <exclude>org.apache.httpcomponents.core5:*:*:*:runtime</exclude>
+                                        <exclude>org.springframework:*:*:*:compile</exclude>
+                                        <exclude>org.springframework:*:*:*:runtime</exclude>
+                                        <exclude>org.springframework.*:*:*:*:compile</exclude>
+                                        <exclude>org.springframework.*:*:*:*:runtime</exclude>
+                                    </excludes>
+                                    <message>aas.core must not depend on Feign, Apache HttpClient or Spring (compile/runtime scope).</message>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-source-plugin</artifactId>
