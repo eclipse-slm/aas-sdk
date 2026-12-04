@@ -1,5 +1,7 @@
 package org.eclipse.slm.aas.clients.core.profile;
 
+import org.eclipse.slm.aas.core.profile.ServiceProfile;
+
 import java.util.List;
 import java.util.Objects;
 

@@ -9,13 +9,13 @@ import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultOperationVariable;
 import org.eclipse.slm.aas.clients.core.async.AsyncHandle;
 import org.eclipse.slm.aas.clients.core.async.AsyncStatus;
 import org.eclipse.slm.aas.clients.core.async.AsyncTimeoutException;
-import org.eclipse.slm.aas.clients.core.attachment.Attachment;
+import org.eclipse.slm.aas.core.attachment.Attachment;
 import org.eclipse.slm.aas.clients.core.error.AasClientException;
 import org.eclipse.slm.aas.clients.core.error.NotFoundException;
-import org.eclipse.slm.aas.clients.core.operation.OperationRequestValueOnly;
-import org.eclipse.slm.aas.clients.core.serialization.SerializationFormat;
-import org.eclipse.slm.aas.clients.core.valueonly.ValueOnly;
-import org.eclipse.slm.aas.clients.core.version.ApiVersion;
+import org.eclipse.slm.aas.core.operation.OperationRequestValueOnly;
+import org.eclipse.slm.aas.core.serialization.SerializationFormat;
+import org.eclipse.slm.aas.core.valueonly.ValueOnly;
+import org.eclipse.slm.aas.core.version.ApiVersion;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -221,7 +221,7 @@ class SubmodelServiceClientOperationTest {
         var finished = client.getOperationStatus("Ops.Add", new AsyncHandle("aDI"));
 
         assertThat(running).isInstanceOfSatisfying(AsyncStatus.Running.class, r -> assertThat(r.result()
-                .executionState()).isEqualTo(org.eclipse.slm.aas.clients.core.async.ExecutionState.RUNNING));
+                .executionState()).isEqualTo(org.eclipse.slm.aas.core.async.ExecutionState.RUNNING));
         assertThat(finished).isInstanceOf(AsyncStatus.Finished.class);
         wm.verify(0, getRequestedFor(urlEqualTo(OP + "/operation-results/aDI")));
     }

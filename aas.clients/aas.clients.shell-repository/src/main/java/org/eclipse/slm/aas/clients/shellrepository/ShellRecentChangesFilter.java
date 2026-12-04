@@ -1,7 +1,7 @@
 package org.eclipse.slm.aas.clients.shellrepository;
 
 import org.eclipse.digitaltwin.aas4j.v3.model.SpecificAssetId;
-import org.eclipse.slm.aas.clients.core.http.IdEncoder;
+import org.eclipse.slm.aas.core.id.IdEncoder;
 
 import java.time.Instant;
 import java.util.List;

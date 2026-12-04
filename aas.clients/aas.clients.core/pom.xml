@@ -18,6 +18,12 @@
     <description>Shared infrastructure for the AAS Part 2 HTTP API clients.</description>
 
     <dependencies>
+        <!-- Specification layer shared with the server -->
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
+            <artifactId>aas.core</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <!-- HTTP -->
         <dependency>
             <groupId>io.github.openfeign</groupId>

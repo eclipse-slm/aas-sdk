@@ -1,5 +1,7 @@
 package org.eclipse.slm.aas.clients.submodelregistry;
 
+import org.eclipse.slm.aas.core.profile.SubmodelRegistryProfile;
+import org.eclipse.slm.aas.core.profile.SubmodelRegistryOperation;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelDescriptor;
 import org.eclipse.slm.aas.clients.core.async.AsyncHandle;
 import org.eclipse.slm.aas.clients.core.async.AsyncResponses;
@@ -14,12 +16,12 @@ import org.eclipse.slm.aas.clients.core.error.NotFoundException;
 import org.eclipse.slm.aas.clients.core.http.AasClientConfig;
 import org.eclipse.slm.aas.clients.core.http.AasFeignClientFactory;
 import org.eclipse.slm.aas.clients.core.http.FeignOptions;
-import org.eclipse.slm.aas.clients.core.http.IdEncoder;
-import org.eclipse.slm.aas.clients.core.paging.Page;
-import org.eclipse.slm.aas.clients.core.paging.PageRequest;
-import org.eclipse.slm.aas.clients.core.paging.Pages;
-import org.eclipse.slm.aas.clients.core.query.AasQuery;
-import org.eclipse.slm.aas.clients.core.query.QueryPage;
+import org.eclipse.slm.aas.core.id.IdEncoder;
+import org.eclipse.slm.aas.core.paging.Page;
+import org.eclipse.slm.aas.core.paging.PageRequest;
+import org.eclipse.slm.aas.core.paging.Pages;
+import org.eclipse.slm.aas.core.query.AasQuery;
+import org.eclipse.slm.aas.core.query.QueryPage;
 import org.eclipse.slm.aas.clients.core.profile.OperationNotSupportedByProfileException;
 
 import java.time.Duration;
@@ -28,7 +30,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Stream;
 
-import static org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryOperation.*;
+import static org.eclipse.slm.aas.core.profile.SubmodelRegistryOperation.*;
 
 /**
  * Client for the AAS Submodel Registry Service API (V3.0 - V3.2, profiles SSP-001 to SSP-004).

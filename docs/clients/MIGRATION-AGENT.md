@@ -9,7 +9,7 @@ Sources, if the files are not in your working tree:
 
 - `https://github.com/eclipse-slm/aas-sdk/blob/main/docs/clients/MIGRATION.md`
 - `https://github.com/eclipse-slm/aas-sdk/blob/main/docs/clients/README.md`
-- The client source code: `https://github.com/eclipse-slm/aas-sdk/tree/main/aas.clients`. When a mapping is unclear, read the client's interface instead of guessing a method name.
+- The client source code: `https://github.com/eclipse-slm/aas-sdk/tree/main/aas.clients`, and for the shared types (`ApiVersion`, profiles, `ValueOnly`, `Page`, ...) `https://github.com/eclipse-slm/aas-sdk/tree/main/aas.core`. When a mapping is unclear, read the client's interface instead of guessing a method name.
 
 ## Ground rules
 
@@ -42,7 +42,7 @@ If the project does not declare it yet, add it to the root POM; if the user pref
 </repositories>
 ```
 
-Check that `mvn -U dependency:get -Dartifact=org.eclipse.slm:aas.clients.bom:1.1.0-SNAPSHOT:pom` succeeds.
+Check that `mvn -U dependency:get -Dartifact=org.eclipse.slm:aas.bom:1.1.0-SNAPSHOT:pom` succeeds.
 `-U` matters: Maven otherwise keeps a cached snapshot for up to a day.
 
 If the repository cannot be reached, for example from a network without internet access, ask the user whether to build the SDK locally instead:
@@ -59,6 +59,12 @@ Changing `<version>` of an `aas.clients` dependency from `1.0.0-SNAPSHOT` to `1.
 At runtime they clash with the new modules, which use the same class names.
 Never depend on `org.eclipse.slm:aas.clients` in any version.
 The checks in steps 2 and 5 must show that it is gone.
+
+**Projects migrated against an earlier snapshot.**
+Earlier `1.1.0-SNAPSHOT` builds had the BOM `aas.clients.bom` and kept the specification types (`ApiVersion`, `ValueOnly`, `Page`, the profile and operation enums, ...) in the client packages.
+They now live in the module `aas.core` (MIGRATION §3, "Types in `aas.core`"), and the BOM is `org.eclipse.slm:aas.bom`.
+`aas.clients.bom:1.1.0-SNAPSHOT` is still in the snapshot repository, but it is stale: never import it.
+If the project already uses the new clients, only these parts of the procedure apply: the last two greps of step 1, step 2.2, the `aas.core` import rewrite of step 3, and step 5.
 
 ## Procedure
 
@@ -78,6 +84,10 @@ grep -rn --include=*.java -E 'org\.eclipse\.slm\.aas\.model\.(discovery|shellreg
 # BaSyx types that came transitively through aas.clients
 grep -rn --include=*.java -E 'org\.eclipse\.digitaltwin\.basyx\.' .
 
+# types that moved to aas.core, and the old BOM (projects migrated against an earlier 1.1.0-SNAPSHOT)
+grep -rn --include='*.java' --include='*.kt' --include='*.groovy' -E 'org\.eclipse\.slm\.aas\.clients\.core\.(version|valueonly|paging|modifier|query|operation|attachment)\b|org\.eclipse\.slm\.aas\.clients\.core\.(http\.(AasJson|IdEncoder|ModifierChecks)|error\.(Result|Message)|async\.(ExecutionState|BaseOperationResult)|description\.ServiceDescription|serialization\.SerializationFormat|profile\.(ServiceProfile|ServiceOperation|ProfileUri))\b|org\.eclipse\.slm\.aas\.clients\.[a-z]+\.(Aas|Submodel|ConceptDescription)\w*(Profile|Operation)\b' .
+grep -rn --include=pom.xml 'aas\.clients\.bom' .
+
 # configuration and host names
 grep -rn -E 'aas\.(submodel-registry|aas-registry|submodel-repository|aas-repository|concept-descriptions-repository|discovery)\.url' --include=*.yml --include=*.yaml --include=*.properties .
 grep -rn -E 'https?://[A-Za-z0-9.-]*_[A-Za-z0-9_.-]*' --include=*.yml --include=*.yaml --include=*.properties --include=*.env --include=docker-compose*.yml .
@@ -96,7 +106,7 @@ If the inventory is large, show the user the plan (modules and order) before you
 For every module from step 1:
 
 1. Remove the `aas.clients` dependency, including through intermediate modules. Do not just raise its version: `aas.clients:1.1.0-SNAPSHOT` is a stale artifact of the old module (see Prerequisite). `mvn dependency:tree -Dincludes=org.eclipse.slm:aas.clients` must print nothing at the end.
-2. Import `org.eclipse.slm:aas.clients.bom:1.1.0-SNAPSHOT` (type `pom`, scope `import`) in `<dependencyManagement>`, **before** `spring-cloud-dependencies`. Otherwise Feign 13.17 from Spring Cloud wins over 13.19.
+2. Import `org.eclipse.slm:aas.bom:1.1.0-SNAPSHOT` (type `pom`, scope `import`) in `<dependencyManagement>`, **before** `spring-cloud-dependencies`. Otherwise Feign 13.17 from Spring Cloud wins over 13.19. Replace an existing import of `aas.clients.bom` by it.
 3. Add the needed `aas.clients.*` modules without versions.
 4. Declare the dependencies that used to come transitively and are used directly (MIGRATION §2). Typical ones:
    - `aas.repositories`;
@@ -127,7 +137,18 @@ Use MIGRATION §3–§5 as the lookup tables.
   - `clients.auth.*` → `clients.core.auth.*`;
   - `clients.IDTASubmodelTemplates` → `aas.model.IDTASubmodelTemplates`;
   - `DiscoveryClient` → `AasDiscoveryClient`;
-  - deleted `aas.model` types → the client types in MIGRATION §3.
+  - deleted `aas.model` types → the client types in MIGRATION §3;
+  - types that moved to `aas.core` (MIGRATION §3, "Types in `aas.core`"). This command rewrites their fully qualified names; afterwards, add `org.eclipse.slm.aas.core.<package>.*` where a file has a wildcard import of a split package, and let the compiler find the rest:
+
+    ```bash
+    grep -rlZE --include='*.java' --include='*.kt' --include='*.groovy' 'org\.eclipse\.slm\.aas\.clients\.' . | xargs -0 -r perl -pi -e '
+      s/\borg\.eclipse\.slm\.aas\.clients\.core\.(version|valueonly|paging|modifier|query|operation|attachment)\b/org.eclipse.slm.aas.core.$1/g;
+      s/\borg\.eclipse\.slm\.aas\.clients\.core\.http\.AasJson\b/org.eclipse.slm.aas.core.json.AasJson/g;
+      s/\borg\.eclipse\.slm\.aas\.clients\.core\.http\.IdEncoder\b/org.eclipse.slm.aas.core.id.IdEncoder/g;
+      s/\borg\.eclipse\.slm\.aas\.clients\.core\.http\.ModifierChecks\b/org.eclipse.slm.aas.core.modifier.ModifierChecks/g;
+      s/\borg\.eclipse\.slm\.aas\.clients\.core\.(error\.(?:Result|Message)|async\.(?:ExecutionState|BaseOperationResult)|description\.ServiceDescription|serialization\.SerializationFormat|profile\.(?:ServiceProfile|ServiceOperation|ProfileUri))\b/org.eclipse.slm.aas.core.$1/g;
+      s/\borg\.eclipse\.slm\.aas\.clients\.(?:submodelservice|shellservice|submodelrepository|shellrepository|submodelregistry|shellregistry|discovery|aasxfile|conceptdescriptionrepository)\.((?:Aas|Submodel|ConceptDescription)\w*(?:Profile|Operation))\b/org.eclipse.slm.aas.core.profile.$1/g'
+    ```
 - **Same simple names, different packages:** `SubmodelNotFoundException`, `ShellNotFoundException` and `SubmodelDescriptorNotFoundException` exist server side (`aas.model`, `aas.repositories`) and in the client modules. Around client calls, import the client's class. Check every existing `catch` of these names.
 - **Construction:** replace constructors by `XxxClient.builder(url)...build()` or the Spring factory's `getClient(...)` (MIGRATION §4).
 - **API version:** the old clients spoke API V3.0; the new default is V3.2. If the target servers are V3.0 (BaSyx milestone-15 and older Eclipse SLM deployments), add `.apiVersion(ApiVersion.V3_0)` or `.detectProfile()` everywhere a client is built, or configure it centrally. Ask the user if the server version is unknown.
@@ -158,7 +179,7 @@ After each client compiles, run `mvn -q -pl <module> -am compile` and commit, fo
 ### 5. Tests and verification
 
 1. `mvn -q dependency:tree -Dincludes=org.eclipse.slm:aas.clients` prints nothing.
-2. The inventory grep for `org.eclipse.slm.aas.clients.(auth|base|utils)\.`, `FeignResponseException`, `SubmodelOperationInvoker` and `FromSubmodelDescriptor` finds nothing.
+2. The inventory grep for `org.eclipse.slm.aas.clients.(auth|base|utils)\.`, `FeignResponseException`, `SubmodelOperationInvoker` and `FromSubmodelDescriptor` finds nothing, and so do the two greps of step 1 for types that moved to `aas.core` and for `aas.clients.bom`.
 3. Fix the tests that mocked old client methods.
    - Mocks that returned `Optional.empty()` for errors now have to throw, for example `new NotFoundException(...)`, or use `find...`.
    - Prefer adjusting the mock to the new method over changing the assertion.
@@ -177,4 +198,4 @@ After each client compiles, run `mvn -q -pl <module> -am compile` and commit, fo
 - Code relies on swallowed errors in a way that changes user-visible behaviour, for example a UI that showed an empty list when a server was down.
 - Code used BaSyx client-library types such as `ConnectedSubmodelRepository` or `SubmodelValueOnly`, or the removed sanitizer, beyond what MIGRATION.md maps.
 - Host names in deployment files outside the repository would need renaming.
-- `aas.clients.bom:1.1.0-SNAPSHOT` cannot be resolved even with the snapshot repository declared.
+- `aas.bom:1.1.0-SNAPSHOT` cannot be resolved even with the snapshot repository declared.

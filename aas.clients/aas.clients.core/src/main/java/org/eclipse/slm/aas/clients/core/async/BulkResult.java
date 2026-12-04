@@ -1,6 +1,6 @@
 package org.eclipse.slm.aas.clients.core.async;
 
-import org.eclipse.slm.aas.clients.core.error.Message;
+import org.eclipse.slm.aas.core.error.Message;
 
 import java.util.List;
 

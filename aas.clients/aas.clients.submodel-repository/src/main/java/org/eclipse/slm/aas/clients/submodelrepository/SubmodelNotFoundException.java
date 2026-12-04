@@ -7,7 +7,7 @@ import org.eclipse.slm.aas.clients.core.error.NotFoundException;
  * submodel id. Exactly these methods of {@link SubmodelRepositoryClient} throw it:
  * <ul>
  *   <li>{@link SubmodelRepositoryClient#getSubmodel(String)} and
- *       {@link SubmodelRepositoryClient#getSubmodel(String, org.eclipse.slm.aas.clients.core.modifier.Modifiers)}</li>
+ *       {@link SubmodelRepositoryClient#getSubmodel(String, org.eclipse.slm.aas.core.modifier.Modifiers)}</li>
  *   <li>{@link SubmodelRepositoryClient#putSubmodel(org.eclipse.digitaltwin.aas4j.v3.model.Submodel)}</li>
  *   <li>{@link SubmodelRepositoryClient#deleteSubmodel(String)}</li>
  *   <li>{@link SubmodelRepositoryClient#upsertSubmodel(org.eclipse.digitaltwin.aas4j.v3.model.Submodel)} (PUT

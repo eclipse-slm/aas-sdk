@@ -5,7 +5,7 @@ import feign.Headers;
 import feign.Param;
 import feign.RequestLine;
 import feign.form.FormData;
-import org.eclipse.slm.aas.clients.core.attachment.Attachment;
+import org.eclipse.slm.aas.core.attachment.Attachment;
 import org.eclipse.slm.aas.clients.core.error.NotFoundException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;

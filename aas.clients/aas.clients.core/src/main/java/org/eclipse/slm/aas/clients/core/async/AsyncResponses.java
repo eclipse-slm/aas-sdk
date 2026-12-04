@@ -3,10 +3,12 @@ package org.eclipse.slm.aas.clients.core.async;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
-import org.eclipse.slm.aas.clients.core.error.Message;
+import org.eclipse.slm.aas.core.async.BaseOperationResult;
+import org.eclipse.slm.aas.core.async.ExecutionState;
+import org.eclipse.slm.aas.core.error.Message;
 import feign.Response;
 import org.eclipse.slm.aas.clients.core.error.AasErrorDecoder;
-import org.eclipse.slm.aas.clients.core.http.AasJson;
+import org.eclipse.slm.aas.core.json.AasJson;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;

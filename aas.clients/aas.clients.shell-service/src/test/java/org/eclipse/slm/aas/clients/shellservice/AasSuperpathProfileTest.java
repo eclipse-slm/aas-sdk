@@ -1,15 +1,18 @@
 package org.eclipse.slm.aas.clients.shellservice;
 
+import org.eclipse.slm.aas.core.profile.AasSuperpathProfile;
+import org.eclipse.slm.aas.core.profile.AasServiceProfile;
+import org.eclipse.slm.aas.core.profile.AasServiceOperation;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import org.eclipse.slm.aas.clients.core.http.AasClientConfig;
 import org.eclipse.slm.aas.clients.core.profile.ActiveProfiles;
 import org.eclipse.slm.aas.clients.core.profile.OperationNotSupportedByProfileException;
-import org.eclipse.slm.aas.clients.core.profile.ServiceOperation;
-import org.eclipse.slm.aas.clients.core.profile.ServiceProfile;
-import org.eclipse.slm.aas.clients.core.version.ApiVersion;
-import org.eclipse.slm.aas.clients.submodelservice.SubmodelServiceOperation;
-import org.eclipse.slm.aas.clients.submodelservice.SubmodelServiceProfile;
-import org.eclipse.slm.aas.clients.submodelservice.SubmodelSuperpathProfile;
+import org.eclipse.slm.aas.core.profile.ServiceOperation;
+import org.eclipse.slm.aas.core.profile.ServiceProfile;
+import org.eclipse.slm.aas.core.version.ApiVersion;
+import org.eclipse.slm.aas.core.profile.SubmodelServiceOperation;
+import org.eclipse.slm.aas.core.profile.SubmodelServiceProfile;
+import org.eclipse.slm.aas.core.profile.SubmodelSuperpathProfile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 

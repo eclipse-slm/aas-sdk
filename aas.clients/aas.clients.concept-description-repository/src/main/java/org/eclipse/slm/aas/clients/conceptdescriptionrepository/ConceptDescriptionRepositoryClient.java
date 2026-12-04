@@ -1,8 +1,10 @@
 package org.eclipse.slm.aas.clients.conceptdescriptionrepository;
 
+import org.eclipse.slm.aas.core.profile.ConceptDescriptionRepositoryProfile;
+import org.eclipse.slm.aas.core.profile.ConceptDescriptionRepositoryOperation;
 import org.eclipse.digitaltwin.aas4j.v3.model.ConceptDescription;
 import org.eclipse.digitaltwin.aas4j.v3.model.Reference;
-import org.eclipse.slm.aas.clients.core.attachment.Attachment;
+import org.eclipse.slm.aas.core.attachment.Attachment;
 import org.eclipse.slm.aas.clients.core.client.AbstractAasClient;
 import org.eclipse.slm.aas.clients.core.client.AbstractAasClientBuilder;
 import org.eclipse.slm.aas.clients.core.error.AasClientException;
@@ -10,15 +12,15 @@ import org.eclipse.slm.aas.clients.core.error.ConflictException;
 import org.eclipse.slm.aas.clients.core.error.NotFoundException;
 import org.eclipse.slm.aas.clients.core.http.AasClientConfig;
 import org.eclipse.slm.aas.clients.core.http.AasFeignClientFactory;
-import org.eclipse.slm.aas.clients.core.http.IdEncoder;
-import org.eclipse.slm.aas.clients.core.paging.Page;
-import org.eclipse.slm.aas.clients.core.paging.PageRequest;
-import org.eclipse.slm.aas.clients.core.paging.Pages;
+import org.eclipse.slm.aas.core.id.IdEncoder;
+import org.eclipse.slm.aas.core.paging.Page;
+import org.eclipse.slm.aas.core.paging.PageRequest;
+import org.eclipse.slm.aas.core.paging.Pages;
 import org.eclipse.slm.aas.clients.core.profile.OperationNotSupportedByProfileException;
-import org.eclipse.slm.aas.clients.core.query.AasQuery;
-import org.eclipse.slm.aas.clients.core.query.QueryPage;
+import org.eclipse.slm.aas.core.query.AasQuery;
+import org.eclipse.slm.aas.core.query.QueryPage;
 import org.eclipse.slm.aas.clients.core.serialization.SerializationApi;
-import org.eclipse.slm.aas.clients.core.serialization.SerializationFormat;
+import org.eclipse.slm.aas.core.serialization.SerializationFormat;
 
 import java.time.Instant;
 import java.util.List;
@@ -27,7 +29,7 @@ import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
-import static org.eclipse.slm.aas.clients.conceptdescriptionrepository.ConceptDescriptionRepositoryOperation.*;
+import static org.eclipse.slm.aas.core.profile.ConceptDescriptionRepositoryOperation.*;
 
 /**
  * Client for the AAS Concept Description Repository Service API (V3.0 - V3.2, profiles SSP-001 Full, SSP-002

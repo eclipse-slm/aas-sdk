@@ -1,7 +1,7 @@
 package org.eclipse.slm.aas.clients.submodelservice;
 
-import org.eclipse.slm.aas.clients.core.valueonly.ValueNode;
-import org.eclipse.slm.aas.clients.core.valueonly.ValueOnly;
+import org.eclipse.slm.aas.core.valueonly.ValueNode;
+import org.eclipse.slm.aas.core.valueonly.ValueOnly;
 
 import java.util.Optional;
 

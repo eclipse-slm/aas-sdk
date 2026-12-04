@@ -1,8 +1,10 @@
 package org.eclipse.slm.aas.clients.submodelrepository;
 
+import org.eclipse.slm.aas.core.profile.SubmodelRepositoryProfile;
+import org.eclipse.slm.aas.core.profile.SubmodelRepositoryOperation;
 import org.eclipse.digitaltwin.aas4j.v3.model.Reference;
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
-import org.eclipse.slm.aas.clients.core.attachment.Attachment;
+import org.eclipse.slm.aas.core.attachment.Attachment;
 import org.eclipse.slm.aas.clients.core.client.AbstractAasClient;
 import org.eclipse.slm.aas.clients.core.client.AbstractAasClientBuilder;
 import org.eclipse.slm.aas.clients.core.error.AasClientException;
@@ -10,22 +12,22 @@ import org.eclipse.slm.aas.clients.core.error.ConflictException;
 import org.eclipse.slm.aas.clients.core.error.NotFoundException;
 import org.eclipse.slm.aas.clients.core.http.AasClientConfig;
 import org.eclipse.slm.aas.clients.core.http.AasFeignClientFactory;
-import org.eclipse.slm.aas.clients.core.http.IdEncoder;
-import org.eclipse.slm.aas.clients.core.http.ModifierChecks;
-import org.eclipse.slm.aas.clients.core.modifier.Modifiers;
-import org.eclipse.slm.aas.clients.core.modifier.Modifiers.Level;
-import org.eclipse.slm.aas.clients.core.paging.Page;
-import org.eclipse.slm.aas.clients.core.paging.PageRequest;
-import org.eclipse.slm.aas.clients.core.paging.Pages;
+import org.eclipse.slm.aas.core.id.IdEncoder;
+import org.eclipse.slm.aas.core.modifier.ModifierChecks;
+import org.eclipse.slm.aas.core.modifier.Modifiers;
+import org.eclipse.slm.aas.core.modifier.Modifiers.Level;
+import org.eclipse.slm.aas.core.paging.Page;
+import org.eclipse.slm.aas.core.paging.PageRequest;
+import org.eclipse.slm.aas.core.paging.Pages;
 import org.eclipse.slm.aas.clients.core.profile.ActiveProfiles;
 import org.eclipse.slm.aas.clients.core.profile.OperationNotSupportedByProfileException;
-import org.eclipse.slm.aas.clients.core.query.AasQuery;
-import org.eclipse.slm.aas.clients.core.query.QueryPage;
+import org.eclipse.slm.aas.core.query.AasQuery;
+import org.eclipse.slm.aas.core.query.QueryPage;
 import org.eclipse.slm.aas.clients.core.serialization.SerializationApi;
-import org.eclipse.slm.aas.clients.core.serialization.SerializationFormat;
-import org.eclipse.slm.aas.clients.core.valueonly.ValueOnly;
+import org.eclipse.slm.aas.core.serialization.SerializationFormat;
+import org.eclipse.slm.aas.core.valueonly.ValueOnly;
 import org.eclipse.slm.aas.clients.submodelservice.SubmodelServiceClient;
-import org.eclipse.slm.aas.clients.submodelservice.SubmodelServiceOperation;
+import org.eclipse.slm.aas.core.profile.SubmodelServiceOperation;
 
 import java.time.Instant;
 import java.util.EnumSet;
@@ -36,7 +38,7 @@ import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
-import static org.eclipse.slm.aas.clients.submodelrepository.SubmodelRepositoryOperation.*;
+import static org.eclipse.slm.aas.core.profile.SubmodelRepositoryOperation.*;
 
 /**
  * Client for the AAS Submodel Repository Service API (V3.0 - V3.2, profiles SSP-001 Full to SSP-007 History).

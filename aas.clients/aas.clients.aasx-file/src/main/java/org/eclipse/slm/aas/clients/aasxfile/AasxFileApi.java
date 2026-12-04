@@ -6,8 +6,8 @@ import feign.RequestLine;
 import feign.Response;
 import feign.form.FormData;
 import org.eclipse.digitaltwin.aas4j.v3.model.PackageDescription;
-import org.eclipse.slm.aas.clients.core.attachment.Attachment;
-import org.eclipse.slm.aas.clients.core.paging.PagedResultDto;
+import org.eclipse.slm.aas.core.attachment.Attachment;
+import org.eclipse.slm.aas.core.paging.PagedResultDto;
 
 import java.util.List;
 

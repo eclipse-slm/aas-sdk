@@ -1,9 +1,10 @@
 package org.eclipse.slm.aas.clients.core.serialization;
 
+import org.eclipse.slm.aas.core.serialization.SerializationFormat;
 import feign.Headers;
 import feign.Param;
 import feign.RequestLine;
-import org.eclipse.slm.aas.clients.core.attachment.Attachment;
+import org.eclipse.slm.aas.core.attachment.Attachment;
 
 import java.util.List;
 

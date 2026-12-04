@@ -1,12 +1,13 @@
 package org.eclipse.slm.aas.clients.aasxfile;
 
+import org.eclipse.slm.aas.core.profile.AasxFileProfile;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.github.tomakehurst.wiremock.stubbing.Scenario;
 import org.eclipse.slm.aas.clients.core.async.AsyncHandle;
 import org.eclipse.slm.aas.clients.core.async.AsyncStatus;
 import org.eclipse.slm.aas.clients.core.async.AsyncTimeoutException;
 import org.eclipse.slm.aas.clients.core.error.NotFoundException;
-import org.eclipse.slm.aas.clients.core.version.ApiVersion;
+import org.eclipse.slm.aas.core.version.ApiVersion;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;

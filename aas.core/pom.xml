@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.eclipse.slm</groupId>
+        <artifactId>aas</artifactId>
+        <version>1.1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>aas.core</artifactId>
+    <packaging>jar</packaging>
+
+    <name>Eclipse SLM AAS SDK Core</name>
+    <description>Specification layer of the AAS Part 2 HTTP API, shared by the clients and the server: ValueOnly, AAS JSON, identifier encoding, modifiers, API versions, profiles, paging, results, operations, attachments and query. No HTTP stack.</description>
+
+    <!--
+        No Feign, no HttpClient, no Spring: aas.core is what the clients and the server both need.
+        Everything that touches the HTTP stack stays in aas.clients.core (or, later, aas.server.*).
+    -->
+    <dependencies>
+        <!-- AAS model and JSON; brings aas4j-model, jackson-databind and jackson-annotations -->
+        <dependency>
+            <groupId>org.eclipse.digitaltwin.aas4j</groupId>
+            <artifactId>aas4j-dataformat-json</artifactId>
+            <version>${aas.aas4j.version}</version>
+        </dependency>
+    </dependencies>
+
+    <!-- Sources and javadoc jars, required by Maven Central (as in aas.model and the client modules) -->
+    <build>
+        <plugins>
+            <!-- aas.core must stay free of the HTTP stack and Spring (test scope may use them) -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <version>${maven.plugin.enforcer}</version>
+                <executions>
+                    <execution>
+                        <id>ban-http-stack-and-spring</id>
+                        <phase>validate</phase>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <searchTransitive>true</searchTransitive>
+                                    <excludes>
+                                        <exclude>io.github.openfeign:*:*:*:compile</exclude>
+                                        <exclude>io.github.openfeign:*:*:*:runtime</exclude>
+                                        <exclude>org.apache.httpcomponents:*:*:*:compile</exclude>
+                                        <exclude>org.apache.httpcomponents:*:*:*:runtime</exclude>
+                                        <exclude>org.apache.httpcomponents.client5:*:*:*:compile</exclude>
+                                        <exclude>org.apache.httpcomponents.client5:*:*:*:runtime</exclude>
+                                        <exclude>org.apache.httpcomponents.core5:*:*:*:compile</exclude>
+                                        <exclude>org.apache.httpcomponents.core5:*:*:*:runtime</exclude>
+                                        <exclude>org.springframework:*:*:*:compile</exclude>
+                                        <exclude>org.springframework:*:*:*:runtime</exclude>
+                                        <exclude>org.springframework.*:*:*:*:compile</exclude>
+                                        <exclude>org.springframework.*:*:*:*:runtime</exclude>
+                                    </excludes>
+                                    <message>aas.core must not depend on Feign, Apache HttpClient or Spring (compile/runtime scope).</message>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-source-plugin</artifactId>
+                <version>${maven.plugin.source}</version>
+                <executions>
+                    <execution>
+                        <id>attach-sources</id>
+                        <goals>
+                            <goal>jar-no-fork</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-javadoc-plugin</artifactId>
+                <version>${maven.plugin.javadoc}</version>
+                <configuration>
+                    <doclint>none</doclint>
+                    <source>${maven.compiler.source}</source>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>attach-javadocs</id>
+                        <goals>
+                            <goal>jar</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

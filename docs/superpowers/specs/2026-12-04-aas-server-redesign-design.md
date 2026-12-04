@@ -1,0 +1,354 @@
+# AAS Server Redesign — Design
+
+**Date:** 2026-12-04
+**Status:** Approved design; phase 1 implemented (`aas.core`, `aas.bom`; final list in §2.1)
+
+## 1. Goal
+
+The module `aas.repositories` is replaced by new server modules, `aas.server.*`.
+With them, an application publishes its own domain data as Asset Administration Shells, Submodels and Concept Descriptions over the AAS Part 2 HTTP API, conformant to the specification.
+This kind of AAS is called a "virtual AAS": it is generated from the application's entities on request.
+
+The main consumer is Eclipse SLM:
+- `resource_management` publishes resources, resource types and device info;
+- `service_management` publishes service offering versions with software nameplates and requirements.
+
+### Findings that motivate the redesign
+
+- **BaSyx in the server API.** The server API depends on BaSyx:
+  - `AbstractSubmodelService` implements BaSyx's `SubmodelService`.
+  - The signatures use BaSyx pagination, exceptions and `SubmodelElementValue`.
+- **Endpoints that do not follow the specification:**
+  - every path has a `{aasId}` prefix;
+  - the AAS service form uses `/submodels/aas/{id}`;
+  - `SubmodelValueOnly` has its own value-only format;
+  - `level` and `extent` are accepted but ignored.
+- **Stubs.** Many methods only throw `MethodNotImplementedException`.
+- **Pagination bug.** `getAllSubmodels` pages twice, so entries go missing from page 2 onwards.
+- **Fragile routing.** Submodel ids are routed by their prefix before the first `-`. Ids whose remainder contains `-` break.
+- **Global Jackson override.** `AasHttpConfiguration` replaces the application-wide `Jackson2ObjectMapperBuilder`.
+- **Workarounds in SLM:**
+  - endpoint URLs for registry descriptors are built by reflection over `@RequestMapping`, which already produced two bugs: an unreplaced `{serviceOfferingId}` and Base64 instead of Base64URL;
+  - an OpenAPI customizer adds missing path parameters;
+  - factories fetch a service-account token, because the caller's identity is not available;
+  - remote submodels are merged into lists only, so direct access to one returns 404;
+  - one failing source fails the whole list.
+
+### Scope
+
+| Service | Served |
+|---|---|
+| Asset Administration Shell Repository, including the superpaths `/shells/{aasId}/submodels/{smId}/…` | yes |
+| Asset Administration Shell Service (`/aas`, `/aas/submodels/{smId}/…`), for single-shell endpoints | yes, optional per endpoint |
+| `/serialization` (JSON environment; AASX and XML when `aas4j-dataformat-aasx`/`-xml` are present) | yes, part of the read profiles |
+| Submodel Repository | yes |
+| Concept Description Repository | yes |
+| `/description` | yes |
+| Registry, discovery, AASX file server | no (out of scope) |
+
+**Purpose:** reading is complete and conformant to the specification.
+Writing, operations and attachments are optional capabilities that a provider implements when it needs them.
+Without them, the endpoint answers 501.
+
+**API versions:** V3.0, V3.1 and V3.2, configured per endpoint. The default is V3.2.
+
+**Release:** everything ships in 1.1.0, together with the client redesign; 1.1.0 is not released before this work is done.
+The extraction of `aas.core` changes client imports while SLM migrates against `1.1.0-SNAPSHOT`.
+Therefore phase 1 runs first, and `docs/clients/MIGRATION.md` and `MIGRATION-AGENT.md` are updated in the same merge.
+
+### Non-goals
+
+- Backwards compatibility with `aas.repositories`. SLM migrates in one step.
+- Non-standard endpoints. In particular there is no "all submodels of a shell as ValueOnly" endpoint, which the old `{aasId}/submodels/$value` offered. A UI gets the submodel references and then requests `$value` per submodel.
+- WebFlux. Only Spring MVC gets an adapter; the core does not depend on Spring.
+- A storage layer or a generic AAS server competing with BaSyx.
+
+## 2. Module structure
+
+```
+aas.core/                      shared specification layer, no HTTP stack
+aas.clients/                   unchanged layout; aas.clients.core depends on aas.core
+aas.server/                    parent POM aas.server.parent (aggregator and parent)
+├── aas.server.core            plain Java core: providers, endpoint, request handling, URL building
+├── aas.server.spring          Spring MVC adapter, auto-configuration, OpenAPI groups
+└── aas.server.remote          RemoteSubmodelProvider, RegistrySynchronizer (uses the clients)
+aas.model/                     + SubmodelUtils (moved from aas.repositories)
+aas.bom/                       one BOM for core, clients, server and model (replaces aas.clients.bom)
+```
+
+`aas.repositories` is deleted in the last phase.
+
+### 2.1 `aas.core`
+
+`aas.core` holds what clients and server both need.
+It is extracted from `aas.clients.core` into the new package `org.eclipse.slm.aas.core.*` and does not depend on Feign or HttpClient.
+Phase 1 fixed the list (`docs/superpowers/plans/2026-12-04-server-phase1-aas-core.md`).
+A class from `org.eclipse.slm.aas.clients.core.<pkg>` keeps its sub-package (`org.eclipse.slm.aas.core.<pkg>`), except `AasJson`, `IdEncoder` and `ModifierChecks`, which leave `http` for `json`, `id` and `modifier` (`aas.core` has no HTTP); the profile and operation enums of the services move from their client packages to `org.eclipse.slm.aas.core.profile`.
+Everything that touches Feign, HttpClient or the client builders stays in `aas.clients.core`.
+`aas.core` declares one dependency, `aas4j-dataformat-json` (which brings the aas4j model and Jackson).
+
+| Topic | Classes in `aas.core` (`org.eclipse.slm.aas.core.*`) |
+|---|---|
+| ValueOnly | `valueonly.*` (`IdShortPath`, `ValueJson`, `ValueNode`, `ValueOnly`, `ValueOnlyApplier`, `ValueOnlyJackson`, `ValueOnlyJsonModule`, `ValueOnlyMapper`, `ValueOnlyMappingException`, `ValueOnlySerializer`, `XsdValues`) |
+| AAS JSON | `json.AasJson` (AAS4J `JsonMapperFactory` with `SimpleAbstractTypeResolverFactory`) |
+| Identifiers | `id.IdEncoder` |
+| Modifiers | `modifier.Modifiers`, `modifier.ModifierChecks` (the whole class: it holds only the validation rules) |
+| Versions | `version.ApiVersion` |
+| Profiles | `profile.ProfileUri`, `ServiceProfile`, `ServiceOperation`, and the profile and operation enums of all nine services (`SubmodelService…`, `AasService…`, `SubmodelRepository…`, `AasRepository…`, `ConceptDescriptionRepository…`, `SubmodelRegistry…`, `AasRegistry…`, `AasDiscovery…`, `AasxFile…` `Profile`/`Operation`), with `SubmodelSuperpathProfile` and `AasSuperpathProfile` |
+| Paging | `paging.Page`, `PageRequest`, `PagingMetadata`, `PagedResultDto`, `Pages` |
+| Results | `error.Result`, `error.Message` (the specification's error body) |
+| Operations | `operation.OperationRequestValueOnly`, `OperationResultValueOnly`, `async.ExecutionState`, `async.BaseOperationResult` |
+| Attachments | `attachment.Attachment`, `AttachmentInfo` |
+| Query | `query.AasQuery`, `QueryPage`, `QueryResultDto` |
+| Description | `description.ServiceDescription` (body of `GET /description`) |
+| Serialization | `serialization.SerializationFormat` (formats and AASX media type per API version) |
+
+Client-side and therefore not moved: `async.AsyncResponses`, `AsyncHandle`, `AsyncStatus`, `AsyncTimeoutException`, `BulkResult`; `profile.ActiveProfiles`, `ProfileSelection`, `DetectionFallback`, `ProfileResolver`, `ProfileDetectionException`, `OperationNotSupportedByProfileException`; `description.DescriptionApi`, `DescriptionClient`; `serialization.SerializationApi`; the Feign and HttpClient classes of `http`; `auth`, `client`, `spring`.
+
+The client exceptions (`AasClientException` and its subclasses) stay client-side.
+The server has its own exceptions (§3.6).
+
+## 3. Core concepts
+
+### 3.1 Providers
+
+Applications plug their data in through small provider interfaces.
+They contain no BaSyx types; the model types are AAS4J.
+**One provider serves one submodel type** (for example "DeviceInfo of any resource"), not one submodel instance: it derives the entity from the requested id and generates the submodel.
+
+```java
+record RequestContext(ApiVersion apiVersion, URI externalBaseUrl,
+                      Map<String, String> pathVariables,
+                      Optional<Principal> principal, Optional<String> bearerToken) {}
+
+interface ShellProvider {
+    boolean handles(String shellId);
+    Optional<AssetAdministrationShell> getShell(String shellId, RequestContext ctx);
+    Page<AssetAdministrationShell> listShells(ShellFilter filter, PageRequest page, RequestContext ctx);
+    /** Filters the provider applies itself; the SDK applies the others to its results. Same on the other providers. */
+    default Set<FilterParameter> supportedFilters() { return Set.of(); }
+}
+
+interface SubmodelProvider {
+    boolean handles(String submodelId);
+    Optional<Submodel> getSubmodel(String submodelId, RequestContext ctx);
+
+    /** Submodel ids this provider contributes to a shell; the SDK adds them as submodel references. */
+    default List<String> submodelIdsOf(String shellId, RequestContext ctx) { return List.of(); }
+
+    /** Listable sources override this; otherwise the submodels are reachable by id or through their shell. */
+    default Page<Submodel> listSubmodels(SubmodelFilter filter, PageRequest page, RequestContext ctx) { return Page.empty(); }
+
+    /** Optional optimisation; by default the SDK derives the element from getSubmodel. */
+    default Optional<SubmodelElement> getSubmodelElement(String submodelId, IdShortPath path, RequestContext ctx) { … }
+}
+
+interface ConceptDescriptionProvider {
+    boolean handles(String cdId);
+    Optional<ConceptDescription> getConceptDescription(String cdId, RequestContext ctx);
+    Page<ConceptDescription> listConceptDescriptions(ConceptDescriptionFilter filter, PageRequest page, RequestContext ctx);
+}
+```
+
+The filters follow the specification's query parameters:
+- `ShellFilter`: `assetIds`, `idShort`;
+- `SubmodelFilter`: `semanticId`, `idShort`;
+- `ConceptDescriptionFilter`: `idShort`, `isCaseOf`, `dataSpecificationRef`.
+
+A provider that ignores a filter must say so: `supportedFilters()`, so that the SDK can filter its results itself.
+
+**`TypedSubmodelProvider<K>`** is the base class for the common case "submodel type with an id prefix and an entity key".
+It replaces the prefix convention with an explicit id scheme, so the key itself may contain `-`.
+
+```java
+class DeviceInfoProvider extends TypedSubmodelProvider<UUID> {
+    DeviceInfoProvider() { super("DeviceInfo-"); }
+    protected Optional<UUID> parseKey(String rest) { … }                      // invalid → treated as not found
+    protected String formatKey(UUID key) { return key.toString(); }
+    protected Optional<Submodel> generate(UUID key, RequestContext ctx) { … }
+}
+provider.submodelId(resourceId);   // "DeviceInfo-<uuid>"
+```
+
+A matching `TypedShellProvider<K>` exists for shells (`Resource_<uuid>`).
+
+**Optional capabilities**, as extra interfaces:
+
+| Interface | Endpoints |
+|---|---|
+| `WritableShellProvider` | POST, PUT and DELETE of shells; `asset-information` PUT; submodel references POST and DELETE |
+| `ThumbnailProvider` | thumbnail GET, PUT, DELETE |
+| `WritableSubmodelProvider` | POST, PUT, PATCH and DELETE of submodels and elements, including `$metadata`/`$value` PATCH and `$value` PUT |
+| `OperationProvider` | synchronous `invoke`. The SDK offers `async` itself: it runs the synchronous call on an executor and keeps handle and status in memory with a configurable TTL. |
+| `AttachmentProvider` | `/attachment` GET, PUT, DELETE |
+| `WritableConceptDescriptionProvider` | POST, PUT, DELETE of concept descriptions |
+
+Without the capability, the endpoint answers 501 with a `Result` body.
+`/description` announces exactly the profiles that the registered providers cover.
+
+### 3.2 Routing and composition
+
+- An `AasEndpoint` holds any number of providers per kind (shells, submodels, concept descriptions).
+- The first provider whose `handles(id)` returns `true` is responsible, in registration order.
+- **Submodel references of a shell** are the references from `getShell`, plus the ids from `submodelIdsOf` of every submodel provider, without duplicates. They are used for
+  - `GET /shells/{id}`,
+  - `/submodel-refs`,
+  - the superpath check.
+- **Superpaths.** For `/shells/{aasId}/submodels/{smId}/…` the shell must exist and reference `smId`; otherwise the answer is 404, as the specification requires. The submodel is then resolved through the submodel providers.
+- **Lists** merge all providers. The cursor is opaque: Base64URL of "provider index + inner cursor".
+- **Inner cursors.**
+  - A provider without native paging returns all entries; the SDK pages them itself, sorted by id.
+  - A provider with native paging gets the `PageRequest` and returns its own cursor.
+  - The SDK never pages a page a second time, which avoids the old pagination bug.
+
+### 3.3 Request handling
+
+Example: `GET /resources/shells/{aasId}/submodels/{smId}/submodel-elements/{path}/$value?level=core`.
+
+1. The adapter builds the `RequestContext` and hands the request to the core.
+2. The core decodes the ids from Base64URL. Malformed ids, invalid idShort paths and invalid modifiers are answered with 400.
+3. The shell is looked up; without the reference the answer is 404.
+4. The `SubmodelProvider` for `smId` returns the element, either itself or derived from the whole submodel.
+5. The core applies `level` and `extent` and serialises the response (§3.4).
+
+Modifiers and endpoints follow the client spec (`2026-12-03-aas-clients-redesign-design.md`, §3.6–3.8):
+- `$value`, `$metadata`, `$reference` and `$path`;
+- `level` (deep or core) and `extent` (`withBlobValue` or `withoutBlobValue`);
+- the combinations of modifiers that each version allows;
+- `/attachment` with `Content-Disposition`.
+
+### 3.4 Serialisation (AAS4J)
+
+Requirement: every AAS model object is serialised with AAS4J, otherwise the output does not conform to the specification.
+
+- **Responses.** Shells, submodels, elements, references, concept descriptions, `AssetInformation`, `$metadata`, `OperationResult` and descriptors are written with the AAS4J mapper from `aas.core` (`AasJson`: `JsonMapperFactory` with `SimpleAbstractTypeResolverFactory`). Clients and server use the same mapper.
+- **Requests.** Bodies of POST, PUT and PATCH are read with the same mapper. A parse error is answered with 400 and a `Result`.
+- **Envelopes.** The paging envelope (`paging_metadata`, `result`) and the `Result` error body are not part of AAS4J. The SDK writes only the envelope; its entries are written by AAS4J.
+- **ValueOnly and `$path`** come from the shared codec in `aas.core`, which is version-aware. References inside are written by AAS4J.
+- **Isolation.** The server uses this fixed mapper only. Spring's global `ObjectMapper` and application settings such as `NON_NULL`, date formats or naming strategies do not affect it. The SDK does not touch the application's mapper; `AasHttpConfiguration` is removed.
+
+### 3.5 Endpoint and URLs
+
+```java
+AasEndpoint.builder("/services/offerings/{offeringId}/versions")
+        .apiVersion(ApiVersion.V3_0)
+        .shells(offeringVersionShells)
+        .submodels(softwareNameplate, requirements, remote)
+        .conceptDescriptions(cds)
+        .aasServiceForm(false)              // true: single-shell form /aas, /aas/submodels/… (resource types)
+        .listErrors(ListErrorPolicy.FAIL)   // or SKIP_AND_LOG
+        .externalBaseUrl(URI.create("https://slm.example.com/service-management"))   // optional
+        .build();
+```
+
+- **Path variables in the base path** are allowed. Their values reach providers through `RequestContext.pathVariables()`.
+- **URL building:**
+  - The endpoint builds URLs with `shellUrl(baseUrl, pathVariables, shellId)`, `submodelUrl(...)` and `superpathSubmodelUrl(...)`.
+  - Ids are encoded in Base64URL.
+  - A missing path variable throws `IllegalArgumentException`, so no URL with a placeholder can leak out.
+- **External base URL:** from the request, honouring `X-Forwarded-*` through Spring's `ForwardedHeaderFilter`, or set per endpoint.
+
+### 3.6 Errors
+
+- **Not found.** Providers return `Optional.empty()`, and the core answers 404.
+- **Domain errors.** Providers throw `AasServerException` subclasses: `BadRequestException`, `ForbiddenException`, `ConflictException`, `NotFoundException`, `NotImplementedException`.
+- **Everything else** becomes 500 with a `Result` that carries a correlation id and no internals. The exception is logged with that id.
+- **Errors in lists**, per endpoint:
+  - `FAIL` (default): the whole list fails.
+  - `SKIP_AND_LOG`: the failing provider is left out and a warning is logged. This matches what SLM gets today by filtering `null`.
+- **Error body.** Every error answer is the specification's `Result` with `messages` (`messageType`, `text`, `code`, `correlationId`, `timestamp`).
+
+### 3.7 Spring adapter (`aas.server.spring`)
+
+- **Routes.** Every `AasEndpoint` bean becomes routes through a dedicated `RouterFunction`/`HandlerMapping`. No controller subclasses, no `@RequestMapping` copies.
+- **RequestContext.**
+  - `principal` comes from the `SecurityContext`, and `bearerToken` from `JwtAuthenticationToken`; Spring Security is optional.
+  - Securing the endpoints stays with the application's security configuration.
+- **Auto-configuration** is active when the module is on the classpath. A component scan of `org.eclipse.slm.aas` is no longer needed.
+- **OpenAPI.** If springdoc is present, there is one group per endpoint with the paths, parameters and schemas actually served:
+  - endpoints of missing capabilities are left out;
+  - base-path variables are documented as path parameters.
+
+### 3.8 Remote and registry (`aas.server.remote`)
+
+**`RemoteSubmodelProvider`** serves submodels of other servers as if they were local: in lists and on direct access to the submodel, its elements, `$value` and operations.
+
+- **Which submodels.** `submodelIdsOf(shellId)` takes the submodel descriptors of the shell from the AAS registry (`AasRegistryClient`). A configurable filter leaves out descriptors whose endpoints point at this server, so that it does not include itself.
+- **Access** goes through `SubmodelEndpoints.forDescriptor(...)`.
+- **Authentication.** By default the caller's `bearerToken` is forwarded. Alternatively a fixed `AuthRequestInterceptor` can be set, for example for a service account.
+- **Caching.** Descriptors are cached for a short, configurable time.
+
+**`RegistrySynchronizer`** builds shell and submodel descriptors from an `AasEndpoint` and its providers and upserts them through the registry clients.
+
+- **Contents of a descriptor:**
+  - the URLs from §3.5;
+  - an interface name matching the API version (`AAS-3.0`, `SUBMODEL-3.0`, …);
+  - the ids, idShort, semanticId and asset information from the providers.
+- **API:** `register(shellId[, pathVariables])`, `unregister(shellId)`, and optionally `registerAll()` at startup for listable providers.
+
+Concept descriptions have no registry and are not affected.
+
+### 3.9 Moved and removed types
+
+| Today (`aas.repositories`) | New |
+|---|---|
+| `SubmodelServiceFactory` + `AbstractSubmodelService` | `TypedSubmodelProvider` / `SubmodelProvider` |
+| `SubmodelRepositoryFactory` + `AbstractSubmodelRepository` | `AasEndpoint` with several submodel providers |
+| `AasFactory` + `AbstractAasService` | `ShellProvider` + `AasEndpoint.aasServiceForm(true)` |
+| `AasRepository`, `AbstractAasRepository` | `ShellProvider` (+ `WritableShellProvider`) |
+| `*HTTPApi`, `*HTTPApiController` | removed; routes come from the adapter |
+| `PathInspector` | `AasEndpoint.shellUrl/submodelUrl` |
+| `SubmodelValueOnly`, `GetSubmodelsValueOnlyResult` | removed (ValueOnly from `aas.core`; no collective endpoint) |
+| `exceptions.*` | `AasServerException` and subclasses |
+| `SubmodelUtils` | `aas.model` (`org.eclipse.slm.aas.model.SubmodelUtils`) |
+| `AasHttpConfiguration`, `String2Base64UrlEncodedIdentifier`, `SubmodelRepositoryRestControllerExceptionHandler` | removed |
+
+The `aas.model` types that only `aas.repositories` uses are deleted in the last phase.
+
+## 4. Testing
+
+- **Core unit tests** run without Spring. They cover:
+  - routing, id decoding and idShort path validation;
+  - `level`/`extent`, the composite cursor;
+  - element and ValueOnly derivation, merging of `submodelIdsOf`;
+  - the superpath check, error mapping, list error policies;
+  - the profiles in `/description`, URL building.
+- **Contract tests over HTTP.**
+  - A test app (`@SpringBootTest`, random port) mounts endpoints with test providers.
+  - The new clients exercise every served endpoint in V3.0, V3.1 and V3.2, with `detectProfile()`.
+  - Every response is read back with AAS4J.
+- **BaSyx comparison.**
+  - The same shells, submodels and concept descriptions are loaded into BaSyx milestone-15 (Testcontainers) and into the SDK server.
+  - Normalised JSON responses are compared: full, `$value`, `$metadata`, `$path`, `level=core`.
+  - Deviations that the specification allows are documented.
+- **Remote and registry** are tested against a BaSyx registry and repository in Testcontainers. Forwarding of the caller's token is checked with WireMock.
+- **Optional capabilities** are covered by contract tests with test providers implementing them, and by 501 tests without them.
+
+## 5. Implementation phases
+
+Every phase is planned, implemented with reviews, merged into `main` with `--no-ff` and pushed, as for the clients.
+
+| Phase | Content |
+|---|---|
+| 1 | Extract `aas.core` from `aas.clients.core`, switch the clients over, replace `aas.clients.bom` with `aas.bom`. No behaviour change; all client tests stay green. Update `docs/clients/*` (imports, BOM) in the same merge, because SLM is migrating against the snapshot. **Done** (§2.1). |
+| 2 | `aas.server.core` + `aas.server.spring` (foundation): providers, `TypedSubmodelProvider`, `AasEndpoint`, read access to the Submodel Repository (elements, `$value`, `$metadata`, `$reference`, `$path`, `level`/`extent`, paging), errors, `/description`, base-path variables, AAS4J mapper, `RequestContext`, URL building. |
+| 3 | Shells and concept descriptions, read access: AAS Repository with superpaths, `submodelIdsOf`, `TypedShellProvider`, AAS Service form, Concept Description Repository, `/serialization`. |
+| 4 | Optional capabilities: writing, operations (sync and SDK-provided async), attachments, thumbnails. |
+| 5 | `aas.server.remote`: `RemoteSubmodelProvider`, `RegistrySynchronizer`. |
+| 6 | OpenAPI groups. Move `SubmodelUtils` to `aas.model`, delete `aas.repositories` and the `aas.model` types only it used. Docs: `docs/server/README.md`, `docs/server/MIGRATION.md` (with the SLM mapping of §3.9 and the URL changes), `docs/server/MIGRATION-AGENT.md`, root README. |
+
+**URL changes for SLM:**
+
+| Old | New |
+|---|---|
+| `/resources/{aasId}/aas/submodels/{smId}` | `/resources/shells/{aasId}/submodels/{smId}` (superpath), or `/resources/submodels/{smId}` |
+| `/resources/types/aas`, `/resources/types/submodels/aas/{smId}` | `/resources/types/aas`, `/resources/types/aas/submodels/{smId}` (AAS Service form) |
+
+The `RegistrySynchronizer` re-registers the descriptors.
+
+## 6. Conventions
+
+As for the clients:
+- Java 21, AAS4J 2.0.2;
+- tests with JUnit 5, AssertJ and Testcontainers (BaSyx milestone-15);
+- commit messages in the existing style, without any tool attribution.

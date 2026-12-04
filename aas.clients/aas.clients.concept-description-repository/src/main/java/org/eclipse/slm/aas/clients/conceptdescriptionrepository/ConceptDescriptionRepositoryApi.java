@@ -4,9 +4,9 @@ import feign.Headers;
 import feign.Param;
 import feign.RequestLine;
 import org.eclipse.digitaltwin.aas4j.v3.model.ConceptDescription;
-import org.eclipse.slm.aas.clients.core.paging.PagedResultDto;
-import org.eclipse.slm.aas.clients.core.query.AasQuery;
-import org.eclipse.slm.aas.clients.core.query.QueryResultDto;
+import org.eclipse.slm.aas.core.paging.PagedResultDto;
+import org.eclipse.slm.aas.core.query.AasQuery;
+import org.eclipse.slm.aas.core.query.QueryResultDto;
 
 /**
  * Raw HTTP binding of the Concept Description Repository API. Identifiers and references are already

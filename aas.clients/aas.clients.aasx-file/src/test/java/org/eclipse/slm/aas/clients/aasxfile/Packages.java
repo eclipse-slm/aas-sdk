@@ -1,6 +1,6 @@
 package org.eclipse.slm.aas.clients.aasxfile;
 
-import org.eclipse.slm.aas.clients.core.attachment.Attachment;
+import org.eclipse.slm.aas.core.attachment.Attachment;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Random;

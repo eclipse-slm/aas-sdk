@@ -1,13 +1,14 @@
 package org.eclipse.slm.aas.clients.core.http;
 
+import org.eclipse.slm.aas.core.json.AasJson;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import com.fasterxml.jackson.databind.JsonMappingException;
 import feign.Request;
 import feign.RequestTemplate;
 import feign.Response;
-import org.eclipse.slm.aas.clients.core.valueonly.ValueNode;
-import org.eclipse.slm.aas.clients.core.valueonly.ValueOnly;
+import org.eclipse.slm.aas.core.valueonly.ValueNode;
+import org.eclipse.slm.aas.core.valueonly.ValueOnly;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;

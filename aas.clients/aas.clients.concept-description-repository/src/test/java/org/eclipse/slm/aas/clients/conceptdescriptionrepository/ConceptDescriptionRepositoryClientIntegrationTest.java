@@ -1,5 +1,6 @@
 package org.eclipse.slm.aas.clients.conceptdescriptionrepository;
 
+import org.eclipse.slm.aas.core.profile.ConceptDescriptionRepositoryProfile;
 import org.eclipse.digitaltwin.aas4j.v3.model.ConceptDescription;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultDataSpecificationIec61360;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultEmbeddedDataSpecification;
@@ -8,10 +9,10 @@ import org.eclipse.slm.aas.clients.core.error.AasClientException;
 import org.eclipse.slm.aas.clients.core.error.BadRequestException;
 import org.eclipse.slm.aas.clients.core.error.ConflictException;
 import org.eclipse.slm.aas.clients.core.error.NotFoundException;
-import org.eclipse.slm.aas.clients.core.paging.PageRequest;
+import org.eclipse.slm.aas.core.paging.PageRequest;
 import org.eclipse.slm.aas.clients.core.profile.DetectionFallback;
-import org.eclipse.slm.aas.clients.core.query.AasQuery;
-import org.eclipse.slm.aas.clients.core.version.ApiVersion;
+import org.eclipse.slm.aas.core.query.AasQuery;
+import org.eclipse.slm.aas.core.version.ApiVersion;
 import org.eclipse.slm.aas.testcontainers.AasEnvironmentTestContainer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

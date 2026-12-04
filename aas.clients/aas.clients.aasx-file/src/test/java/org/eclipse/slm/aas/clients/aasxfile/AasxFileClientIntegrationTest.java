@@ -1,12 +1,13 @@
 package org.eclipse.slm.aas.clients.aasxfile;
 
+import org.eclipse.slm.aas.core.profile.AasxFileProfile;
 import org.eclipse.digitaltwin.aas4j.v3.model.PackageDescription;
-import org.eclipse.slm.aas.clients.core.attachment.Attachment;
+import org.eclipse.slm.aas.core.attachment.Attachment;
 import org.eclipse.slm.aas.clients.core.error.BadRequestException;
 import org.eclipse.slm.aas.clients.core.error.NotFoundException;
-import org.eclipse.slm.aas.clients.core.paging.PageRequest;
+import org.eclipse.slm.aas.core.paging.PageRequest;
 import org.eclipse.slm.aas.clients.core.profile.DetectionFallback;
-import org.eclipse.slm.aas.clients.core.version.ApiVersion;
+import org.eclipse.slm.aas.core.version.ApiVersion;
 import org.eclipse.slm.aas.testcontainers.AasxFileServerTestContainer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

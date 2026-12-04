@@ -29,9 +29,6 @@
         <tag>HEAD</tag>
     </scm>
 
-    <!--
-        aas.clients.bom is aggregated here but deliberately does not inherit from this POM (see its pom.xml).
-    -->
     <modules>
         <module>aas.clients.core</module>
         <module>aas.clients.discovery</module>
@@ -43,7 +40,6 @@
         <module>aas.clients.shell-repository</module>
         <module>aas.clients.aasx-file</module>
         <module>aas.clients.concept-description-repository</module>
-        <module>aas.clients.bom</module>
     </modules>
 
     <dependencies>
@@ -58,7 +54,7 @@
 
     <!--
         Every client jar ships a sources and a javadoc jar (required by Maven Central). Both plugins skip
-        pom-packaged projects, so this POM and the BOM attach nothing.
+        pom-packaged projects, so this POM attaches nothing.
     -->
     <build>
         <plugins>

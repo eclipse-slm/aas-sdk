@@ -1,5 +1,7 @@
 package org.eclipse.slm.aas.clients.core.async;
 
+import org.eclipse.slm.aas.core.async.BaseOperationResult;
+import org.eclipse.slm.aas.core.async.ExecutionState;
 import org.eclipse.slm.aas.clients.core.error.BadRequestException;
 import org.eclipse.slm.aas.clients.core.error.NotFoundException;
 import org.junit.jupiter.api.Test;
@@ -166,7 +168,7 @@ class AsyncResponsesTest {
 
     @Test
     void unknownExecutionStateMapsToUnknown() throws Exception {
-        var result = org.eclipse.slm.aas.clients.core.http.AasJson.mapper()
+        var result = org.eclipse.slm.aas.core.json.AasJson.mapper()
                 .readValue("{\"executionState\":\"Paused\"}", BaseOperationResult.class);
 
         assertThat(result.executionState()).isEqualTo(ExecutionState.UNKNOWN);
