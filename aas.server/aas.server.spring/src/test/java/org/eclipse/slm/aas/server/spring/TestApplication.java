@@ -16,8 +16,11 @@ import org.springframework.web.bind.annotation.RestController;
 import java.time.Instant;
 
 /**
- * Three endpoints (V3.0 with a path variable, V3.1, V3.2) over one {@link FixtureProvider}, an application
- * controller below the V3.2 base path, and an OAuth2 resource server whose tokens are {@code t-<user>}.
+ * Three endpoints (V3.0 with a path variable, V3.1, V3.2) over one {@link FixtureProvider}, one
+ * {@link FixtureShellProvider} and one {@link FixtureConceptDescriptionProvider}, each with the AAS Service form for
+ * {@link FixtureShellProvider#FIXTURE_SHELL_ID} (V3.0 only for the tenant {@code tenant-1}); a fourth endpoint with
+ * submodels only; an application controller below the base paths; and an OAuth2 resource server whose tokens are
+ * {@code t-<user>}.
  */
 @SpringBootApplication
 public class TestApplication {
@@ -28,18 +31,38 @@ public class TestApplication {
     }
 
     @Bean
-    AasEndpoint v30Endpoint(FixtureProvider provider) {
-        return AasEndpoint.builder("/v30/{tenant}").apiVersion(ApiVersion.V3_0).submodels(provider).build();
+    FixtureShellProvider fixtureShellProvider() {
+        return new FixtureShellProvider();
     }
 
     @Bean
-    AasEndpoint v31Endpoint(FixtureProvider provider) {
-        return AasEndpoint.builder("/v31").apiVersion(ApiVersion.V3_1).submodels(provider).build();
+    FixtureConceptDescriptionProvider fixtureConceptDescriptionProvider() {
+        return new FixtureConceptDescriptionProvider();
+    }
+
+    /** The AAS Service form serves the fixture shell for the tenant {@code tenant-1} only (404 for others). */
+    @Bean
+    AasEndpoint v30Endpoint(FixtureProvider provider, FixtureShellProvider shells,
+                            FixtureConceptDescriptionProvider conceptDescriptions) {
+        return AasEndpoint.builder("/v30/{tenant}").apiVersion(ApiVersion.V3_0).submodels(provider).shells(shells)
+                .conceptDescriptions(conceptDescriptions)
+                .aasService(ctx -> "tenant-1".equals(ctx.pathVariable("tenant"))
+                        ? FixtureShellProvider.FIXTURE_SHELL_ID : null)
+                .build();
     }
 
     @Bean
-    AasEndpoint v32Endpoint(FixtureProvider provider) {
-        return AasEndpoint.builder("/v32").apiVersion(ApiVersion.V3_2).submodels(provider).build();
+    AasEndpoint v31Endpoint(FixtureProvider provider, FixtureShellProvider shells,
+                            FixtureConceptDescriptionProvider conceptDescriptions) {
+        return AasEndpoint.builder("/v31").apiVersion(ApiVersion.V3_1).submodels(provider).shells(shells)
+                .conceptDescriptions(conceptDescriptions).aasService(FixtureShellProvider.FIXTURE_SHELL_ID).build();
+    }
+
+    @Bean
+    AasEndpoint v32Endpoint(FixtureProvider provider, FixtureShellProvider shells,
+                            FixtureConceptDescriptionProvider conceptDescriptions) {
+        return AasEndpoint.builder("/v32").apiVersion(ApiVersion.V3_2).submodels(provider).shells(shells)
+                .conceptDescriptions(conceptDescriptions).aasService(FixtureShellProvider.FIXTURE_SHELL_ID).build();
     }
 
     @Bean
@@ -72,7 +95,10 @@ public class TestApplication {
         };
     }
 
-    /** Application routes below the V3.2 base path, which the AAS endpoint must leave alone. */
+    /**
+     * Application routes below the base paths, which the AAS endpoints must leave alone: {@code /multi} serves no
+     * shells, so {@code /multi/shells} stays with the application.
+     */
     @RestController
     static class ApplicationController {
 
@@ -81,7 +107,7 @@ public class TestApplication {
             return "app-health";
         }
 
-        @GetMapping("/v32/shells")
+        @GetMapping("/multi/shells")
         String shells() {
             return "app-shells";
         }
