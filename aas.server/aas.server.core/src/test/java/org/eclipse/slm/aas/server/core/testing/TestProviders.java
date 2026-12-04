@@ -1,0 +1,132 @@
+package org.eclipse.slm.aas.server.core.testing;
+
+import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
+import org.eclipse.slm.aas.core.paging.Page;
+import org.eclipse.slm.aas.core.paging.PageRequest;
+import org.eclipse.slm.aas.server.core.provider.FilterParameter;
+import org.eclipse.slm.aas.server.core.provider.RequestContext;
+import org.eclipse.slm.aas.server.core.provider.SubmodelFilter;
+import org.eclipse.slm.aas.server.core.provider.SubmodelProvider;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+/** Submodel providers for the core tests. */
+public final class TestProviders {
+
+    private TestProviders() {
+    }
+
+    /**
+     * Serves fixed submodels by id; lists all of them without paging (in insertion order, not sorted) and
+     * records every list request and context.
+     */
+    public static class Fixed implements SubmodelProvider {
+
+        private final Map<String, Submodel> submodels = new LinkedHashMap<>();
+        private final Set<FilterParameter> supported;
+        public final List<PageRequest> listRequests = new CopyOnWriteArrayList<>();
+        public final List<RequestContext> contexts = new CopyOnWriteArrayList<>();
+
+        public Fixed(Submodel... submodels) {
+            this(Set.of(), submodels);
+        }
+
+        public Fixed(Set<FilterParameter> supported, Submodel... submodels) {
+            this.supported = supported;
+            for (var submodel : submodels) {
+                this.submodels.put(submodel.getId(), submodel);
+            }
+        }
+
+        @Override
+        public boolean handles(String submodelId) {
+            return submodels.containsKey(submodelId);
+        }
+
+        @Override
+        public Optional<Submodel> getSubmodel(String submodelId, RequestContext ctx) {
+            contexts.add(ctx);
+            return Optional.ofNullable(submodels.get(submodelId));
+        }
+
+        @Override
+        public Page<Submodel> listSubmodels(SubmodelFilter filter, PageRequest page, RequestContext ctx) {
+            listRequests.add(page);
+            contexts.add(ctx);
+            var result = new ArrayList<Submodel>();
+            for (var submodel : submodels.values()) {
+                if (!supported.contains(FilterParameter.ID_SHORT) || filter.idShort() == null
+                        || filter.idShort().equals(submodel.getIdShort())) {
+                    result.add(submodel);
+                }
+            }
+            return new Page<>(result, Optional.empty());
+        }
+
+        @Override
+        public Set<FilterParameter> supportedFilters() {
+            return supported;
+        }
+    }
+
+    /** Pages natively over the given submodels: the cursor is the index of the next submodel as text. */
+    public static class Paging implements SubmodelProvider {
+
+        private final List<Submodel> submodels;
+        public final List<PageRequest> listRequests = new CopyOnWriteArrayList<>();
+
+        public Paging(Submodel... submodels) {
+            this.submodels = List.of(submodels);
+        }
+
+        @Override
+        public boolean handles(String submodelId) {
+            return submodels.stream().anyMatch(s -> s.getId().equals(submodelId));
+        }
+
+        @Override
+        public Optional<Submodel> getSubmodel(String submodelId, RequestContext ctx) {
+            return submodels.stream().filter(s -> s.getId().equals(submodelId)).findFirst();
+        }
+
+        @Override
+        public Page<Submodel> listSubmodels(SubmodelFilter filter, PageRequest page, RequestContext ctx) {
+            listRequests.add(page);
+            var start = page.cursor() == null ? 0 : Integer.parseInt(page.cursor());
+            var end = page.limit() == null ? submodels.size() : Math.min(submodels.size(), start + page.limit());
+            return new Page<>(submodels.subList(start, end),
+                    end < submodels.size() ? Optional.of(String.valueOf(end)) : Optional.empty());
+        }
+    }
+
+    /** Handles every id and fails on every call with the given exception. */
+    public static class Failing implements SubmodelProvider {
+
+        private final RuntimeException failure;
+
+        public Failing(RuntimeException failure) {
+            this.failure = failure;
+        }
+
+        @Override
+        public boolean handles(String submodelId) {
+            return submodelId.startsWith("urn:test:failing:");
+        }
+
+        @Override
+        public Optional<Submodel> getSubmodel(String submodelId, RequestContext ctx) {
+            throw failure;
+        }
+
+        @Override
+        public Page<Submodel> listSubmodels(SubmodelFilter filter, PageRequest page, RequestContext ctx) {
+            throw failure;
+        }
+    }
+}
