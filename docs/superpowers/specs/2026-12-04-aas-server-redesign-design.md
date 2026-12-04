@@ -212,7 +212,7 @@ Example: `GET /resources/shells/{aasId}/submodels/{smId}/submodel-elements/{path
 
 1. The adapter builds the `RequestContext` and hands the request to the core.
 2. The core checks the method first (405/501 before any id is parsed), then decodes the ids from Base64URL (strict UTF-8; invalid text is 400). Malformed idShort paths and invalid modifiers are answered with 400.
-   Phase 2: idShort paths are read leniently (a key is any text without `.`, `[`, `]`, so `3abc` and `Name With Space` work and `$path` lists them); writes will use `IdShortPath.parseStrict` (spec regex). idShorts that cannot be written as a path (containing `.`, `[`, `]`) are left out of `$path`.
+   Phase 2: idShort paths are read leniently (a key is any text without `.`, `[`, `]`, so `3abc` and `Name With Space` work and `$path` lists them); writes will use `IdShortPath.parseStrict` (spec regex). idShorts that cannot be addressed are left out of `$path` (every listed path is readable): those that are empty or contain `.`, `[`, `]`, `/` or `\`, and top-level idShorts that equal a representation segment (`$value`, `$metadata`, `$reference`, `$path`, …), because the router reads such a segment as the representation.
 3. The shell is looked up; without the reference the answer is 404.
 4. The `SubmodelProvider` for `smId` returns the element, either itself or derived from the whole submodel.
 5. The core applies `level` and `extent` and serialises the response (§3.4).
@@ -350,7 +350,7 @@ Every phase is planned, implemented with reviews, merged into `main` with `--no-
 |---|---|
 | 1 | Extract `aas.core` from `aas.clients.core`, switch the clients over, replace `aas.clients.bom` with `aas.bom`. No behaviour change; all client tests stay green. Update `docs/clients/*` (imports, BOM) in the same merge, because SLM is migrating against the snapshot. **Done** (§2.1). |
 | 2 | `aas.server.core` + `aas.server.spring` (foundation): providers, `TypedSubmodelProvider`, `AasEndpoint`, read access to the Submodel Repository (elements, `$value`, `$metadata`, `$reference`, `$path`, `level`/`extent`, paging), errors, `/description`, base-path variables, AAS4J mapper, `RequestContext`, URL building. `/serialization` was pulled forward as JSON of submodels (part of SSP-002, which `/description` announces). **Done** (`docs/superpowers/plans/2026-12-04-server-phase2-core-submodels.md`). |
-| 3 | Shells and concept descriptions, read access: AAS Repository with superpaths, `submodelIdsOf`, `TypedShellProvider`, AAS Service form, Concept Description Repository, `/serialization` with shells, concept descriptions, XML and AASX. |
+| 3 | Shells and concept descriptions, read access: AAS Repository with superpaths, `submodelIdsOf`, `TypedShellProvider`, AAS Service form, Concept Description Repository, `/serialization` with shells, concept descriptions, XML and AASX. `RouteParser.isApiRoot`/`rootSince` must learn `shells`, `aas` and `concept-descriptions`, so that the overlap detection of `AasEndpoint` covers e.g. `/api` vs `/api/shells`. |
 | 4 | Optional capabilities: writing, operations (sync and SDK-provided async), attachments, thumbnails. |
 | 5 | `aas.server.remote`: `RemoteSubmodelProvider`, `RegistrySynchronizer`. |
 | 6 | OpenAPI groups. Move `SubmodelUtils` to `aas.model`, delete `aas.repositories` and the `aas.model` types only it used. Docs: `docs/server/README.md`, `docs/server/MIGRATION.md` (with the SLM mapping of §3.9 and the URL changes), `docs/server/MIGRATION-AGENT.md`, root README. |
