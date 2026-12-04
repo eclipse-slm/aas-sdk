@@ -182,6 +182,18 @@ class ConceptDescriptionRepositoryClientRequestTest {
     }
 
     @Test
+    void upsertPutFallbackOn404IsConceptDescriptionNotFound() {
+        wm.stubFor(post("/concept-descriptions").willReturn(conflict()));
+        wm.stubFor(put("/concept-descriptions/" + CD_ID_B64).willReturn(aResponse().withStatus(404)));
+
+        assertThatThrownBy(() -> client.upsertConceptDescription(conceptDescription(CD_ID, "a")))
+                .isInstanceOfSatisfying(ConceptDescriptionNotFoundException.class,
+                        e -> assertThat(e.getConceptDescriptionId()).isEqualTo(CD_ID));
+        assertThat(requestsInOrder()).containsExactly("POST /concept-descriptions",
+                "PUT /concept-descriptions/" + CD_ID_B64);
+    }
+
+    @Test
     void upsertReturnsTheServerRepresentationWhenPostCreates() {
         wm.stubFor(post("/concept-descriptions").willReturn(aResponse().withStatus(201)
                 .withHeader("Content-Type", "application/json")

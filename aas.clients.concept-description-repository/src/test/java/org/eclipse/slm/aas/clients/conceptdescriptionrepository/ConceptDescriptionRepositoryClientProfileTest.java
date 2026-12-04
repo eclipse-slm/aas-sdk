@@ -63,7 +63,35 @@ class ConceptDescriptionRepositoryClientProfileTest {
                 .hasMessageContaining("requires V3.1");
         assertThatThrownBy(() -> v30.getSignedConceptDescription(CD_ID))
                 .isInstanceOf(OperationNotSupportedByProfileException.class).hasMessageContaining("requires V3.2");
+        assertThatThrownBy(() -> v30.getRecentlyChangedConceptDescriptions(
+                ConceptDescriptionRecentChangesFilter.none(), PageRequest.unpaged()))
+                .isInstanceOf(OperationNotSupportedByProfileException.class).hasMessageContaining("requires V3.2");
         assertThat(v30.supports(ConceptDescriptionRepositoryOperation.POST_CONCEPT_DESCRIPTION)).isTrue();
+
+        var v31 = ConceptDescriptionRepositoryClient.builder(wm.baseUrl()).apiVersion(ApiVersion.V3_1).build();
+
+        assertThatThrownBy(() -> v31.getRecentlyChangedConceptDescriptions(
+                ConceptDescriptionRecentChangesFilter.none(), PageRequest.unpaged()))
+                .isInstanceOf(OperationNotSupportedByProfileException.class).hasMessageContaining("requires V3.2");
+        assertThatThrownBy(() -> v31.getSignedConceptDescription(CD_ID))
+                .isInstanceOf(OperationNotSupportedByProfileException.class).hasMessageContaining("requires V3.2");
+        wm.verify(0, anyRequestedFor(anyUrl()));
+    }
+
+    @Test
+    void nullArgumentsFailBeforeTheProfileCheck() {
+        var client = ConceptDescriptionRepositoryClient.builder(wm.baseUrl())
+                .profile(ConceptDescriptionRepositoryProfile.SSP_002_V3_1).build();
+
+        assertThatThrownBy(() -> client.getConceptDescription(null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> client.postConceptDescription(null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> client.putConceptDescription(null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> client.upsertConceptDescription(null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> client.deleteConceptDescription(null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> client.getAllConceptDescriptions(null, PageRequest.unpaged()))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> client.getRecentlyChangedConceptDescriptions(null, PageRequest.unpaged()))
+                .isInstanceOf(NullPointerException.class);
         wm.verify(0, anyRequestedFor(anyUrl()));
     }
 

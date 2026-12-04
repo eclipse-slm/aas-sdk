@@ -6,7 +6,9 @@ import org.eclipse.slm.aas.clients.core.http.IdEncoder;
 /**
  * Filter of {@code GET /concept-descriptions}. {@code null} components are not sent. References are sent as the
  * Base64URL of their JSON serialization, the form the spec ("UTF8-BASE64-URL-encoded") and BaSyx expect; they are
- * validated (type and at least one key) when the filter is created.
+ * validated (type and at least one key) when the filter is created. The filter keeps the given aas4j
+ * {@link Reference} objects, which are mutable: they are encoded when a request is sent, so changing a reference
+ * after creating the filter changes what later requests send (and may make them fail validation).
  *
  * <pre>{@code
  * var filter = ConceptDescriptionFilter.none().withIsCaseOf(eclassReference);

@@ -78,7 +78,11 @@ class ConceptDescriptionRepositoryClientIntegrationTest {
         var renamed = conceptDescription("A");
         renamed.setIdShort("Renamed");
         client.putConceptDescription(renamed);
-        client.upsertConceptDescription(renamed);
+        var upserted = conceptDescription("A");
+        upserted.setIdShort("Upserted");
+        assertThat(client.upsertConceptDescription(upserted).getIdShort()).isEqualTo("Upserted");
+        assertThat(client.getConceptDescription(prefix + "A").getIdShort()).isEqualTo("Upserted");
+        client.putConceptDescription(renamed);
         // milestone-15 does not create on PUT
         assertThatThrownBy(() -> client.putConceptDescription(conceptDescription("Missing")))
                 .isInstanceOfSatisfying(ConceptDescriptionNotFoundException.class,
