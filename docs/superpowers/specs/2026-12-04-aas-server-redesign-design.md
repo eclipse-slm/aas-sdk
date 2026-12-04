@@ -1,7 +1,7 @@
 # AAS Server Redesign — Design
 
 **Date:** 2026-12-04
-**Status:** Approved design; phase 1 implemented (`aas.core`, `aas.bom`; final list in §2.1)
+**Status:** Approved design; phases 1 and 2 implemented (phase 1: `aas.core`, `aas.bom`, final list in §2.1; phase 2: `aas.server.core`, `aas.server.spring` with the Submodel Repository read profile, notes in §3.2, §3.5 – §3.7 and §5)
 
 ## 1. Goal
 
@@ -95,7 +95,7 @@ Everything that touches Feign, HttpClient or the client builders stays in `aas.c
 | Modifiers | `modifier.Modifiers`, `modifier.ModifierChecks` (the whole class: it holds only the validation rules) |
 | Versions | `version.ApiVersion` |
 | Profiles | `profile.ProfileUri`, `ServiceProfile`, `ServiceOperation`, and the profile and operation enums of all nine services (`SubmodelService…`, `AasService…`, `SubmodelRepository…`, `AasRepository…`, `ConceptDescriptionRepository…`, `SubmodelRegistry…`, `AasRegistry…`, `AasDiscovery…`, `AasxFile…` `Profile`/`Operation`), with `SubmodelSuperpathProfile` and `AasSuperpathProfile` |
-| Paging | `paging.Page`, `PageRequest`, `PagingMetadata`, `PagedResultDto`, `Pages` |
+| Paging | `paging.Page`, `PageRequest`, `PagingMetadata`, `PagedResultDto`, `Pages`; since phase 2 `PagedValueResultDto` (writer of the `$value` list envelope, used by the server) |
 | Results | `error.Result`, `error.Message` (the specification's error body) |
 | Operations | `operation.OperationRequestValueOnly`, `OperationResultValueOnly`, `async.ExecutionState`, `async.BaseOperationResult` |
 | Attachments | `attachment.Attachment`, `AttachmentInfo` |
@@ -196,6 +196,7 @@ Without the capability, the endpoint answers 501 with a `Result` body.
   - the superpath check.
 - **Superpaths.** For `/shells/{aasId}/submodels/{smId}/…` the shell must exist and reference `smId`; otherwise the answer is 404, as the specification requires. The submodel is then resolved through the submodel providers.
 - **Lists** merge all providers. The cursor is opaque: Base64URL of "provider index + inner cursor".
+  Phase 2: `1:<index>:<B|N|S>:<inner>` (B: start the provider, N: its native cursor, S: SDK paging after the last id); element lists page over the top-level elements with `e:<offset>`; foreign cursors answer 400; without `limit` the whole list is returned.
 - **Inner cursors.**
   - A provider without native paging returns all entries; the SDK pages them itself, sorted by id.
   - A provider with native paging gets the `PageRequest` and returns its own cursor.
@@ -247,6 +248,7 @@ AasEndpoint.builder("/services/offerings/{offeringId}/versions")
   - Ids are encoded in Base64URL.
   - A missing path variable throws `IllegalArgumentException`, so no URL with a placeholder can leak out.
 - **External base URL:** from the request, honouring `X-Forwarded-*` through Spring's `ForwardedHeaderFilter`, or set per endpoint.
+  Phase 2: the adapter uses scheme, host, port (default ports omitted) and context path of the servlet request. With `server.forward-headers-strategy=framework`, `X-Forwarded-Proto/Host/Port` are applied; `X-Forwarded-Prefix` was not, so deployments behind a path-rewriting proxy set `externalBaseUrl`.
 
 ### 3.6 Errors
 
@@ -257,14 +259,17 @@ AasEndpoint.builder("/services/offerings/{offeringId}/versions")
   - `FAIL` (default): the whole list fails.
   - `SKIP_AND_LOG`: the failing provider is left out and a warning is logged. This matches what SLM gets today by filtering `null`.
 - **Error body.** Every error answer is the specification's `Result` with `messages` (`messageType`, `text`, `code`, `correlationId`, `timestamp`).
+- **Methods.** A method the specification defines for a path but the server does not serve answers 501; any other method 405 with `Allow` (`MethodNotAllowedException`). Routes of a later API version are unknown (404) on older endpoints. The Spring adapter never claims `OPTIONS` requests, so CORS pre-flight handling stays with Spring MVC and the application's CORS configuration.
 
 ### 3.7 Spring adapter (`aas.server.spring`)
 
 - **Routes.** Every `AasEndpoint` bean becomes routes through a dedicated `RouterFunction`/`HandlerMapping`. No controller subclasses, no `@RequestMapping` copies.
 - **RequestContext.**
   - `principal` comes from the `SecurityContext`, and `bearerToken` from `JwtAuthenticationToken`; Spring Security is optional.
+    Phase 2: `principal` is `ServerRequest.principal()`; `bearerToken` is read from any `AbstractOAuth2TokenAuthenticationToken` (JWT and opaque tokens) when `spring-security-oauth2-resource-server` is present.
   - Securing the endpoints stays with the application's security configuration.
 - **Auto-configuration** is active when the module is on the classpath. A component scan of `org.eclipse.slm.aas` is no longer needed.
+  Phase 2: `AasServerAutoConfiguration` registers one `RouterFunction` bean `aasRouterFunction` for all `AasEndpoint` beans of a servlet web application. Router functions take precedence over controllers, so a route matches only the API roots (`submodels`, `description`, `serialization`, `query`) below an endpoint's base path. Responses are written by the core with its own mapper, bypassing Spring's message converters.
 - **OpenAPI.** If springdoc is present, there is one group per endpoint with the paths, parameters and schemas actually served:
   - endpoints of missing capabilities are left out;
   - base-path variables are documented as path parameters.
@@ -331,8 +336,8 @@ Every phase is planned, implemented with reviews, merged into `main` with `--no-
 | Phase | Content |
 |---|---|
 | 1 | Extract `aas.core` from `aas.clients.core`, switch the clients over, replace `aas.clients.bom` with `aas.bom`. No behaviour change; all client tests stay green. Update `docs/clients/*` (imports, BOM) in the same merge, because SLM is migrating against the snapshot. **Done** (§2.1). |
-| 2 | `aas.server.core` + `aas.server.spring` (foundation): providers, `TypedSubmodelProvider`, `AasEndpoint`, read access to the Submodel Repository (elements, `$value`, `$metadata`, `$reference`, `$path`, `level`/`extent`, paging), errors, `/description`, base-path variables, AAS4J mapper, `RequestContext`, URL building. |
-| 3 | Shells and concept descriptions, read access: AAS Repository with superpaths, `submodelIdsOf`, `TypedShellProvider`, AAS Service form, Concept Description Repository, `/serialization`. |
+| 2 | `aas.server.core` + `aas.server.spring` (foundation): providers, `TypedSubmodelProvider`, `AasEndpoint`, read access to the Submodel Repository (elements, `$value`, `$metadata`, `$reference`, `$path`, `level`/`extent`, paging), errors, `/description`, base-path variables, AAS4J mapper, `RequestContext`, URL building. `/serialization` was pulled forward as JSON of submodels (part of SSP-002, which `/description` announces). **Done** (`docs/superpowers/plans/2026-12-04-server-phase2-core-submodels.md`). |
+| 3 | Shells and concept descriptions, read access: AAS Repository with superpaths, `submodelIdsOf`, `TypedShellProvider`, AAS Service form, Concept Description Repository, `/serialization` with shells, concept descriptions, XML and AASX. |
 | 4 | Optional capabilities: writing, operations (sync and SDK-provided async), attachments, thumbnails. |
 | 5 | `aas.server.remote`: `RemoteSubmodelProvider`, `RegistrySynchronizer`. |
 | 6 | OpenAPI groups. Move `SubmodelUtils` to `aas.model`, delete `aas.repositories` and the `aas.model` types only it used. Docs: `docs/server/README.md`, `docs/server/MIGRATION.md` (with the SLM mapping of §3.9 and the URL changes), `docs/server/MIGRATION-AGENT.md`, root README. |
