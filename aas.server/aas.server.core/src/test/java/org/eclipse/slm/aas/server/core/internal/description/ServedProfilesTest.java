@@ -1,5 +1,7 @@
 package org.eclipse.slm.aas.server.core.internal.description;
 
+import org.eclipse.slm.aas.core.profile.AasRepositoryProfile;
+import org.eclipse.slm.aas.core.profile.AasServiceProfile;
 import org.eclipse.slm.aas.core.profile.SubmodelRepositoryProfile;
 import org.eclipse.slm.aas.core.version.ApiVersion;
 import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
@@ -20,5 +22,22 @@ class ServedProfilesTest {
                 .containsExactly(SubmodelRepositoryProfile.of(version, "SSP-002").orElseThrow());
         assertThat(ServedProfiles.uris(endpoint)).containsExactly("https://admin-shell.io/aas/API/"
                 + version.major() + "/" + version.minor() + "/SubmodelRepositoryServiceSpecification/SSP-002");
+    }
+
+    @ParameterizedTest
+    @EnumSource(ApiVersion.class)
+    void shellsAndTheAasServiceFormAnnounceTheirReadProfilesAndConceptDescriptionsNone(ApiVersion version) {
+        var endpoint = AasEndpoint.builder("/api").apiVersion(version).shells(new TestProviders.FixedShells())
+                .submodels(new TestProviders.Fixed()).conceptDescriptions(new TestProviders.FixedConceptDescriptions())
+                .aasService("urn:aas:1").build();
+        var conceptDescriptionsOnly = AasEndpoint.builder("/api").apiVersion(version)
+                .conceptDescriptions(new TestProviders.FixedConceptDescriptions()).build();
+
+        assertThat(ServedProfiles.of(endpoint)).containsExactly(AasRepositoryProfile.of(version, "SSP-002").orElseThrow(),
+                AasServiceProfile.of(version, "SSP-002").orElseThrow(),
+                SubmodelRepositoryProfile.of(version, "SSP-002").orElseThrow());
+        assertThat(ServedProfiles.uris(endpoint).getFirst()).isEqualTo("https://admin-shell.io/aas/API/"
+                + version.major() + "/" + version.minor() + "/AssetAdministrationShellRepositoryServiceSpecification/SSP-002");
+        assertThat(ServedProfiles.of(conceptDescriptionsOnly)).isEmpty();
     }
 }
