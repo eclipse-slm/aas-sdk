@@ -94,19 +94,10 @@ class SubmodelRepositoryClientQueryTest {
         var path = "/submodels/" + SUBMODEL_ID_B64 + "/$signed";
         wm.stubFor(get(path).willReturn(aResponse().withStatus(200).withHeader("Content-Type", "text/plain")
                 .withBody("eyJhbGciOiJFUzI1NiJ9.eyJpZCI6InVybjp4In0.c2ln")));
-        wm.stubFor(put(path).willReturn(noContent()));
-        wm.stubFor(patch(urlEqualTo(path)).willReturn(noContent()));
-        wm.stubFor(delete(path).willReturn(noContent()));
 
         assertThat(client.getSignedSubmodel(SUBMODEL_ID)).isEqualTo("eyJhbGciOiJFUzI1NiJ9.eyJpZCI6InVybjp4In0.c2ln");
-        client.putSignedSubmodel(submodel(SUBMODEL_ID, "a"));
-        client.patchSignedSubmodel(submodel(SUBMODEL_ID, "b"));
-        client.deleteSignedSubmodel(SUBMODEL_ID);
 
         wm.verify(getRequestedFor(urlEqualTo(path)).withHeader("Accept", equalTo("text/plain")));
-        wm.verify(putRequestedFor(urlEqualTo(path)).withRequestBody(matchingJsonPath("$.idShort", equalTo("a"))));
-        wm.verify(patchRequestedFor(urlEqualTo(path)).withRequestBody(matchingJsonPath("$.idShort", equalTo("b"))));
-        wm.verify(deleteRequestedFor(urlEqualTo(path)));
     }
 
     @Test
@@ -114,15 +105,9 @@ class SubmodelRepositoryClientQueryTest {
         // 404 may mean "endpoint not supported" (e.g. BaSyx milestone-15), not necessarily "no such submodel"
         wm.stubFor(any(urlPathMatching("/submodels/.*/\\$signed")).willReturn(aResponse().withStatus(404)));
 
-        for (ThrowingCallable call : List.<ThrowingCallable>of(
-                () -> client.getSignedSubmodel(SUBMODEL_ID),
-                () -> client.putSignedSubmodel(submodel(SUBMODEL_ID, "a")),
-                () -> client.patchSignedSubmodel(submodel(SUBMODEL_ID, "a")),
-                () -> client.deleteSignedSubmodel(SUBMODEL_ID))) {
-            assertThatThrownBy(call).isInstanceOf(NotFoundException.class)
-                    .isNotInstanceOf(SubmodelNotFoundException.class);
-        }
-        wm.verify(4, anyRequestedFor(urlPathMatching("/submodels/.*/\\$signed")));
+        assertThatThrownBy(() -> client.getSignedSubmodel(SUBMODEL_ID)).isInstanceOf(NotFoundException.class)
+                .isNotInstanceOf(SubmodelNotFoundException.class);
+        wm.verify(1, anyRequestedFor(urlPathMatching("/submodels/.*/\\$signed")));
     }
 
     @Test

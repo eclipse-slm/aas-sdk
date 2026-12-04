@@ -539,7 +539,8 @@ public class SubmodelRepositoryClient extends AbstractAasClient {
 
     /**
      * Returns the submodel as a signed JSON Web Signature in compact serialization
-     * ({@code GET /submodels/{id}/$signed}). The client does not verify the signature. Requires SSP-006, V3.2+.
+     * ({@code GET /submodels/{id}/$signed}). The client does not verify the signature. Requires SSP-006, V3.2+ (the profile has only
+     * this operation, no PUT, PATCH or DELETE on {@code $signed}).
      *
      * <p>A 404 is thrown as a plain {@link NotFoundException}, not as {@link SubmodelNotFoundException}: it may
      * mean that the submodel does not exist, but also that the server does not implement this endpoint (BaSyx
@@ -556,66 +557,6 @@ public class SubmodelRepositoryClient extends AbstractAasClient {
         var encoded = IdEncoder.encode(checkId(submodelId));
         require(GET_SUBMODEL_BY_ID_SIGNED);
         return api.getSubmodelByIdSigned(encoded);
-    }
-
-    /**
-     * Replaces a submodel through the Signature profile ({@code PUT /submodels/{id}/$signed}; the body is a plain
-     * JSON submodel). Requires SSP-006, V3.2+.
-     *
-     * <p>A 404 is thrown as a plain {@link NotFoundException}, not as {@link SubmodelNotFoundException}: it may
-     * mean that the submodel does not exist, but also that the server does not implement this endpoint (BaSyx
-     * milestone-15 answers 404 for every {@code $signed} request).
-     *
-     * @param submodel the new submodel; its id selects the submodel to replace
-     * @throws NotFoundException                       on 404 (see above)
-     * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP errors
-     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
-     */
-    public void putSignedSubmodel(Submodel submodel) {
-        var id = checkId(Objects.requireNonNull(submodel, "submodel").getId());
-        require(PUT_SUBMODEL_BY_ID_SIGNED);
-        api.putSubmodelByIdSigned(IdEncoder.encode(id), submodel);
-    }
-
-    /**
-     * Updates a submodel through the Signature profile ({@code PATCH /submodels/{id}/$signed}). Requires SSP-006,
-     * V3.2+. The spec's optional {@code level} parameter of this request is not modelled (never sent).
-     *
-     * <p>A 404 is thrown as a plain {@link NotFoundException}, not as {@link SubmodelNotFoundException}: it may
-     * mean that the submodel does not exist, but also that the server does not implement this endpoint (BaSyx
-     * milestone-15 answers 404 for every {@code $signed} request).
-     *
-     * @param submodel the changes; its id selects the submodel to update
-     * @throws NotFoundException                       on 404 (see above)
-     * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP errors
-     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
-     */
-    public void patchSignedSubmodel(Submodel submodel) {
-        var id = checkId(Objects.requireNonNull(submodel, "submodel").getId());
-        require(PATCH_SUBMODEL_BY_ID_SIGNED);
-        api.patchSubmodelByIdSigned(IdEncoder.encode(id), submodel);
-    }
-
-    /**
-     * Deletes a submodel through the Signature profile ({@code DELETE /submodels/{id}/$signed}). Requires SSP-006,
-     * V3.2+.
-     *
-     * <p>A 404 is thrown as a plain {@link NotFoundException}, not as {@link SubmodelNotFoundException}: it may
-     * mean that the submodel does not exist, but also that the server does not implement this endpoint (BaSyx
-     * milestone-15 answers 404 for every {@code $signed} request).
-     *
-     * @param submodelId identifier of the submodel (not encoded)
-     * @throws NotFoundException                       on 404 (see above)
-     * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP errors
-     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
-     */
-    public void deleteSignedSubmodel(String submodelId) {
-        var encoded = IdEncoder.encode(checkId(submodelId));
-        require(DELETE_SUBMODEL_BY_ID_SIGNED);
-        api.deleteSubmodelByIdSigned(encoded);
     }
 
     // --- History (SSP-007, V3.2) ------------------------------------------------------------------

@@ -14,6 +14,11 @@ import static org.eclipse.slm.aas.core.profile.SubmodelServiceOperation.*;
  * also has are Submodel Service operations (see {@link SubmodelServiceOperation}), e.g. as exposed by the
  * SDK's {@code SubmodelRepositoryClient.submodel(String)}. {@code GET /description} is always allowed and therefore not
  * listed.
+ *
+ * <p>The V3.2 tables follow the published OpenAPI files of
+ * {@code github.com/admin-shell-io/aas-specs-api} ({@code V3.2_SSP-00x.yaml}; tags v3.2.0 and v3.2.1 and
+ * {@code main} are identical), not SwaggerHub: there {@code $recent-changes} is also part of Read, Template and
+ * Read Template, and the Signature profile has only {@code GET $signed}.
  */
 public enum SubmodelRepositoryOperation implements ServiceOperation {
 
@@ -29,14 +34,8 @@ public enum SubmodelRepositoryOperation implements ServiceOperation {
     QUERY_SUBMODELS(ApiVersion.V3_1),
     /** GET /submodels/$recent-changes (Full profile, V3.2). */
     GET_ALL_SUBMODEL_RECENT_CHANGES(ApiVersion.V3_2),
-    /** GET /submodels/{id}/$signed (Signature profile). */
+    /** GET /submodels/{id}/$signed (Signature profile; the only operation of that profile). */
     GET_SUBMODEL_BY_ID_SIGNED(ApiVersion.V3_2),
-    /** PUT /submodels/{id}/$signed (Signature profile). */
-    PUT_SUBMODEL_BY_ID_SIGNED(ApiVersion.V3_2),
-    /** PATCH /submodels/{id}/$signed (Signature profile). */
-    PATCH_SUBMODEL_BY_ID_SIGNED(ApiVersion.V3_2),
-    /** DELETE /submodels/{id}/$signed (Signature profile). */
-    DELETE_SUBMODEL_BY_ID_SIGNED(ApiVersion.V3_2),
     /** GET /submodels/{id}/$history (History profile). */
     GET_SUBMODEL_BY_ID_AND_DATE(ApiVersion.V3_2);
 
@@ -48,28 +47,37 @@ public enum SubmodelRepositoryOperation implements ServiceOperation {
     /** SSP-001 Full, V3.2: adds GET /submodels/$recent-changes. */
     static final Set<SubmodelRepositoryOperation> FULL_V3_2 = with(FULL, GET_ALL_SUBMODEL_RECENT_CHANGES);
 
-    /** SSP-002 Read. */
+    /** SSP-002 Read, V3.0 and V3.1. */
     static final Set<SubmodelRepositoryOperation> READ = Collections.unmodifiableSet(EnumSet.of(
             GET_ALL_SUBMODELS, GET_ALL_SUBMODELS_METADATA, GET_ALL_SUBMODELS_VALUE_ONLY, GET_ALL_SUBMODELS_REFERENCE,
             GET_ALL_SUBMODELS_PATH, GENERATE_SERIALIZATION_BY_IDS));
 
-    /** SSP-003 Template: no {@code $reference} and {@code $path} of all submodels. */
+    /** SSP-002 Read, V3.2: adds GET /submodels/$recent-changes. */
+    static final Set<SubmodelRepositoryOperation> READ_V3_2 = with(READ, GET_ALL_SUBMODEL_RECENT_CHANGES);
+
+    /** SSP-003 Template, V3.0 and V3.1: no {@code $reference} and {@code $path} of all submodels. */
     static final Set<SubmodelRepositoryOperation> TEMPLATE = Collections.unmodifiableSet(EnumSet.of(
             GET_ALL_SUBMODELS, GET_ALL_SUBMODELS_METADATA, GET_ALL_SUBMODELS_VALUE_ONLY, POST_SUBMODEL,
             DELETE_SUBMODEL_BY_ID, GENERATE_SERIALIZATION_BY_IDS));
 
-    /** SSP-004 Read Template. */
+    /** SSP-003 Template, V3.2: adds GET /submodels/$recent-changes. */
+    static final Set<SubmodelRepositoryOperation> TEMPLATE_V3_2 = with(TEMPLATE, GET_ALL_SUBMODEL_RECENT_CHANGES);
+
+    /** SSP-004 Read Template, V3.0 and V3.1. */
     static final Set<SubmodelRepositoryOperation> READ_TEMPLATE = Collections.unmodifiableSet(EnumSet.of(
             GET_ALL_SUBMODELS, GET_ALL_SUBMODELS_METADATA, GET_ALL_SUBMODELS_VALUE_ONLY,
             GENERATE_SERIALIZATION_BY_IDS));
 
+    /** SSP-004 Read Template, V3.2: adds GET /submodels/$recent-changes. */
+    static final Set<SubmodelRepositoryOperation> READ_TEMPLATE_V3_2 =
+            with(READ_TEMPLATE, GET_ALL_SUBMODEL_RECENT_CHANGES);
+
     /** SSP-005 Query (V3.1+). */
     static final Set<SubmodelRepositoryOperation> QUERY = Collections.unmodifiableSet(EnumSet.of(QUERY_SUBMODELS));
 
-    /** SSP-006 Signature (V3.2). */
+    /** SSP-006 Signature (V3.2): only GET {@code $signed}. */
     static final Set<SubmodelRepositoryOperation> SIGNATURE = Collections.unmodifiableSet(EnumSet.of(
-            GET_SUBMODEL_BY_ID_SIGNED, PUT_SUBMODEL_BY_ID_SIGNED, PATCH_SUBMODEL_BY_ID_SIGNED,
-            DELETE_SUBMODEL_BY_ID_SIGNED));
+            GET_SUBMODEL_BY_ID_SIGNED));
 
     /** SSP-007 History (V3.2). */
     static final Set<SubmodelRepositoryOperation> HISTORY = Collections.unmodifiableSet(EnumSet.of(
