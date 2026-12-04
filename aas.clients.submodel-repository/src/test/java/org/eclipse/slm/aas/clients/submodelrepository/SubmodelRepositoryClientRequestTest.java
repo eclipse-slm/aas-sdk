@@ -1,5 +1,6 @@
 package org.eclipse.slm.aas.clients.submodelrepository;
 
+import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
 import org.eclipse.slm.aas.clients.core.auth.BearerTokenAuthRequestInterceptor;
@@ -18,6 +19,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
@@ -92,7 +95,7 @@ class SubmodelRepositoryClientRequestTest {
 
         var metadata = client.getAllSubmodelsMetadata(filter, PageRequest.of(2));
         var values = client.getAllSubmodelsValue(filter, PageRequest.unpaged(), Modifiers.of(Level.CORE));
-        var references = client.getAllSubmodelsReference(filter, PageRequest.unpaged());
+        var references = client.getAllSubmodelsReference(filter, PageRequest.unpaged(), Modifiers.of(Level.CORE));
         var paths = client.getAllSubmodelsPath(filter, PageRequest.unpaged(), Modifiers.of(Level.DEEP));
 
         assertThat(metadata.items()).extracting(Submodel::getId).containsExactly(SUBMODEL_ID);
@@ -102,8 +105,31 @@ class SubmodelRepositoryClientRequestTest {
         assertThat(paths.items()).containsExactly("Temp", "Coll.P");
         wm.verify(getRequestedFor(urlEqualTo("/submodels/$metadata?idShort=a&limit=2")));
         wm.verify(getRequestedFor(urlEqualTo("/submodels/$value?idShort=a&level=core")));
-        wm.verify(getRequestedFor(urlEqualTo("/submodels/$reference?idShort=a")));
+        wm.verify(getRequestedFor(urlEqualTo("/submodels/$reference?idShort=a&level=core")));
         wm.verify(getRequestedFor(urlEqualTo("/submodels/$path?idShort=a&level=deep")));
+    }
+
+    @Test
+    void referencePageWithoutModifiersSendsNoLevelAndRejectsExtent() {
+        wm.stubFor(get(urlPathEqualTo("/submodels/$reference")).willReturn(okJson(page(null))));
+
+        client.getAllSubmodelsReference(SubmodelFilter.none(), PageRequest.of(3));
+
+        wm.verify(getRequestedFor(urlEqualTo("/submodels/$reference?limit=3")));
+        assertThatThrownBy(() -> client.getAllSubmodelsReference(SubmodelFilter.none(), PageRequest.unpaged(),
+                Modifiers.of(Extent.WITH_BLOB_VALUE))).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("GET /submodels/$reference").hasMessageContaining("extent");
+        wm.verify(1, anyRequestedFor(anyUrl()));
+    }
+
+    @Test
+    void filterEncodesIdShortWithSpaceAndAmpersand() {
+        wm.stubFor(get(urlPathEqualTo("/submodels")).willReturn(okJson(page(null))));
+
+        client.getAllSubmodels(SubmodelFilter.none().withIdShort("a b&c"), PageRequest.unpaged());
+
+        wm.verify(getRequestedFor(urlEqualTo("/submodels?idShort=a%20b%26c"))
+                .withQueryParam("idShort", equalTo("a b&c")));
     }
 
     @Test
@@ -176,16 +202,49 @@ class SubmodelRepositoryClientRequestTest {
     }
 
     @Test
-    void upsertPostsAndFallsBackToPutOnConflict() {
-        wm.stubFor(post("/submodels").willReturn(aResponse().withStatus(409)
-                .withHeader("Content-Type", "application/json")
-                .withBody("[{\"code\":409,\"messageType\":\"Error\",\"text\":\"duplicate\"}]")));
+    void upsertPostsOnceAndFallsBackToPutOnConflict() {
+        wm.stubFor(post("/submodels").willReturn(conflict()));
         wm.stubFor(put("/submodels/" + SUBMODEL_ID_B64).willReturn(noContent()));
         var submodel = submodel(SUBMODEL_ID, "a");
 
         assertThat(client.upsertSubmodel(submodel)).isSameAs(submodel);
-        assertThatThrownBy(() -> client.postSubmodel(submodel)).isInstanceOf(ConflictException.class);
-        wm.verify(putRequestedFor(urlEqualTo("/submodels/" + SUBMODEL_ID_B64)));
+
+        assertThat(requestsInOrder()).containsExactly("POST /submodels", "PUT /submodels/" + SUBMODEL_ID_B64);
+        wm.verify(1, postRequestedFor(urlEqualTo("/submodels")));
+        wm.verify(1, putRequestedFor(urlEqualTo("/submodels/" + SUBMODEL_ID_B64))
+                .withHeader("Content-Type", containing("application/json"))
+                .withRequestBody(matchingJsonPath("$.id", equalTo(SUBMODEL_ID)))
+                .withRequestBody(matchingJsonPath("$.idShort", equalTo("a"))));
+    }
+
+    @Test
+    void upsertReturnsTheServerRepresentationWhenPostCreates() {
+        wm.stubFor(post("/submodels").willReturn(aResponse().withStatus(201)
+                .withHeader("Content-Type", "application/json").withBody(submodelJson(SUBMODEL_ID, "fromServer"))));
+
+        assertThat(client.upsertSubmodel(submodel(SUBMODEL_ID, "a")).getIdShort()).isEqualTo("fromServer");
+        wm.verify(0, putRequestedFor(anyUrl()));
+    }
+
+    @Test
+    void postOfAnExistingSubmodelIsConflict() {
+        wm.stubFor(post("/submodels").willReturn(conflict()));
+
+        assertThatThrownBy(() -> client.postSubmodel(submodel(SUBMODEL_ID, "a")))
+                .isInstanceOf(ConflictException.class);
+        wm.verify(0, putRequestedFor(anyUrl()));
+    }
+
+    private static ResponseDefinitionBuilder conflict() {
+        return aResponse().withStatus(409).withHeader("Content-Type", "application/json")
+                .withBody("[{\"code\":409,\"messageType\":\"Error\",\"text\":\"duplicate\"}]");
+    }
+
+    /** Method and URL of every request, oldest first. */
+    private static List<String> requestsInOrder() {
+        var events = new ArrayList<>(wm.getAllServeEvents());
+        Collections.reverse(events); // WireMock lists the newest first
+        return events.stream().map(e -> e.getRequest().getMethod() + " " + e.getRequest().getUrl()).toList();
     }
 
     @Test

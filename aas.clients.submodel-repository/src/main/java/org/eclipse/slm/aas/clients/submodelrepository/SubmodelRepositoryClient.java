@@ -395,11 +395,28 @@ public class SubmodelRepositoryClient extends AbstractAasClient {
      * @throws AasClientException                      on HTTP or transport errors
      */
     public Page<Reference> getAllSubmodelsReference(SubmodelFilter filter, PageRequest pageRequest) {
+        return getAllSubmodelsReference(filter, pageRequest, Modifiers.defaults());
+    }
+
+    /**
+     * Like {@link #getAllSubmodelsReference(SubmodelFilter, PageRequest)}, with {@code level}.
+     *
+     * @param filter      semantic id and idShort; {@link SubmodelFilter#none()} for all
+     * @param pageRequest page size and cursor; use {@link PageRequest#unpaged()} for server defaults
+     * @param modifiers   level only; {@code extent} is rejected
+     * @return the page, including the cursor of the next page if there is one
+     * @throws IllegalArgumentException                if {@code extent} is set
+     * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
+     * @throws AasClientException                      on HTTP or transport errors
+     */
+    public Page<Reference> getAllSubmodelsReference(SubmodelFilter filter, PageRequest pageRequest,
+                                                    Modifiers modifiers) {
         Objects.requireNonNull(filter, "filter");
         Objects.requireNonNull(pageRequest, "pageRequest");
+        ModifierChecks.check(modifiers, "GET /submodels/$reference", ALL_LEVELS, false);
         require(GET_ALL_SUBMODELS_REFERENCE);
         return api.getAllSubmodelsReference(semanticIdParam(filter.semanticId()), filter.idShort(),
-                pageRequest.limit(), pageRequest.cursor()).toPage();
+                pageRequest.limit(), pageRequest.cursor(), modifiers.levelParameter()).toPage();
     }
 
     /**
@@ -498,70 +515,77 @@ public class SubmodelRepositoryClient extends AbstractAasClient {
      * Returns the submodel as a signed JSON Web Signature in compact serialization
      * ({@code GET /submodels/{id}/$signed}). The client does not verify the signature. Requires SSP-006, V3.2+.
      *
+     * <p>A 404 is thrown as a plain {@link NotFoundException}, not as {@link SubmodelNotFoundException}: it may
+     * mean that the submodel does not exist, but also that the server does not implement this endpoint (BaSyx
+     * milestone-15 answers 404 for every {@code $signed} request).
+     *
      * @param submodelId identifier of the submodel (not encoded)
      * @return the JWS as sent by the server
-     * @throws SubmodelNotFoundException               on 404
+     * @throws NotFoundException                       on 404 (see above)
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
      * @throws AasClientException                      on other HTTP or transport errors
      */
     public String getSignedSubmodel(String submodelId) {
         var encoded = IdEncoder.encode(checkId(submodelId));
         require(GET_SUBMODEL_BY_ID_SIGNED);
-        return onSubmodel(submodelId, () -> api.getSubmodelByIdSigned(encoded));
+        return api.getSubmodelByIdSigned(encoded);
     }
 
     /**
      * Replaces a submodel through the Signature profile ({@code PUT /submodels/{id}/$signed}; the body is a plain
      * JSON submodel). Requires SSP-006, V3.2+.
      *
+     * <p>A 404 is thrown as a plain {@link NotFoundException}, not as {@link SubmodelNotFoundException}: it may
+     * mean that the submodel does not exist, but also that the server does not implement this endpoint (BaSyx
+     * milestone-15 answers 404 for every {@code $signed} request).
+     *
      * @param submodel the new submodel; its id selects the submodel to replace
-     * @throws SubmodelNotFoundException               on 404
+     * @throws NotFoundException                       on 404 (see above)
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
      * @throws AasClientException                      on other HTTP or transport errors
      */
     public void putSignedSubmodel(Submodel submodel) {
         var id = checkId(Objects.requireNonNull(submodel, "submodel").getId());
         require(PUT_SUBMODEL_BY_ID_SIGNED);
-        onSubmodel(id, () -> {
-            api.putSubmodelByIdSigned(IdEncoder.encode(id), submodel);
-            return null;
-        });
+        api.putSubmodelByIdSigned(IdEncoder.encode(id), submodel);
     }
 
     /**
      * Updates a submodel through the Signature profile ({@code PATCH /submodels/{id}/$signed}). Requires SSP-006,
-     * V3.2+.
+     * V3.2+. The spec's optional {@code level} parameter of this request is not modelled (never sent).
+     *
+     * <p>A 404 is thrown as a plain {@link NotFoundException}, not as {@link SubmodelNotFoundException}: it may
+     * mean that the submodel does not exist, but also that the server does not implement this endpoint (BaSyx
+     * milestone-15 answers 404 for every {@code $signed} request).
      *
      * @param submodel the changes; its id selects the submodel to update
-     * @throws SubmodelNotFoundException               on 404
+     * @throws NotFoundException                       on 404 (see above)
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
      * @throws AasClientException                      on other HTTP or transport errors
      */
     public void patchSignedSubmodel(Submodel submodel) {
         var id = checkId(Objects.requireNonNull(submodel, "submodel").getId());
         require(PATCH_SUBMODEL_BY_ID_SIGNED);
-        onSubmodel(id, () -> {
-            api.patchSubmodelByIdSigned(IdEncoder.encode(id), submodel);
-            return null;
-        });
+        api.patchSubmodelByIdSigned(IdEncoder.encode(id), submodel);
     }
 
     /**
      * Deletes a submodel through the Signature profile ({@code DELETE /submodels/{id}/$signed}). Requires SSP-006,
      * V3.2+.
      *
+     * <p>A 404 is thrown as a plain {@link NotFoundException}, not as {@link SubmodelNotFoundException}: it may
+     * mean that the submodel does not exist, but also that the server does not implement this endpoint (BaSyx
+     * milestone-15 answers 404 for every {@code $signed} request).
+     *
      * @param submodelId identifier of the submodel (not encoded)
-     * @throws SubmodelNotFoundException               on 404
+     * @throws NotFoundException                       on 404 (see above)
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
      * @throws AasClientException                      on other HTTP or transport errors
      */
     public void deleteSignedSubmodel(String submodelId) {
         var encoded = IdEncoder.encode(checkId(submodelId));
         require(DELETE_SUBMODEL_BY_ID_SIGNED);
-        onSubmodel(submodelId, () -> {
-            api.deleteSubmodelByIdSigned(encoded);
-            return null;
-        });
+        api.deleteSubmodelByIdSigned(encoded);
     }
 
     // --- History (SSP-007, V3.2) ------------------------------------------------------------------
@@ -569,10 +593,14 @@ public class SubmodelRepositoryClient extends AbstractAasClient {
     /**
      * Returns the submodel as it was at {@code date} ({@code GET /submodels/{id}/$history}). Requires SSP-007, V3.2+.
      *
+     * <p>A 404 is thrown as a plain {@link NotFoundException}, not as {@link SubmodelNotFoundException}: it may
+     * mean that the submodel does not exist, that it has no version at {@code date}, or that the server does not
+     * implement this endpoint (BaSyx milestone-15 answers 404 for every {@code $history} request).
+     *
      * @param submodelId identifier of the submodel (not encoded)
      * @param date       the point in time
      * @return the submodel at that time
-     * @throws SubmodelNotFoundException               on 404
+     * @throws NotFoundException                       on 404 (see above)
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
      * @throws AasClientException                      on other HTTP or transport errors
      */
@@ -583,11 +611,15 @@ public class SubmodelRepositoryClient extends AbstractAasClient {
     /**
      * Like {@link #getSubmodelAtDate(String, Instant)}, with {@code level} and {@code extent}.
      *
+     * <p>A 404 is thrown as a plain {@link NotFoundException}, not as {@link SubmodelNotFoundException}: it may
+     * mean that the submodel does not exist, that it has no version at {@code date}, or that the server does not
+     * implement this endpoint (BaSyx milestone-15 answers 404 for every {@code $history} request).
+     *
      * @param submodelId identifier of the submodel (not encoded)
      * @param date       the point in time
      * @param modifiers  level and extent; both are allowed
      * @return the submodel at that time
-     * @throws SubmodelNotFoundException               on 404
+     * @throws NotFoundException                       on 404 (see above)
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
      * @throws AasClientException                      on other HTTP or transport errors
      */
@@ -596,8 +628,8 @@ public class SubmodelRepositoryClient extends AbstractAasClient {
         Objects.requireNonNull(date, "date");
         ModifierChecks.check(modifiers, "GET /submodels/{id}/$history", ALL_LEVELS, true);
         require(GET_SUBMODEL_BY_ID_AND_DATE);
-        return onSubmodel(submodelId, () -> api.getSubmodelByIdAndDate(encoded, date.toString(),
-                modifiers.levelParameter(), modifiers.extentParameter()));
+        return api.getSubmodelByIdAndDate(encoded, date.toString(), modifiers.levelParameter(),
+                modifiers.extentParameter());
     }
 
     // --- Serialization ----------------------------------------------------------------------------

@@ -42,11 +42,13 @@ interface SubmodelRepositoryApi {
                                                      @Param("level") String level,
                                                      @Param("extent") String extent);
 
-    @RequestLine("GET /submodels/$reference?semanticId={semanticId}&idShort={idShort}&limit={limit}&cursor={cursor}")
+    @RequestLine("GET /submodels/$reference?semanticId={semanticId}&idShort={idShort}&limit={limit}&cursor={cursor}"
+            + "&level={level}")
     PagedResultDto<Reference> getAllSubmodelsReference(@Param("semanticId") String semanticId,
                                                        @Param("idShort") String idShort,
                                                        @Param("limit") Integer limit,
-                                                       @Param("cursor") String cursor);
+                                                       @Param("cursor") String cursor,
+                                                       @Param("level") String level);
 
     @RequestLine("GET /submodels/$path?semanticId={semanticId}&idShort={idShort}&limit={limit}&cursor={cursor}"
             + "&level={level}")

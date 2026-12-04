@@ -3,8 +3,19 @@ package org.eclipse.slm.aas.clients.submodelrepository;
 import org.eclipse.slm.aas.clients.core.error.NotFoundException;
 
 /**
- * Thrown when the repository answers 404 for an operation addressing one submodel by id (get, put, delete, or the
- * PUT fallback of upsert). Carries the requested submodel id. Operations of the bound client returned by
+ * Thrown when the repository answers 404 to a request that addresses one submodel by id. Carries the requested
+ * submodel id. Exactly these methods of {@link SubmodelRepositoryClient} throw it:
+ * <ul>
+ *   <li>{@link SubmodelRepositoryClient#getSubmodel(String)} and
+ *       {@link SubmodelRepositoryClient#getSubmodel(String, org.eclipse.slm.aas.clients.core.modifier.Modifiers)}</li>
+ *   <li>{@link SubmodelRepositoryClient#putSubmodel(org.eclipse.digitaltwin.aas4j.v3.model.Submodel)}</li>
+ *   <li>{@link SubmodelRepositoryClient#deleteSubmodel(String)}</li>
+ *   <li>{@link SubmodelRepositoryClient#upsertSubmodel(org.eclipse.digitaltwin.aas4j.v3.model.Submodel)} (PUT
+ *       fallback)</li>
+ * </ul>
+ * {@link SubmodelRepositoryClient#findSubmodel(String)} turns it into an empty result. The {@code $signed} and
+ * {@code $history} methods throw a plain {@link NotFoundException}, because there a 404 may also mean "endpoint not
+ * supported" or "no version at that date". Operations of the bound client returned by
  * {@link SubmodelRepositoryClient#submodel(String)} throw the Submodel Service exceptions instead.
  */
 public class SubmodelNotFoundException extends NotFoundException {

@@ -11,6 +11,9 @@ import org.springframework.stereotype.Component;
 /**
  * Spring entry point. The URL comes from the discovery service {@code submodel-repository}
  * (optional metadata {@code path}) or the property {@code aas.submodel-repository.url}.
+ *
+ * <p>For a submodel found in a registry (the old static {@code FromSubmodelDescriptor}) use
+ * {@link org.eclipse.slm.aas.clients.submodelservice.SubmodelEndpoints#forDescriptor SubmodelEndpoints}.
  */
 @Component
 public class SubmodelRepositoryClientFactory {

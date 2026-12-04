@@ -65,6 +65,19 @@ class SubmodelRepositoryClientProfileTest {
     }
 
     @Test
+    void upsertUnderTemplateProfilePassesBothChecks() {
+        wm.stubFor(post("/submodels").willReturn(aResponse().withStatus(409)));
+        wm.stubFor(put("/submodels/" + SUBMODEL_ID_B64).willReturn(noContent()));
+        var client = SubmodelRepositoryClient.builder(wm.baseUrl())
+                .profile(SubmodelRepositoryProfile.SSP_003_V3_0).build();
+        var submodel = submodel(SUBMODEL_ID, "a");
+
+        assertThat(client.upsertSubmodel(submodel)).isSameAs(submodel);
+        wm.verify(1, postRequestedFor(urlEqualTo("/submodels")));
+        wm.verify(1, putRequestedFor(urlEqualTo("/submodels/" + SUBMODEL_ID_B64)));
+    }
+
+    @Test
     void queryOnlyProfileOffersNothingBelowTheSubmodel() {
         var client = SubmodelRepositoryClient.builder(wm.baseUrl())
                 .profile(SubmodelRepositoryProfile.SSP_005_V3_2).build();

@@ -2,15 +2,18 @@ package org.eclipse.slm.aas.clients.submodelrepository;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
+import org.eclipse.slm.aas.clients.core.error.NotFoundException;
 import org.eclipse.slm.aas.clients.core.modifier.Modifiers;
 import org.eclipse.slm.aas.clients.core.modifier.Modifiers.Level;
 import org.eclipse.slm.aas.clients.core.paging.PageRequest;
 import org.eclipse.slm.aas.clients.core.query.AasQuery;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
 import java.time.Instant;
+import java.util.List;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
@@ -107,7 +110,23 @@ class SubmodelRepositoryClientQueryTest {
     }
 
     @Test
-    void historySendsDateAndModifiersAndMapsNotFound() {
+    void notFoundOnSignedEndpointsStaysPlainNotFound() {
+        // 404 may mean "endpoint not supported" (e.g. BaSyx milestone-15), not necessarily "no such submodel"
+        wm.stubFor(any(urlPathMatching("/submodels/.*/\\$signed")).willReturn(aResponse().withStatus(404)));
+
+        for (ThrowingCallable call : List.<ThrowingCallable>of(
+                () -> client.getSignedSubmodel(SUBMODEL_ID),
+                () -> client.putSignedSubmodel(submodel(SUBMODEL_ID, "a")),
+                () -> client.patchSignedSubmodel(submodel(SUBMODEL_ID, "a")),
+                () -> client.deleteSignedSubmodel(SUBMODEL_ID))) {
+            assertThatThrownBy(call).isInstanceOf(NotFoundException.class)
+                    .isNotInstanceOf(SubmodelNotFoundException.class);
+        }
+        wm.verify(4, anyRequestedFor(urlPathMatching("/submodels/.*/\\$signed")));
+    }
+
+    @Test
+    void historySendsDateAndModifiersAndKeepsPlainNotFound() {
         var path = "/submodels/" + SUBMODEL_ID_B64 + "/$history";
         wm.stubFor(get(urlPathEqualTo(path)).willReturn(okJson(submodelJson(SUBMODEL_ID, "old"))));
         wm.stubFor(get(urlPathEqualTo("/submodels/dXJuOng6c206Mg/$history")).willReturn(aResponse().withStatus(404)));
@@ -116,8 +135,9 @@ class SubmodelRepositoryClientQueryTest {
 
         assertThat(old.getIdShort()).isEqualTo("old");
         wm.verify(getRequestedFor(urlEqualTo(path + "?date=2026-01-01T00%3A00%3A00Z&level=core")));
+        // 404 may mean "no version at that date" or "endpoint not supported", not necessarily "no such submodel"
         assertThatThrownBy(() -> client.getSubmodelAtDate("urn:x:sm:2", Instant.EPOCH))
-                .isInstanceOf(SubmodelNotFoundException.class);
+                .isInstanceOf(NotFoundException.class).isNotInstanceOf(SubmodelNotFoundException.class);
         assertThatThrownBy(() -> client.getSubmodelAtDate(SUBMODEL_ID, null)).isInstanceOf(NullPointerException.class);
     }
 }
