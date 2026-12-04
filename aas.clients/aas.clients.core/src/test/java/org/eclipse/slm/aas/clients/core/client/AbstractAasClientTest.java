@@ -32,6 +32,10 @@ class AbstractAasClientTest {
             super(config, List.of(TestProfile.values()));
         }
 
+        TestClient(AasClientConfig config, boolean adoptVersionOfOtherServices) {
+            super(config, List.of(TestProfile.values()), adoptVersionOfOtherServices);
+        }
+
         TestClient(AasClientConfig config, ActiveProfiles activeProfiles) {
             super(config, activeProfiles);
         }
@@ -104,6 +108,28 @@ class AbstractAasClientTest {
         assertThat(client.activeProfiles().profiles()).containsExactly(TestProfile.FULL_V3_1);
         assertThat(client.apiVersion()).isEqualTo(ApiVersion.V3_1);
         assertThat(client.getDescription().profiles()).hasSize(1);
+    }
+
+    @Test
+    void detectProfileTakesTheVersionOfOtherServicesProfilesWhenNoOwnProfileIsAnnounced() {
+        wm.stubFor(get("/description").willReturn(okJson("{\"profiles\":["
+                + "\"https://admin-shell.io/aas/API/3/0/AssetAdministrationShellRepositoryServiceSpecification/SSP-002\","
+                + "\"https://admin-shell.io/aas/API/3/0/SubmodelRepositoryServiceSpecification/SSP-002\"]}")));
+
+        var client = new TestClient(TestClient.builder(wm.baseUrl()).detectProfile(DetectionFallback.FAIL).config(), true);
+
+        assertThat(client.activeProfiles().isUnrestricted()).isTrue();
+        assertThat(client.apiVersion()).isEqualTo(ApiVersion.V3_0);
+        client.write();
+    }
+
+    @Test
+    void detectProfileFailsWithoutOptInWhenOnlyOtherServicesProfilesAreAnnounced() {
+        wm.stubFor(get("/description").willReturn(okJson("{\"profiles\":["
+                + "\"https://admin-shell.io/aas/API/3/0/SubmodelRepositoryServiceSpecification/SSP-002\"]}")));
+
+        assertThatThrownBy(() -> TestClient.builder(wm.baseUrl()).detectProfile(DetectionFallback.FAIL).build())
+                .isInstanceOf(ProfileDetectionException.class);
     }
 
     @Test

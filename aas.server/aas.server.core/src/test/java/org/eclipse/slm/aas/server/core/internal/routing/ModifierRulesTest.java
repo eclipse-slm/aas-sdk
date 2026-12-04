@@ -69,4 +69,42 @@ class ModifierRulesTest {
         assertThatThrownBy(() -> ModifierRules.parse(normal, Map.of("level", List.of("deep", "core")), "GET"))
                 .isInstanceOf(BadRequestException.class).hasMessageContaining("repeated");
     }
+
+    private static Route nested(RouteKind kind, Representation representation, Route.Scope scope) {
+        return new Route(kind, representation, scope, scope == Route.Scope.SHELL ? "urn:aas" : null, "urn:x", null,
+                null);
+    }
+
+    @Test
+    void superpathsAcceptTheUnionOfTheRepositoryAndTheNestedYamlModifiers() {
+        for (var scope : List.of(Route.Scope.SHELL, Route.Scope.AAS)) {
+            assertThat(parse(nested(RouteKind.SUBMODEL, Representation.REFERENCE, scope), "core", null).level())
+                    .isEqualTo(Level.CORE);
+            assertThat(parse(nested(RouteKind.ELEMENT, Representation.REFERENCE, scope), "core", null).level())
+                    .isEqualTo(Level.CORE);
+            assertThat(parse(nested(RouteKind.ELEMENTS, Representation.PATH, scope), "core", "withBlobValue")
+                    .extent()).isEqualTo(Extent.WITH_BLOB_VALUE);
+            assertThat(parse(nested(RouteKind.ELEMENT, Representation.VALUE, scope), "core", "withBlobValue")
+                    .level()).isEqualTo(Level.CORE);
+            assertThatThrownBy(() -> parse(nested(RouteKind.SUBMODEL, Representation.REFERENCE, scope), "deep", null))
+                    .isInstanceOf(BadRequestException.class);
+            assertThatThrownBy(() -> parse(nested(RouteKind.SUBMODEL, Representation.METADATA, scope), "core", null))
+                    .isInstanceOf(BadRequestException.class);
+        }
+        assertThatThrownBy(() -> parse(route(RouteKind.ELEMENTS, Representation.PATH), null, "withBlobValue"))
+                .isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    void shellAndConceptDescriptionResourcesAcceptNoModifiers() {
+        for (var kind : List.of(RouteKind.SHELLS, RouteKind.SHELL, RouteKind.ASSET_INFORMATION,
+                RouteKind.SUBMODEL_REFS, RouteKind.CONCEPT_DESCRIPTIONS, RouteKind.CONCEPT_DESCRIPTION)) {
+            var route = new Route(kind, Representation.NORMAL, Route.Scope.SHELL, "urn:aas", null, null, null);
+            assertThat(parse(route, null, null)).as(kind.name()).isEqualTo(Modifiers.defaults());
+            assertThatThrownBy(() -> parse(route, "core", null)).as(kind.name())
+                    .isInstanceOf(BadRequestException.class);
+            assertThatThrownBy(() -> parse(route, null, "withBlobValue")).as(kind.name())
+                    .isInstanceOf(BadRequestException.class);
+        }
+    }
 }

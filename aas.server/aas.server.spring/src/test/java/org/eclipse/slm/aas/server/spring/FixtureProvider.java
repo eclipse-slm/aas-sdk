@@ -19,6 +19,8 @@ import java.util.concurrent.atomic.AtomicReference;
  * Serves {@code fixtures/fixture-submodel.json}, an empty second submodel and, reachable by id only (not listed),
  * {@link #COMPARABLE_ID}: the fixture without the elements whose ValueOnly BaSyx does not produce like the
  * specification (see {@code BasyxComparisonTest}). The SDK pages the list. Remembers the last request context.
+ * Contributes {@link #SECOND_ID} to the shell {@link FixtureShellProvider#FIXTURE_SHELL_ID} through
+ * {@link #submodelIdsOf}.
  */
 public class FixtureProvider implements SubmodelProvider {
 
@@ -66,6 +68,11 @@ public class FixtureProvider implements SubmodelProvider {
             return Optional.of(comparable);
         }
         return submodels.stream().filter(s -> s.getId().equals(submodelId)).findFirst();
+    }
+
+    @Override
+    public List<String> submodelIdsOf(String shellId, RequestContext ctx) {
+        return FixtureShellProvider.FIXTURE_SHELL_ID.equals(shellId) ? List.of(SECOND_ID) : List.of();
     }
 
     /** Returns everything at once; the SDK filters, sorts by id and pages. */

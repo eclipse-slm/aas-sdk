@@ -25,17 +25,39 @@ import org.eclipse.slm.aas.server.core.provider.IdShortPath;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * The {@code $reference} representation: a {@code ModelReference} whose first key is the submodel and whose further
  * keys follow the idShort path, typed by the element (e.g. {@code SubmodelElementCollection}, {@code Property});
- * list items are keyed by their index.
+ * list items are keyed by their index. A shell's reference has one {@code AssetAdministrationShell} key.
  *
  * <p><b>Internal:</b> used by the server core; not part of the public API and may change without notice.
  */
 public final class References {
 
     private References() {
+    }
+
+    /** The reference of a shell: one key {@code AssetAdministrationShell} with its id. */
+    public static Reference ofShell(String shellId) {
+        return new DefaultReference.Builder()
+                .type(ReferenceTypes.MODEL_REFERENCE)
+                .keys(key(KeyTypes.ASSET_ADMINISTRATION_SHELL, shellId))
+                .build();
+    }
+
+    /**
+     * The submodel id a submodel reference of a shell points to: the value of its first key if that key is of type
+     * {@code Submodel}; empty for any other reference.
+     */
+    public static Optional<String> submodelIdOf(Reference reference) {
+        if (reference == null || reference.getKeys() == null || reference.getKeys().isEmpty()) {
+            return Optional.empty();
+        }
+        var first = reference.getKeys().getFirst();
+        return first != null && first.getType() == KeyTypes.SUBMODEL ? Optional.ofNullable(first.getValue())
+                : Optional.empty();
     }
 
     /** The reference of a submodel: one key {@code Submodel} with its id. */

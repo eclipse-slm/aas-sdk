@@ -50,6 +50,16 @@ class AasRepositoryClientProfileTest {
     }
 
     @Test
+    void readProfileOfV32OffersRecentChangesButNotThatOfV31() {
+        var v32 = AasRepositoryClient.builder(wm.baseUrl()).profile(AasRepositoryProfile.SSP_002_V3_2).build();
+        var v31 = AasRepositoryClient.builder(wm.baseUrl()).profile(AasRepositoryProfile.SSP_002_V3_1).build();
+
+        assertThat(v32.supports(AasRepositoryOperation.GET_ALL_ASSET_ADMINISTRATION_SHELLS_RECENT_CHANGES)).isTrue();
+        assertThat(v31.supports(AasRepositoryOperation.GET_ALL_ASSET_ADMINISTRATION_SHELLS_RECENT_CHANGES)).isFalse();
+        wm.verify(0, anyRequestedFor(anyUrl()));
+    }
+
+    @Test
     void identifiableProfileAllowsShellAndAttachmentWritesOnly() {
         var client = AasRepositoryClient.builder(wm.baseUrl()).profile(AasRepositoryProfile.SSP_005_V3_2).build();
         var shell = client.shell(SHELL_ID);

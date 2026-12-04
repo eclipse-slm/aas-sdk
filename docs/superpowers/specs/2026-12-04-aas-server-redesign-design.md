@@ -128,7 +128,8 @@ final class RequestContext { ApiVersion apiVersion(); URI externalBaseUrl();
 interface ShellProvider {
     boolean handles(String shellId);
     Optional<AssetAdministrationShell> getShell(String shellId, RequestContext ctx);
-    Page<AssetAdministrationShell> listShells(ShellFilter filter, PageRequest page, RequestContext ctx);
+    /** Listable sources override this (phase 3: a default, like listSubmodels); otherwise shells are reachable by id. */
+    default Page<AssetAdministrationShell> listShells(ShellFilter filter, PageRequest page, RequestContext ctx) { return Page.empty(); }
     /** Filters the provider applies itself; the SDK applies the others to its results. Same on the other providers. */
     default Set<FilterParameter> supportedFilters() { return Set.of(); }
 }
@@ -150,7 +151,7 @@ interface SubmodelProvider {
 interface ConceptDescriptionProvider {
     boolean handles(String cdId);
     Optional<ConceptDescription> getConceptDescription(String cdId, RequestContext ctx);
-    Page<ConceptDescription> listConceptDescriptions(ConceptDescriptionFilter filter, PageRequest page, RequestContext ctx);
+    default Page<ConceptDescription> listConceptDescriptions(ConceptDescriptionFilter filter, PageRequest page, RequestContext ctx) { return Page.empty(); }
 }
 ```
 
@@ -200,7 +201,7 @@ Without the capability, the endpoint answers 501 with a `Result` body.
   - the superpath check.
 - **Superpaths.** For `/shells/{aasId}/submodels/{smId}/…` the shell must exist and reference `smId`; otherwise the answer is 404, as the specification requires. The submodel is then resolved through the submodel providers.
 - **Lists** merge all providers. The cursor is opaque: Base64URL of "provider index + inner cursor".
-  Phase 2: `2:<index>:<fingerprint>:<B|N|S>:<inner>` (B: start the provider, N: its native cursor, S: SDK paging after the last id). The fingerprint is 8 hex digits of the SHA-256 of the provider's class name, so a cursor of another provider list answers 400; so does an `IllegalArgumentException` or `BadRequestException` that a provider throws for a native cursor. Submodels without id are skipped with a warning. Element lists page over the top-level elements with `e:<offset>`. Without `limit` the whole list is returned; `/serialization` follows the cursors until the end (a repeated cursor is a provider bug and fails with 500).
+  Phase 3: `3:<list>:<index>:<fingerprint>:<B|N|S>:<inner>` (`<list>` is `submodels`, `shells` or `concept-descriptions`, so a cursor of one list is a 400 on another even when the same provider class sits at the same position; phase 2 cursors, format `2:`, are invalid; B: start the provider, N: its native cursor, S: SDK paging after the last id). The fingerprint is 8 hex digits of the SHA-256 of the provider's class name, so a cursor of another provider list answers 400; so does an `IllegalArgumentException` or `BadRequestException` that a provider throws for a native cursor. Submodels without id are skipped with a warning. Element lists page over the top-level elements with `e:<offset>`, the submodel references of a shell with `r:<offset>`. Without `limit` the whole list is returned; `/serialization` follows the cursors until the end (a repeated cursor is a provider bug and fails with 500).
 - **Inner cursors.**
   - A provider without native paging returns all entries; the SDK pages them itself, sorted by id.
   - A provider with native paging gets the `PageRequest` and returns its own cursor.
@@ -230,6 +231,18 @@ Phase 2 decisions:
 - **Trailing slash.** A trailing slash on an API path is not claimed; the request falls through to Spring (404 by default).
 - **V3.2 change tracking.** `createdFrom`/`updatedFrom` on `/submodels` and `/submodels/$recent-changes` answer 501 on V3.2 endpoints (older versions ignore unknown parameters). SSP-002 is still announced, because the profile tables follow the IDTA YAML (see the client spec: the GitHub YAML, not SwaggerHub, is the source for the Submodel Repository and Submodel Service profiles).
 
+Phase 3 decisions:
+- **Submodel references of a shell** are merged: the shell's own `submodels`, in their order, then a `ModelReference` (one `Submodel` key) for every id a submodel provider contributes through `submodelIdsOf`, in provider registration order, without duplicates (by the value of a first `Submodel` key). The merged list is what `GET /shells/{id}`, every shell in `GET /shells` and `/serialization`, and `/submodel-refs` return, and what the superpath check uses (stopping at the first match). A failing `submodelIdsOf` always fails single-resource reads (`GET /shells/{id}`, `/aas`, `/submodel-refs`, the superpath check, `/serialization` with `aasIds`) with a 500, or with the status of an `AasServerException`, whatever the `ListErrorPolicy`: a silently incomplete reference list or a 404 for a submodel that exists would be wrong. The policy applies only to list endpoints (`/shells`, `/shells/$reference`, `/serialization` without ids), where `SKIP_AND_LOG` leaves the failing provider's references out. `submodelIdsOf` is called for every shell of every list page and on every superpath request with any shell id of the endpoint, so providers keep it fast and return an empty list at once for shells they do not know (documented on `SubmodelProvider` and `ShellProvider`).
+- **Superpaths** `/shells/{aasId}/submodels/{smId}/…` and `/aas/submodels/{smId}/…`: invalid modifiers are 400 first; then a missing shell or a submodel the shell does not reference is 404; then the submodel reads of phase 2 answer. `date` (V3.2 history) is not defined there and is ignored; `$signed` and `$history` exist only at the top level. The nested modifier differences of the YAML (e.g. `level` on submodel `$reference` in the AAS Service, `extent` on `$path` lists in the AAS Repository) are accepted as their union.
+- **AAS Service form.** `aasServiceForm(boolean)` became `aasService(String shellId)` and `aasService(Function<RequestContext, String>)`: a flag cannot say which shell `/aas` is, SLM's resource types use a fixed id (as `AbstractAasService(aasId)` did), and the function can derive it from base-path variables. The shell comes from the shell providers (`build()` fails without one); `null` or blank is 404. The form is additive: the same endpoint may also serve `/shells` and `/submodels`.
+- **AAS Service without the AAS Repository.** `shellRepository(false)` (default `true`) makes an endpoint serve `/aas` only: `/shells` (with its superpaths, `$reference` and lists) is not claimed, so the application keeps the path; AAS Repository SSP-002 is not announced; `shellUrl` and `superpathSubmodelUrl` throw `IllegalStateException`. The shell providers still resolve the shell of the AAS Service form, so `build()` requires `aasService(...)` with it. `/serialization` (§3.5) does not leak the other shells either: it contains only the AAS Service shell of the request, and an `aasIds` value other than its id is a 404 like an unknown id; submodels (all listable ones, as before) and concept descriptions are unaffected. Submodel providers are unaffected: `/submodels` stays served if any are registered (and `/aas/submodels/{smId}/…` checks the shell's references as before). `/resources/{resourceId}` with `.shells(...).shellRepository(false).aasService(ctx -> "Resource_" + ctx.pathVariable("resourceId"))` thus serves `/resources/A/aas` and announces AAS Service SSP-002 (plus Submodel Repository SSP-002 with submodel providers). `aasServiceUrl` throws `IllegalStateException` if the function yields `null` or a blank id; an exception thrown by the function is a 500 `Result` unless it is an `AasServerException`, which keeps its status.
+- **Claims.** `shells`, `aas` and `concept-descriptions` are claimed only if the endpoint serves them (shell providers without `shellRepository(false)`, AAS Service form, concept description providers), so applications keep those paths otherwise. Overlap detection (`RouteParser.isApiRoot`) knows all API roots regardless.
+- **Shell and concept description resources** accept no `level`/`extent` (400). `GET …/asset-information/thumbnail` is 404 without `defaultThumbnail` and 501 with one until the thumbnail provider of phase 4.
+- **Filters.** `assetIds` is repeatable, each value the Base64URL of one `SpecificAssetId` (a JSON array is accepted too); the name `globalAssetId` matches `assetInformation.globalAssetId`; all given asset ids must match. `isCaseOf` and `dataSpecificationRef` are the Base64URL of a `Reference` and match by type and keys. An undecodable value is 400, including a JSON `null`, `[]`, an empty value and text that is no JSON. V3.2 `createdFrom`/`updatedFrom` on `/shells` and `/concept-descriptions`, `$recent-changes`, `$signed`, `$history` and `/query/*` answer 501.
+- **Paging.** `/shells` and `/concept-descriptions` use the composite cursor of `/submodels` (§3.2); `/submodel-refs` pages the merged list in its order with an offset cursor.
+- **`/description`** announces AAS Repository SSP-002 (shell providers), AAS Service SSP-002 (AAS Service form) and Submodel Repository SSP-002 (submodel providers). The Concept Description Repository has no read profile (only Full SSP-001, Query, Signature), so nothing is announced for it. The Concept Description Repository client (and only it) that detects profiles takes the API version from the profiles announced for the other services (they agree on the endpoint's version) and is unrestricted for it, also with `DetectionFallback.FAIL`. An endpoint that serves only concept descriptions announces no profile at all, so that client needs an explicit `apiVersion` there (or the server announces other profiles).
+- **`/serialization`** stays JSON only (XML and AASX answer 501; they need AAS4J's XML serializer and an AASX packager with attachments, which belong to phase 4). Without `aasIds` and `submodelIds` it returns every listable shell and submodel; otherwise exactly the requested ones, each once however often its id is repeated (unknown is 404, a deliberate deviation: the YAML lists 200, 400, 401, 403 and 500 only, but a silently missing shell or submodel would be worse). `includeConceptDescriptions` (default `true`) adds every listable concept description. With `shellRepository(false)` the only shell is the AAS Service shell of the request (§3.3). BaSyx m15 answers 400 without ids and never includes concept descriptions.
+
 ### 3.4 Serialisation (AAS4J)
 
 Requirement: every AAS model object is serialised with AAS4J, otherwise the output does not conform to the specification.
@@ -248,15 +261,16 @@ AasEndpoint.builder("/services/offerings/{offeringId}/versions")
         .shells(offeringVersionShells)
         .submodels(softwareNameplate, requirements, remote)
         .conceptDescriptions(cds)
-        .aasServiceForm(false)              // true: single-shell form /aas, /aas/submodels/… (resource types)
+        .aasService("urn:slm:resource-types")  // optional: single-shell form /aas, /aas/submodels/… (resource types)
         .listErrors(ListErrorPolicy.FAIL)   // or SKIP_AND_LOG
         .externalBaseUrl(URI.create("https://slm.example.com/service-management"))   // optional
         .build();
 ```
 
+- **`shellRepository(false)`** (default `true`) serves an AAS Service form without the AAS Repository, see §3.3. Overlap detection treats a variable as matching any literal, so `/resources/{id}` and `/resources/types` overlap (the adapter refuses to serve both); SLM chooses distinct shapes, e.g. `/resources/types` next to `/resources/items/{id}`.
 - **Path variables in the base path** are allowed. Their values reach providers through `RequestContext.pathVariables()`.
 - **URL building:**
-  - The endpoint builds URLs with `shellUrl(baseUrl, pathVariables, shellId)`, `submodelUrl(...)` and `superpathSubmodelUrl(...)`.
+  - The endpoint builds URLs with `shellUrl(baseUrl, pathVariables, shellId)`, `submodelUrl(...)`, `superpathSubmodelUrl(...)`, `aasServiceUrl(...)`, `aasServiceSubmodelUrl(...)` and `conceptDescriptionUrl(...)` (each also with a `RequestContext`); a URL of an API the endpoint does not serve throws `IllegalStateException`.
   - Ids are encoded in Base64URL.
   - A missing path variable throws `IllegalArgumentException`, so no URL with a placeholder can leak out.
 - **External base URL:** from the request, honouring `X-Forwarded-*` through Spring's `ForwardedHeaderFilter`, or set per endpoint.
@@ -350,8 +364,8 @@ Every phase is planned, implemented with reviews, merged into `main` with `--no-
 |---|---|
 | 1 | Extract `aas.core` from `aas.clients.core`, switch the clients over, replace `aas.clients.bom` with `aas.bom`. No behaviour change; all client tests stay green. Update `docs/clients/*` (imports, BOM) in the same merge, because SLM is migrating against the snapshot. **Done** (§2.1). |
 | 2 | `aas.server.core` + `aas.server.spring` (foundation): providers, `TypedSubmodelProvider`, `AasEndpoint`, read access to the Submodel Repository (elements, `$value`, `$metadata`, `$reference`, `$path`, `level`/`extent`, paging), errors, `/description`, base-path variables, AAS4J mapper, `RequestContext`, URL building. `/serialization` was pulled forward as JSON of submodels (part of SSP-002, which `/description` announces). **Done** (`docs/superpowers/plans/2026-12-04-server-phase2-core-submodels.md`). |
-| 3 | Shells and concept descriptions, read access: AAS Repository with superpaths, `submodelIdsOf`, `TypedShellProvider`, AAS Service form, Concept Description Repository, `/serialization` with shells, concept descriptions, XML and AASX. `RouteParser.isApiRoot`/`rootSince` must learn `shells`, `aas` and `concept-descriptions`, so that the overlap detection of `AasEndpoint` covers e.g. `/api` vs `/api/shells`. |
-| 4 | Optional capabilities: writing, operations (sync and SDK-provided async), attachments, thumbnails. |
+| 3 | Shells and concept descriptions, read access: AAS Repository with superpaths, `submodelIdsOf`, `TypedShellProvider`, AAS Service form, Concept Description Repository, `/serialization` with shells and concept descriptions (JSON; XML and AASX moved to phase 4). `RouteParser.isApiRoot` knows `shells`, `aas` and `concept-descriptions`, so that the overlap detection of `AasEndpoint` covers e.g. `/api` vs `/api/shells`. Decisions in §3.3. |
+| 4 | Optional capabilities: writing, operations (sync and SDK-provided async), attachments, thumbnails, `/serialization` as XML and AASX. |
 | 5 | `aas.server.remote`: `RemoteSubmodelProvider`, `RegistrySynchronizer`. |
 | 6 | OpenAPI groups. Move `SubmodelUtils` to `aas.model`, delete `aas.repositories` and the `aas.model` types only it used. Docs: `docs/server/README.md`, `docs/server/MIGRATION.md` (with the SLM mapping of §3.9 and the URL changes), `docs/server/MIGRATION-AGENT.md`, root README. |
 

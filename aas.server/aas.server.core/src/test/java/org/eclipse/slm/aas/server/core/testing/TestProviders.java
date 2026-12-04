@@ -1,10 +1,16 @@
 package org.eclipse.slm.aas.server.core.testing;
 
+import org.eclipse.digitaltwin.aas4j.v3.model.AssetAdministrationShell;
+import org.eclipse.digitaltwin.aas4j.v3.model.ConceptDescription;
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
 import org.eclipse.slm.aas.core.paging.Page;
 import org.eclipse.slm.aas.core.paging.PageRequest;
+import org.eclipse.slm.aas.server.core.provider.ConceptDescriptionFilter;
+import org.eclipse.slm.aas.server.core.provider.ConceptDescriptionProvider;
 import org.eclipse.slm.aas.server.core.provider.FilterParameter;
 import org.eclipse.slm.aas.server.core.provider.RequestContext;
+import org.eclipse.slm.aas.server.core.provider.ShellFilter;
+import org.eclipse.slm.aas.server.core.provider.ShellProvider;
 import org.eclipse.slm.aas.server.core.provider.SubmodelFilter;
 import org.eclipse.slm.aas.server.core.provider.SubmodelProvider;
 
@@ -16,7 +22,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-/** Submodel providers for the core tests. */
+/** Shell, submodel and concept description providers for the core tests. */
 public final class TestProviders {
 
     private TestProviders() {
@@ -142,6 +148,85 @@ public final class TestProviders {
         @Override
         public Page<Submodel> listSubmodels(SubmodelFilter filter, PageRequest page, RequestContext ctx) {
             throw failure;
+        }
+    }
+
+    /** Serves fixed shells by id and lists all of them without paging, in insertion order; records the contexts. */
+    public static class FixedShells implements ShellProvider {
+
+        private final Map<String, AssetAdministrationShell> shells = new LinkedHashMap<>();
+        public final List<RequestContext> contexts = new CopyOnWriteArrayList<>();
+
+        public FixedShells(AssetAdministrationShell... shells) {
+            for (var shell : shells) {
+                this.shells.put(shell.getId(), shell);
+            }
+        }
+
+        @Override
+        public boolean handles(String shellId) {
+            return shells.containsKey(shellId);
+        }
+
+        @Override
+        public Optional<AssetAdministrationShell> getShell(String shellId, RequestContext ctx) {
+            contexts.add(ctx);
+            return Optional.ofNullable(shells.get(shellId));
+        }
+
+        @Override
+        public Page<AssetAdministrationShell> listShells(ShellFilter filter, PageRequest page, RequestContext ctx) {
+            contexts.add(ctx);
+            return new Page<>(List.copyOf(shells.values()), Optional.empty());
+        }
+    }
+
+    /** Serves fixed concept descriptions by id and lists all of them without paging, in insertion order. */
+    public static class FixedConceptDescriptions implements ConceptDescriptionProvider {
+
+        private final Map<String, ConceptDescription> conceptDescriptions = new LinkedHashMap<>();
+
+        public FixedConceptDescriptions(ConceptDescription... conceptDescriptions) {
+            for (var conceptDescription : conceptDescriptions) {
+                this.conceptDescriptions.put(conceptDescription.getId(), conceptDescription);
+            }
+        }
+
+        @Override
+        public boolean handles(String conceptDescriptionId) {
+            return conceptDescriptions.containsKey(conceptDescriptionId);
+        }
+
+        @Override
+        public Optional<ConceptDescription> getConceptDescription(String conceptDescriptionId, RequestContext ctx) {
+            return Optional.ofNullable(conceptDescriptions.get(conceptDescriptionId));
+        }
+
+        @Override
+        public Page<ConceptDescription> listConceptDescriptions(ConceptDescriptionFilter filter, PageRequest page,
+                                                                RequestContext ctx) {
+            return new Page<>(List.copyOf(conceptDescriptions.values()), Optional.empty());
+        }
+    }
+
+    /**
+     * Serves fixed submodels like {@link Fixed} and contributes submodel ids to shells through
+     * {@code submodelIdsOf}; records the shells it was asked for.
+     */
+    public static class Contributing extends Fixed {
+
+        private final Map<String, List<String>> idsByShell;
+        public final List<String> askedFor = new CopyOnWriteArrayList<>();
+
+        public Contributing(Map<String, List<String>> idsByShell, Submodel... submodels) {
+            super(submodels);
+            this.idsByShell = Map.copyOf(idsByShell);
+        }
+
+        @Override
+        public List<String> submodelIdsOf(String shellId, RequestContext ctx) {
+            askedFor.add(shellId);
+            return idsByShell.getOrDefault(shellId, List.of());
         }
     }
 }

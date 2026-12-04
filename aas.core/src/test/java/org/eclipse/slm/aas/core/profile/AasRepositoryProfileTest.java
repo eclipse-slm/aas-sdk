@@ -49,6 +49,15 @@ class AasRepositoryProfileTest {
     }
 
     @Test
+    void readOfV32ContainsRecentChangesAsInTheIdtaYaml() {
+        assertThat(SSP_002_V3_2.operations())
+                .contains(AasRepositoryOperation.GET_ALL_ASSET_ADMINISTRATION_SHELLS_RECENT_CHANGES);
+        assertThat(SSP_002_V3_1.operations())
+                .doesNotContain(AasRepositoryOperation.GET_ALL_ASSET_ADMINISTRATION_SHELLS_RECENT_CHANGES);
+        assertThat(SSP_002_V3_2.operations()).containsAll(SSP_002_V3_1.operations());
+    }
+
+    @Test
     void operationCountsMatchSwaggerHub() {
         // SwaggerHub operation counts of the latest patch of each version, including GET /description
         assertThat(swaggerHubCount(SSP_001_V3_0)).isEqualTo(54);
@@ -56,7 +65,8 @@ class AasRepositoryProfileTest {
         assertThat(swaggerHubCount(SSP_001_V3_2)).isEqualTo(55);
         assertThat(swaggerHubCount(SSP_002_V3_0)).isEqualTo(25);
         assertThat(swaggerHubCount(SSP_002_V3_1)).isEqualTo(25);
-        assertThat(swaggerHubCount(SSP_002_V3_2)).isEqualTo(25);
+        // V3.2 Read follows the IDTA YAML on GitHub, which adds GET /shells/$recent-changes
+        assertThat(swaggerHubCount(SSP_002_V3_2)).isEqualTo(26);
         assertThat(swaggerHubCount(SSP_003_V3_1)).isEqualTo(2);
         assertThat(swaggerHubCount(SSP_003_V3_2)).isEqualTo(2);
         assertThat(swaggerHubCount(SSP_004_V3_2)).isEqualTo(2);

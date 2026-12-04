@@ -25,7 +25,18 @@ import java.util.Set;
  *   <tr><td>{@code $path}</td><td>level deep|core</td><td>level deep|core</td></tr>
  * </table>
  *
- * <p>{@code …/attachment} accepts none. Any other modifier, or an unknown value, is answered with 400.
+ * <p>{@code …/attachment} accepts none, and neither do the resources of shells ({@code /shells},
+ * {@code /shells/{aasId}}, {@code asset-information}, {@code submodel-refs}, their {@code $reference}) and of concept
+ * descriptions, whose operations define no {@code level} or {@code extent}. Any other modifier, or an unknown value,
+ * is answered with 400.
+ *
+ * <p>Below {@code /shells/{aasId}/submodels/{id}} and {@code /aas/submodels/{id}} the IDTA YAML files (V3.1, V3.2)
+ * differ slightly from the Submodel Repository: {@code level} on the {@code $reference} of a submodel (AAS Service)
+ * and of an element (AAS Repository), {@code extent} on {@code /submodel-elements/$path} (AAS Repository), and no
+ * {@code extent} on the element list's {@code $value} (AAS Repository) or the element's {@code $value} (AAS
+ * Service). The superpaths accept the union of these and the table above, because the SDK clients (bound
+ * {@code SubmodelServiceClient}s) send the Submodel Service modifiers there; the extra modifiers change nothing
+ * ({@code $reference} is always core, {@code $path} has no Blob values).
  *
  * <p><b>Internal:</b> used by the server core; not part of the public API and may change without notice.
  */
@@ -48,14 +59,16 @@ public final class ModifierRules {
         var extent = single(query, "extent");
         var modifiers = new Modifiers(level == null ? null : level(level), extent == null ? null : extent(extent));
         var list = route.isList();
-        var noModifiers = route.kind() == RouteKind.ATTACHMENT;
+        var nested = route.scope() != Route.Scope.REPOSITORY;
+        var noModifiers = route.kind() == RouteKind.ATTACHMENT || !route.kind().isSubmodelResource();
         var levels = noModifiers ? NONE : switch (route.representation()) {
             case NORMAL, VALUE, PATH -> ALL;
             case METADATA -> NONE;
-            case REFERENCE -> list ? CORE : NONE;
+            case REFERENCE -> list || nested ? CORE : NONE;
         };
         var extentAllowed = !noModifiers && (route.representation() == Representation.NORMAL
-                || route.representation() == Representation.VALUE);
+                || route.representation() == Representation.VALUE
+                || (nested && route.kind() == RouteKind.ELEMENTS && route.representation() == Representation.PATH));
         try {
             return ModifierChecks.check(modifiers, route.describe(method), levels, extentAllowed);
         } catch (IllegalArgumentException e) {

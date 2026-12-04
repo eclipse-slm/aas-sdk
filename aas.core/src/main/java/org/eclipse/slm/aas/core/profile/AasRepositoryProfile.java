@@ -25,7 +25,8 @@ public enum AasRepositoryProfile implements ServiceProfile {
     SSP_003_V3_1(ApiVersion.V3_1, "SSP-003", AasRepositoryOperation.QUERY, Set.of(), Set.of()),
     /** Full profile, V3.2; adds GET /shells/$recent-changes. */
     SSP_001_V3_2(ApiVersion.V3_2, "SSP-001", AasRepositoryOperation.FULL_V3_2, AasServiceProfile.SSP_001_V3_2),
-    SSP_002_V3_2(ApiVersion.V3_2, "SSP-002", AasRepositoryOperation.READ, AasServiceProfile.SSP_002_V3_2),
+    /** Read profile, V3.2; adds GET /shells/$recent-changes (IDTA YAML on GitHub). */
+    SSP_002_V3_2(ApiVersion.V3_2, "SSP-002", AasRepositoryOperation.READ_V3_2, AasServiceProfile.SSP_002_V3_2),
     SSP_003_V3_2(ApiVersion.V3_2, "SSP-003", AasRepositoryOperation.QUERY, Set.of(), Set.of()),
     /** Signature profile, V3.2. */
     SSP_004_V3_2(ApiVersion.V3_2, "SSP-004", AasRepositoryOperation.SIGNATURE, Set.of(), Set.of()),

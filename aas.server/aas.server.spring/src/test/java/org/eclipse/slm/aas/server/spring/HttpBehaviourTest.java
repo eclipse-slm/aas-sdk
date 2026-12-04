@@ -107,7 +107,10 @@ class HttpBehaviourTest {
     @Test
     void applicationRoutesBelowTheBasePathStayWithTheApplication() throws Exception {
         assertThat(send("GET", "/v32/health").body()).isEqualTo("app-health");
-        assertThat(send("GET", "/v32/shells").body()).isEqualTo("app-shells");
+        assertThat(send("GET", "/multi/shells").body()).isEqualTo("app-shells");
+        // an endpoint that serves shells claims the path
+        assertThat(send("GET", "/v32/shells").statusCode()).isEqualTo(200);
+        assertThat(send("GET", "/v32/shells").body()).startsWith("{\"paging_metadata\"");
     }
 
     @Test

@@ -9,12 +9,37 @@ import java.util.Objects;
 /**
  * A parsed request path below an endpoint's base path.
  *
- * @param kind           the resource
- * @param representation the representation modifier ({@code $value}, …); {@link Representation#NORMAL} if none
- * @param submodelId     the decoded submodel id, or {@code null}
- * @param idShortPath    the element path, or {@code null}
+ * <p><b>Internal:</b> used by the server core; not part of the public API and may change without notice.
+ *
+ * @param kind                 the resource
+ * @param representation       the representation modifier ({@code $value}, …); {@link Representation#NORMAL} if none
+ * @param scope                where the resource sits: at the top level, below {@code /shells/{aasId}} or below
+ *                             {@code /aas}
+ * @param shellId              the decoded shell id of {@link Scope#SHELL} routes, otherwise {@code null}
+ * @param submodelId           the decoded submodel id, or {@code null}
+ * @param idShortPath          the element path, or {@code null}
+ * @param conceptDescriptionId the decoded concept description id, or {@code null}
  */
-public record Route(RouteKind kind, Representation representation, String submodelId, IdShortPath idShortPath) {
+public record Route(RouteKind kind, Representation representation, Scope scope, String shellId, String submodelId,
+                    IdShortPath idShortPath, String conceptDescriptionId) {
+
+    /** Where a resource sits in the path. */
+    public enum Scope {
+        /** At the top level: {@code /shells}, {@code /submodels/{id}/…}, {@code /concept-descriptions/…}. */
+        REPOSITORY("", "/shells/{aasId}"),
+        /** Below {@code /shells/{aasId}}: the shell's resources and the superpath {@code …/submodels/{id}/…}. */
+        SHELL("/shells/{aasId}", "/shells/{aasId}"),
+        /** Below {@code /aas}, the AAS Service form of a single-shell endpoint. */
+        AAS("/aas", "/aas");
+
+        private final String prefix;
+        private final String shell;
+
+        Scope(String prefix, String shell) {
+            this.prefix = prefix;
+            this.shell = shell;
+        }
+    }
 
     /** How the server answers a method on a route. */
     public enum Disposition {
@@ -29,17 +54,23 @@ public record Route(RouteKind kind, Representation representation, String submod
     public Route {
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(representation, "representation");
+        Objects.requireNonNull(scope, "scope");
+    }
+
+    /** A top-level ({@link Scope#REPOSITORY}) route of the Submodel Repository, as in phase 2. */
+    public Route(RouteKind kind, Representation representation, String submodelId, IdShortPath idShortPath) {
+        this(kind, representation, Scope.REPOSITORY, null, submodelId, idShortPath, null);
     }
 
     /**
      * The HTTP methods the specification defines for this path, with {@code HEAD} after every {@code GET} (the
      * server answers HEAD wherever it answers GET). Representations other than NORMAL have GET, and PATCH for
-     * {@code $metadata} and {@code $value} of submodels and elements.
+     * {@code $metadata} and {@code $value} of submodels and elements. {@code /aas} has no DELETE.
      */
     public List<String> methods() {
         List<String> defined;
         if (representation == Representation.NORMAL) {
-            defined = kind.methods();
+            defined = kind == RouteKind.SHELL && scope == Scope.AAS ? List.of("GET", "PUT") : kind.methods();
         } else {
             var patchable = (kind == RouteKind.SUBMODEL || kind == RouteKind.ELEMENT)
                     && (representation == Representation.METADATA || representation == Representation.VALUE);
@@ -66,26 +97,46 @@ public record Route(RouteKind kind, Representation representation, String submod
 
     /** Whether the route is a paged list ({@code limit} and {@code cursor} apply). */
     public boolean isList() {
-        return kind == RouteKind.SUBMODELS || kind == RouteKind.ELEMENTS;
+        return switch (kind) {
+            case SHELLS, SUBMODEL_REFS, SUBMODELS, ELEMENTS, CONCEPT_DESCRIPTIONS -> true;
+            default -> false;
+        };
     }
 
-    /** E.g. {@code GET /submodels/{id}/$value}, for error messages. */
+    /** E.g. {@code GET /shells/{aasId}/submodels/{id}/$value}, for error messages. */
     public String describe(String method) {
+        var submodel = scope.prefix + "/submodels/{id}";
+        var element = submodel + "/submodel-elements/{idShortPath}";
         var path = switch (kind) {
             case DESCRIPTION -> "/description";
             case SERIALIZATION -> "/serialization";
+            case QUERY_SHELLS -> "/query/shells";
             case QUERY_SUBMODELS -> "/query/submodels";
+            case QUERY_CONCEPT_DESCRIPTIONS -> "/query/concept-descriptions";
+            case SHELLS -> "/shells";
+            case SHELLS_RECENT_CHANGES -> "/shells/$recent-changes";
+            case SHELL -> scope.shell;
+            case SHELL_SIGNED -> scope.shell + "/$signed";
+            case SHELL_HISTORY -> scope.shell + "/$history";
+            case ASSET_INFORMATION -> scope.shell + "/asset-information";
+            case THUMBNAIL -> scope.shell + "/asset-information/thumbnail";
+            case SUBMODEL_REFS -> scope.shell + "/submodel-refs";
+            case SUBMODEL_REF -> scope.shell + "/submodel-refs/{submodelId}";
             case SUBMODELS -> "/submodels";
             case SUBMODELS_RECENT_CHANGES -> "/submodels/$recent-changes";
-            case SUBMODEL -> "/submodels/{id}";
-            case SUBMODEL_SIGNED -> "/submodels/{id}/$signed";
-            case SUBMODEL_HISTORY -> "/submodels/{id}/$history";
-            case ELEMENTS -> "/submodels/{id}/submodel-elements";
-            case ELEMENT -> "/submodels/{id}/submodel-elements/{idShortPath}";
-            case ATTACHMENT -> "/submodels/{id}/submodel-elements/{idShortPath}/attachment";
-            case INVOKE -> "/submodels/{id}/submodel-elements/{idShortPath}/invoke";
-            case OPERATION_STATUS -> "/submodels/{id}/submodel-elements/{idShortPath}/operation-status/{handleId}";
-            case OPERATION_RESULT -> "/submodels/{id}/submodel-elements/{idShortPath}/operation-results/{handleId}";
+            case SUBMODEL -> submodel;
+            case SUBMODEL_SIGNED -> submodel + "/$signed";
+            case SUBMODEL_HISTORY -> submodel + "/$history";
+            case ELEMENTS -> submodel + "/submodel-elements";
+            case ELEMENT -> element;
+            case ATTACHMENT -> element + "/attachment";
+            case INVOKE -> element + "/invoke";
+            case OPERATION_STATUS -> element + "/operation-status/{handleId}";
+            case OPERATION_RESULT -> element + "/operation-results/{handleId}";
+            case CONCEPT_DESCRIPTIONS -> "/concept-descriptions";
+            case CONCEPT_DESCRIPTIONS_RECENT_CHANGES -> "/concept-descriptions/$recent-changes";
+            case CONCEPT_DESCRIPTION -> "/concept-descriptions/{cdId}";
+            case CONCEPT_DESCRIPTION_SIGNED -> "/concept-descriptions/{cdId}/$signed";
         };
         return method + " " + path + (representation == Representation.NORMAL ? "" : "/" + representation.segment());
     }

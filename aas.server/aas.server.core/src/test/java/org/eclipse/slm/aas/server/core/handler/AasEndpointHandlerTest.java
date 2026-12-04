@@ -59,7 +59,10 @@ class AasEndpointHandlerTest {
         assertThat(handler.matches("/api/t1/submodels/" + NAMEPLATE + "/submodel-elements/A%5B0%5D")).isTrue();
         assertThat(handler.matches("/api/t1/description")).isTrue();
         assertThat(handler.matches("/api/t1/serialization")).isTrue();
+        // an endpoint without shell providers, AAS Service form or concept description providers leaves these paths
         assertThat(handler.matches("/api/t1/shells")).isFalse();
+        assertThat(handler.matches("/api/t1/aas")).isFalse();
+        assertThat(handler.matches("/api/t1/concept-descriptions")).isFalse();
         assertThat(handler.matches("/api/t1/health")).isFalse();
         assertThat(handler.matches("/api/t1")).isFalse();
         assertThat(handler.matches("/other/submodels")).isFalse();
