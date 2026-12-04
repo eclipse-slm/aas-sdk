@@ -6,7 +6,7 @@ import com.fasterxml.jackson.databind.Module;
  * Jackson support for {@link ValueOnly} and {@link ValueNode} fields in DTOs; registered in
  * {@code AasJson.create()}.
  *
- * <p><b>Internal:</b> used by client implementations; not part of the public API and may change without notice.
+ * <p><b>Internal:</b> used by the AAS SDK clients and server; not part of the public API and may change without notice.
  */
 public final class ValueOnlyJackson {
 

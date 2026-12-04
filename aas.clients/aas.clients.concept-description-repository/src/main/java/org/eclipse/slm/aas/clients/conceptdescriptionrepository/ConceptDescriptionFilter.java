@@ -1,7 +1,7 @@
 package org.eclipse.slm.aas.clients.conceptdescriptionrepository;
 
 import org.eclipse.digitaltwin.aas4j.v3.model.Reference;
-import org.eclipse.slm.aas.core.http.IdEncoder;
+import org.eclipse.slm.aas.core.id.IdEncoder;
 
 /**
  * Filter of {@code GET /concept-descriptions}. {@code null} components are not sent. References are sent as the

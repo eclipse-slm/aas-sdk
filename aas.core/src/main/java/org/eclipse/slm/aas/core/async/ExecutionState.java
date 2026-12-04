@@ -10,7 +10,7 @@ public enum ExecutionState {
     CANCELED("Canceled"),
     FAILED("Failed"),
     TIMEOUT("Timeout"),
-    /** Any state this client does not know. */
+    /** Only for reading a state that is not known to this SDK; a server must never write it. */
     UNKNOWN("Unknown");
 
     private final String value;

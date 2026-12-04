@@ -3,7 +3,7 @@ package org.eclipse.slm.aas.clients.shellregistry;
 import org.eclipse.digitaltwin.aas4j.v3.model.AssetKind;
 import org.eclipse.digitaltwin.aas4j.v3.model.SpecificAssetId;
 
-import org.eclipse.slm.aas.core.http.IdEncoder;
+import org.eclipse.slm.aas.core.id.IdEncoder;
 
 import java.time.Instant;
 import java.util.List;

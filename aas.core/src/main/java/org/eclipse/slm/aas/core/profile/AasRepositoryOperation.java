@@ -9,9 +9,9 @@ import java.util.Set;
 /**
  * Operations of the Asset Administration Shell Repository Service Specification that are not AAS Service or
  * Submodel Service operations (named after the spec's operationIds). The operations below
- * {@code /shells/{aasIdentifier}} are checked by the {@code AasServiceClient} returned from
- * {@code AasRepositoryClient.shell(String)}, those below {@code /shells/{aasIdentifier}/submodels/{submodelIdentifier}}
- * by its nested {@code SubmodelServiceClient}. {@code GET /description} is always allowed and therefore not listed.
+ * {@code /shells/{aasIdentifier}} are AAS Service operations (see {@link AasServiceOperation}), those below
+ * {@code /shells/{aasIdentifier}/submodels/{submodelIdentifier}} are Submodel Service operations
+ * (see {@link SubmodelServiceOperation}). {@code GET /description} is always allowed and therefore not listed.
  */
 public enum AasRepositoryOperation implements ServiceOperation {
 

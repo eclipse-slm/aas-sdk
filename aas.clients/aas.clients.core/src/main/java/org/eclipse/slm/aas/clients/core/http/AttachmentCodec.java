@@ -1,6 +1,6 @@
 package org.eclipse.slm.aas.clients.core.http;
 
-import org.eclipse.slm.aas.core.http.AasJson;
+import org.eclipse.slm.aas.core.json.AasJson;
 import feign.Response;
 import feign.codec.Encoder;
 import feign.form.FormData;

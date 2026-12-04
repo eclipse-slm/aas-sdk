@@ -159,7 +159,7 @@ Each client offers `streamAllX()` and `streamAllX(int pageSize)`. Streaming fail
 
 ### 3.6 Serialization modifiers
 
-- `Modifiers` (record in `core.modifier`) holds `Level` (`DEEP`, `CORE`) and `Extent` (`WITH_BLOB_VALUE`, `WITHOUT_BLOB_VALUE`); a `null` component is not sent, so the server applies the spec defaults (`deep`, `withoutBlobValue`). `Modifiers.defaults()` sends nothing. Overloads that take `Modifiers` exist where the spec allows a choice: normal GETs, `$value` GETs and `$path` GETs (level only). Modifiers that have only one allowed value (`$reference`: `core`; `PUT`: `deep`; `PATCH`: `core`) are never sent, and `$metadata` takes none. The check against an endpoint is the internal helper `core.http.ModifierChecks`, not a method of the public record.
+- `Modifiers` (record in `core.modifier`) holds `Level` (`DEEP`, `CORE`) and `Extent` (`WITH_BLOB_VALUE`, `WITHOUT_BLOB_VALUE`); a `null` component is not sent, so the server applies the spec defaults (`deep`, `withoutBlobValue`). `Modifiers.defaults()` sends nothing. Overloads that take `Modifiers` exist where the spec allows a choice: normal GETs, `$value` GETs and `$path` GETs (level only). Modifiers that have only one allowed value (`$reference`: `core`; `PUT`: `deep`; `PATCH`: `core`) are never sent, and `$metadata` takes none. The check against an endpoint is the internal helper `core.modifier.ModifierChecks`, not a method of the public record.
 - Modifiers that the spec does not allow for an endpoint cause an `IllegalArgumentException` before the request is sent.
 - Each representation has its own method instead of a flag:
 

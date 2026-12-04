@@ -2,7 +2,7 @@ package org.eclipse.slm.aas.core.paging;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelDescriptor;
-import org.eclipse.slm.aas.core.http.AasJson;
+import org.eclipse.slm.aas.core.json.AasJson;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;

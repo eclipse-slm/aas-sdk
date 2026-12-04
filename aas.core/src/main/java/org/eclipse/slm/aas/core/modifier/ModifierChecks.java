@@ -1,15 +1,14 @@
-package org.eclipse.slm.aas.core.http;
+package org.eclipse.slm.aas.core.modifier;
 
-import org.eclipse.slm.aas.core.modifier.Modifiers;
 import org.eclipse.slm.aas.core.modifier.Modifiers.Level;
 
 import java.util.Objects;
 import java.util.Set;
 
 /**
- * Checks {@link Modifiers} against what an endpoint of the AAS API allows, before a request is sent.
+ * Checks {@link Modifiers} against what an endpoint of the AAS API allows, before the request is processed.
  *
- * <p><b>Internal:</b> used by client implementations; not part of the public API and may change without notice.
+ * <p><b>Internal:</b> used by the AAS SDK clients and server; not part of the public API and may change without notice.
  */
 public final class ModifierChecks {
 

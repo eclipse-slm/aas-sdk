@@ -4,7 +4,7 @@ import java.util.Arrays;
 import java.util.Optional;
 
 /**
- * Versions of the AAS Part 2 HTTP/REST API supported by the clients.
+ * Versions of the AAS Part 2 HTTP/REST API supported by the SDK.
  * Constants are declared in ascending order; {@link #latest()} relies on that.
  */
 public enum ApiVersion {

@@ -11,8 +11,8 @@ import static org.eclipse.slm.aas.core.profile.SubmodelServiceOperation.*;
 /**
  * Operations of the Submodel Repository Service Specification that are not Submodel Service operations (named after
  * the spec's operationIds). The operations below {@code /submodels/{submodelIdentifier}} that the Submodel Service
- * also has are checked by the {@code SubmodelServiceClient} returned from
- * {@code SubmodelRepositoryClient.submodel(String)}. {@code GET /description} is always allowed and therefore not
+ * also has are Submodel Service operations (see {@link SubmodelServiceOperation}), e.g. as exposed by the
+ * SDK's {@code SubmodelRepositoryClient.submodel(String)}. {@code GET /description} is always allowed and therefore not
  * listed.
  */
 public enum SubmodelRepositoryOperation implements ServiceOperation {

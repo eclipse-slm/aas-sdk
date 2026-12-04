@@ -1,8 +1,9 @@
-package org.eclipse.slm.aas.core.http;
+package org.eclipse.slm.aas.core.id;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import org.eclipse.digitaltwin.aas4j.v3.model.Reference;
 import org.eclipse.digitaltwin.aas4j.v3.model.SpecificAssetId;
+import org.eclipse.slm.aas.core.json.AasJson;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;

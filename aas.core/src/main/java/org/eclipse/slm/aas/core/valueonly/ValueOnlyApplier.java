@@ -23,7 +23,7 @@ import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElementCollection;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElementList;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultLangStringTextType;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSpecificAssetId;
-import org.eclipse.slm.aas.core.http.AasJson;
+import org.eclipse.slm.aas.core.json.AasJson;
 
 import java.util.ArrayList;
 import java.util.Arrays;

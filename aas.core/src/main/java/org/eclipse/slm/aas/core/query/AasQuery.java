@@ -3,7 +3,7 @@ package org.eclipse.slm.aas.core.query;
 import com.fasterxml.jackson.annotation.JsonValue;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
-import org.eclipse.slm.aas.core.http.AasJson;
+import org.eclipse.slm.aas.core.json.AasJson;
 
 import java.util.Objects;
 

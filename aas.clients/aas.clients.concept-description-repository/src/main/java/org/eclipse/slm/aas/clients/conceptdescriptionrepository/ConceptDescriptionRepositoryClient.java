@@ -12,7 +12,7 @@ import org.eclipse.slm.aas.clients.core.error.ConflictException;
 import org.eclipse.slm.aas.clients.core.error.NotFoundException;
 import org.eclipse.slm.aas.clients.core.http.AasClientConfig;
 import org.eclipse.slm.aas.clients.core.http.AasFeignClientFactory;
-import org.eclipse.slm.aas.core.http.IdEncoder;
+import org.eclipse.slm.aas.core.id.IdEncoder;
 import org.eclipse.slm.aas.core.paging.Page;
 import org.eclipse.slm.aas.core.paging.PageRequest;
 import org.eclipse.slm.aas.core.paging.Pages;

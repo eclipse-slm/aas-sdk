@@ -3,7 +3,7 @@ package org.eclipse.slm.aas.core.valueonly;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElement;
-import org.eclipse.slm.aas.core.http.AasJson;
+import org.eclipse.slm.aas.core.json.AasJson;
 import org.eclipse.slm.aas.core.version.ApiVersion;
 
 import java.util.ArrayList;

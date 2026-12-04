@@ -1,10 +1,11 @@
-package org.eclipse.slm.aas.core.http;
+package org.eclipse.slm.aas.core.id;
 
 import org.eclipse.digitaltwin.aas4j.v3.model.KeyTypes;
 import org.eclipse.digitaltwin.aas4j.v3.model.ReferenceTypes;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultKey;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultReference;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSpecificAssetId;
+import org.eclipse.slm.aas.core.json.AasJson;
 import org.junit.jupiter.api.Test;
 
 import java.util.Base64;

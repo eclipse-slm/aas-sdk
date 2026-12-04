@@ -2,7 +2,7 @@ package org.eclipse.slm.aas.core.query;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.JsonNode;
-import org.eclipse.slm.aas.core.http.AasJson;
+import org.eclipse.slm.aas.core.json.AasJson;
 import org.eclipse.slm.aas.core.paging.PagingMetadata;
 
 import java.util.ArrayList;
@@ -12,7 +12,7 @@ import java.util.Optional;
 /**
  * Wire format of {@code QueryResult*} responses.
  *
- * <p><b>Internal:</b> used by client implementations; not part of the public API and may change without notice.
+ * <p><b>Internal:</b> used by the AAS SDK clients and server; not part of the public API and may change without notice.
  */
 public record QueryResultDto(@JsonProperty("paging_metadata") PagingMetadata pagingMetadata,
                              @JsonProperty("result") List<JsonNode> result) {

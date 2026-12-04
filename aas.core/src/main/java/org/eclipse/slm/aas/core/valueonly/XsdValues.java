@@ -1,7 +1,7 @@
 package org.eclipse.slm.aas.core.valueonly;
 
 import org.eclipse.digitaltwin.aas4j.v3.model.DataTypeDefXsd;
-import org.eclipse.slm.aas.core.http.AasJson;
+import org.eclipse.slm.aas.core.json.AasJson;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;

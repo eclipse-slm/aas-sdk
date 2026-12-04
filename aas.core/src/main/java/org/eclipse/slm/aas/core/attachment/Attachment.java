@@ -15,9 +15,9 @@ import java.util.Optional;
  *
  * <p>The content is held in memory. {@link #of(InputStream, String, String)} reads the stream completely
  * and closes it. Downloads (attachments, thumbnails and serializations including AASX packages) are buffered
- * completely in memory as well, so their size is limited by the heap; the AASX File Server client can also stream
- * packages to a stream or file (see {@link AttachmentInfo}). Feign buffers every request body anyway, so streaming
- * would not save memory for uploads.
+ * completely in memory as well, so their size is limited by the heap. Implementations may offer streaming access
+ * to AASX packages instead (see {@link AttachmentInfo}); streaming an upload saves no memory where the transport
+ * buffers request bodies anyway.
  *
  * <p>The file name of a downloaded attachment comes from the server's {@code X-FileName} header (AASX packages) or
  * {@code Content-Disposition} header and is sanitized: only the part after the last {@code /} or {@code \} is

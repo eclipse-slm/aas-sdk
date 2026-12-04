@@ -1,6 +1,5 @@
-package org.eclipse.slm.aas.core.http;
+package org.eclipse.slm.aas.core.modifier;
 
-import org.eclipse.slm.aas.core.modifier.Modifiers;
 import org.eclipse.slm.aas.core.modifier.Modifiers.Extent;
 import org.eclipse.slm.aas.core.modifier.Modifiers.Level;
 import org.junit.jupiter.api.Test;

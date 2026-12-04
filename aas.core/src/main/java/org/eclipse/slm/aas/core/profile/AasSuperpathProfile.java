@@ -10,7 +10,7 @@ import java.util.Set;
  * form a whole AAS Service profile: e.g. the Identifiable profile of the AAS Repository (V3.2) or its Query profile
  * (none at all). Version, specification name, profile id and URI are those of {@code owner}.
  *
- * <p><b>Internal:</b> used by client implementations; not part of the public API and may change without notice.
+ * <p><b>Internal:</b> used by the AAS SDK clients and server; not part of the public API and may change without notice.
  *
  * @param owner           the profile of the service that exposes the superpath, e.g. an AAS Repository profile
  * @param operations      the AAS Service operations available below the superpath; may be empty

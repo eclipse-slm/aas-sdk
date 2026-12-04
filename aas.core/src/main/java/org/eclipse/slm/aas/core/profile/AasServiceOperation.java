@@ -8,7 +8,7 @@ import java.util.Set;
 /**
  * Operations of the Asset Administration Shell Service Specification on the shell itself (named after the spec's
  * operationIds). The operations under {@code /aas/submodels/{submodelIdentifier}} are Submodel Service operations
- * and are checked by the {@code SubmodelServiceClient} returned from {@code AasServiceClient.submodel(String)};
+ * (see {@link SubmodelServiceOperation});
  * only {@code DeleteSubmodelById} has no Submodel Service counterpart and is listed here. Every operation exists
  * since V3.0; {@code GET /description} is always allowed and therefore not listed.
  *

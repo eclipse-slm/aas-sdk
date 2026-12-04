@@ -6,8 +6,8 @@ import java.util.Objects;
  * Serialization modifiers {@code level} and {@code extent} of the AAS API (IDTA-01002 Part 2). Immutable.
  *
  * <p>A modifier that is not set is not sent, so the server applies the spec defaults ({@link Level#DEEP},
- * {@link Extent#WITHOUT_BLOB_VALUE}). Each client method checks the modifiers against what the spec allows for
- * its endpoint and throws {@link IllegalArgumentException} before sending a request, e.g. {@code extent} on
+ * {@link Extent#WITHOUT_BLOB_VALUE}). Implementations check the modifiers against what the spec allows for
+ * an endpoint and throw {@link IllegalArgumentException} for a disallowed combination, e.g. {@code extent} on
  * {@code $path} or any modifier on {@code $metadata}.
  *
  * <pre>{@code
