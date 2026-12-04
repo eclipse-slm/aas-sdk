@@ -72,7 +72,7 @@ public final class AasEndpointHandler {
     /** The APIs of the endpoint: those it has providers (or the AAS Service form) for. */
     private static Set<String> apis(AasEndpoint endpoint) {
         var apis = new HashSet<String>();
-        if (!endpoint.shellProviders().isEmpty()) {
+        if (endpoint.servesShellRepository()) {
             apis.add(RouteParser.SHELLS);
         }
         if (endpoint.hasAasService()) {
@@ -95,8 +95,9 @@ public final class AasEndpointHandler {
     /**
      * Whether a request path belongs to this endpoint: it starts with the base path, followed by one of the API
      * roots the endpoint serves in its API version: {@code description}, {@code serialization}, from V3.1
-     * {@code query}, and {@code shells}, {@code aas}, {@code submodels} and {@code concept-descriptions} if it has
-     * shell providers, the AAS Service form, submodel providers or concept description providers. Other paths,
+     * {@code query}, and {@code shells}, {@code aas}, {@code submodels} and {@code concept-descriptions} if it serves the AAS Repository
+     * (shell providers and not {@code shellRepository(false)}), the AAS Service form, submodel providers or
+     * concept description providers. Other paths,
      * including other paths below the base path and paths with a trailing slash, are left to the application.
      *
      * @param rawPath the percent-encoded path within the application

@@ -6,6 +6,7 @@ import org.eclipse.slm.aas.core.profile.SubmodelRepositoryProfile;
 import org.eclipse.slm.aas.core.version.ApiVersion;
 import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
 import org.eclipse.slm.aas.server.core.testing.TestProviders;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
@@ -39,5 +40,15 @@ class ServedProfilesTest {
         assertThat(ServedProfiles.uris(endpoint).getFirst()).isEqualTo("https://admin-shell.io/aas/API/"
                 + version.major() + "/" + version.minor() + "/AssetAdministrationShellRepositoryServiceSpecification/SSP-002");
         assertThat(ServedProfiles.of(conceptDescriptionsOnly)).isEmpty();
+    }
+
+    @Test
+    void withoutTheShellRepositoryOnlyTheAasServiceAndOtherProfilesAreAnnounced() {
+        var endpoint = AasEndpoint.builder("/api").shells(new TestProviders.FixedShells())
+                .shellRepository(false).submodels(new TestProviders.Fixed()).aasService("urn:aas:1").build();
+
+        assertThat(ServedProfiles.of(endpoint)).containsExactly(
+                AasServiceProfile.of(ApiVersion.V3_2, "SSP-002").orElseThrow(),
+                SubmodelRepositoryProfile.of(ApiVersion.V3_2, "SSP-002").orElseThrow());
     }
 }

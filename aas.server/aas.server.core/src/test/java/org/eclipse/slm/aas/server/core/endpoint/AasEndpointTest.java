@@ -104,6 +104,47 @@ class AasEndpointTest {
     }
 
     @Test
+    void theShellRepositoryCanBeSwitchedOffForAnAasServiceOnlyEndpoint() {
+        var shells = new TestProviders.FixedShells();
+        var base = URI.create("http://h");
+        var aasOnly = AasEndpoint.builder("/resources/{id}").shells(shells).shellRepository(false)
+                .aasService(ctx -> "Resource_" + ctx.pathVariable("id")).build();
+
+        assertThat(AasEndpoint.builder("/api").shells(shells).build().servesShellRepository()).isTrue();
+        assertThat(aasOnly.servesShellRepository()).isFalse();
+        assertThat(aasOnly.hasAasService()).isTrue();
+        // the providers still resolve the shell of the AAS Service form
+        assertThat(aasOnly.shellProviders()).containsExactly(shells);
+        assertThat(aasOnly.aasServiceUrl(base, Map.of("id", "A"))).isEqualTo("http://h/resources/A/aas");
+        assertThatThrownBy(() -> aasOnly.shellUrl(base, Map.of("id", "A"), "x"))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("/shells");
+        assertThatThrownBy(() -> aasOnly.superpathSubmodelUrl(base, Map.of("id", "A"), "x", "y"))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(aasOnly.toString()).doesNotContain("shellProviders=1").contains("aasService");
+    }
+
+    @Test
+    void withoutTheShellRepositoryTheAasServiceFormIsRequired() {
+        assertThatThrownBy(() -> AasEndpoint.builder("/api").shells(new TestProviders.FixedShells())
+                .shellRepository(false).build()).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("aasService");
+        assertThatThrownBy(() -> AasEndpoint.builder("/api").submodels(provider).shellRepository(false).build())
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("aasService");
+    }
+
+    @Test
+    void aasServiceUrlsFailClearlyWhenTheShellIdIsNullOrBlank() {
+        var perResource = AasEndpoint.builder("/resources/{id}").shells(new TestProviders.FixedShells())
+                .aasService(ctx -> ctx.pathVariable("id").equals("none") ? null : " ").build();
+        var base = URI.create("http://h");
+
+        assertThatThrownBy(() -> perResource.aasServiceUrl(base, Map.of("id", "none")))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("no shell id");
+        assertThatThrownBy(() -> perResource.aasServiceSubmodelUrl(base, Map.of("id", "x"), "a"))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("no shell id");
+    }
+
+    @Test
     void rejectsEndpointsWithoutProvidersAndRelativeExternalUrls() {
         assertThatThrownBy(() -> AasEndpoint.builder("/api").build()).isInstanceOf(IllegalStateException.class);
         assertThat(AasEndpoint.builder("/api").conceptDescriptions(new TestProviders.FixedConceptDescriptions()).build()

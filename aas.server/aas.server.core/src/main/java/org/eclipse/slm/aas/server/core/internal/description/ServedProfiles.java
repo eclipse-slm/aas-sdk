@@ -14,7 +14,7 @@ import java.util.List;
  * API version.
  *
  * <ul>
- *   <li>Shell providers: AAS Repository Read ({@code AssetAdministrationShellRepositoryServiceSpecification/SSP-002}),
+ *   <li>Shell providers (unless {@code shellRepository(false)}): AAS Repository Read ({@code AssetAdministrationShellRepositoryServiceSpecification/SSP-002}),
  *   which includes the superpaths {@code /shells/{aasId}/submodels/{smId}/…}.</li>
  *   <li>The AAS Service form: AAS Service Read ({@code AssetAdministrationShellServiceSpecification/SSP-002}).</li>
  *   <li>Submodel providers: Submodel Repository Read ({@code SubmodelRepositoryServiceSpecification/SSP-002}). The
@@ -42,7 +42,7 @@ public final class ServedProfiles {
     public static List<ServiceProfile> of(AasEndpoint endpoint) {
         var version = endpoint.apiVersion();
         var profiles = new ArrayList<ServiceProfile>();
-        if (!endpoint.shellProviders().isEmpty()) {
+        if (endpoint.servesShellRepository()) {
             profiles.add(AasRepositoryProfile.of(version, "SSP-002").orElseThrow());
         }
         if (endpoint.hasAasService()) {
