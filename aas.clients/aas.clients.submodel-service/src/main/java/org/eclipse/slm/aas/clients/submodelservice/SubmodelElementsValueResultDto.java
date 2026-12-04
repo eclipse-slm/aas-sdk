@@ -2,8 +2,8 @@ package org.eclipse.slm.aas.clients.submodelservice;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import org.eclipse.slm.aas.clients.core.paging.PagingMetadata;
-import org.eclipse.slm.aas.clients.core.valueonly.ValueOnly;
+import org.eclipse.slm.aas.core.paging.PagingMetadata;
+import org.eclipse.slm.aas.core.valueonly.ValueOnly;
 
 import java.util.Optional;
 

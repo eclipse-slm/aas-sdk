@@ -6,7 +6,7 @@ import org.eclipse.slm.aas.clients.core.profile.ActiveProfiles;
 import org.eclipse.slm.aas.clients.core.profile.OperationNotSupportedByProfileException;
 import org.eclipse.slm.aas.core.profile.ServiceOperation;
 import org.eclipse.slm.aas.core.profile.ServiceProfile;
-import org.eclipse.slm.aas.clients.core.valueonly.ValueOnly;
+import org.eclipse.slm.aas.core.valueonly.ValueOnly;
 import org.eclipse.slm.aas.core.version.ApiVersion;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;

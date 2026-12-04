@@ -168,7 +168,7 @@ class AsyncResponsesTest {
 
     @Test
     void unknownExecutionStateMapsToUnknown() throws Exception {
-        var result = org.eclipse.slm.aas.clients.core.http.AasJson.mapper()
+        var result = org.eclipse.slm.aas.core.http.AasJson.mapper()
                 .readValue("{\"executionState\":\"Paused\"}", BaseOperationResult.class);
 
         assertThat(result.executionState()).isEqualTo(ExecutionState.UNKNOWN);

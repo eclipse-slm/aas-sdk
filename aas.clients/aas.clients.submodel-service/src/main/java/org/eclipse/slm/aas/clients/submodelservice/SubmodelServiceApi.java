@@ -10,10 +10,10 @@ import org.eclipse.digitaltwin.aas4j.v3.model.Reference;
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElement;
 import org.eclipse.slm.aas.core.attachment.Attachment;
-import org.eclipse.slm.aas.clients.core.operation.OperationRequestValueOnly;
-import org.eclipse.slm.aas.clients.core.operation.OperationResultValueOnly;
-import org.eclipse.slm.aas.clients.core.paging.PagedResultDto;
-import org.eclipse.slm.aas.clients.core.valueonly.ValueOnly;
+import org.eclipse.slm.aas.core.operation.OperationRequestValueOnly;
+import org.eclipse.slm.aas.core.operation.OperationResultValueOnly;
+import org.eclipse.slm.aas.core.paging.PagedResultDto;
+import org.eclipse.slm.aas.core.valueonly.ValueOnly;
 
 import java.util.List;
 

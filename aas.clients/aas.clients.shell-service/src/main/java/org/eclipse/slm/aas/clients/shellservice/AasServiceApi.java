@@ -8,7 +8,7 @@ import org.eclipse.digitaltwin.aas4j.v3.model.AssetAdministrationShell;
 import org.eclipse.digitaltwin.aas4j.v3.model.AssetInformation;
 import org.eclipse.digitaltwin.aas4j.v3.model.Reference;
 import org.eclipse.slm.aas.core.attachment.Attachment;
-import org.eclipse.slm.aas.clients.core.paging.PagedResultDto;
+import org.eclipse.slm.aas.core.paging.PagedResultDto;
 
 /**
  * Raw HTTP binding of the AAS Service API, relative to the URL of the shell itself ({@code {service}/aas} or

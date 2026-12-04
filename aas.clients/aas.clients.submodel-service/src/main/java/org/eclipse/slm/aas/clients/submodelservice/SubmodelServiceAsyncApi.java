@@ -4,7 +4,7 @@ import feign.Param;
 import feign.RequestLine;
 import feign.Response;
 import org.eclipse.digitaltwin.aas4j.v3.model.OperationRequest;
-import org.eclipse.slm.aas.clients.core.operation.OperationRequestValueOnly;
+import org.eclipse.slm.aas.core.operation.OperationRequestValueOnly;
 
 /**
  * Asynchronous invocation; raw responses because status codes and {@code Location} headers carry the protocol.

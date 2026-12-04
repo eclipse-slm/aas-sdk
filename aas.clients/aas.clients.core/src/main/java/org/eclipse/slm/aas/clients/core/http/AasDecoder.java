@@ -1,12 +1,13 @@
 package org.eclipse.slm.aas.clients.core.http;
 
+import org.eclipse.slm.aas.core.http.AasJson;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import feign.Response;
 import feign.codec.Decoder;
 import feign.jackson.JacksonDecoder;
 import org.eclipse.slm.aas.core.attachment.Attachment;
-import org.eclipse.slm.aas.clients.core.valueonly.ValueOnly;
-import org.eclipse.slm.aas.clients.core.valueonly.ValueOnlyJackson;
+import org.eclipse.slm.aas.core.valueonly.ValueOnly;
+import org.eclipse.slm.aas.core.valueonly.ValueOnlyJackson;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;

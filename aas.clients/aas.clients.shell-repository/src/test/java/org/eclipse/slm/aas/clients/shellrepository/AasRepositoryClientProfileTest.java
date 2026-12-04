@@ -2,9 +2,9 @@ package org.eclipse.slm.aas.clients.shellrepository;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import org.eclipse.slm.aas.core.attachment.Attachment;
-import org.eclipse.slm.aas.clients.core.paging.PageRequest;
+import org.eclipse.slm.aas.core.paging.PageRequest;
 import org.eclipse.slm.aas.clients.core.profile.OperationNotSupportedByProfileException;
-import org.eclipse.slm.aas.clients.core.valueonly.ValueOnly;
+import org.eclipse.slm.aas.core.valueonly.ValueOnly;
 import org.eclipse.slm.aas.core.version.ApiVersion;
 import org.eclipse.slm.aas.clients.shellservice.AasServiceOperation;
 import org.eclipse.slm.aas.clients.shellservice.AasServiceProfile;
@@ -71,7 +71,7 @@ class AasRepositoryClientProfileTest {
         var v30 = AasRepositoryClient.builder(wm.baseUrl()).apiVersion(ApiVersion.V3_0).build();
 
         assertThatThrownBy(() -> v30.queryShells(
-                org.eclipse.slm.aas.clients.core.query.AasQuery.parse("{\"$condition\":true}"), PageRequest.unpaged()))
+                org.eclipse.slm.aas.core.query.AasQuery.parse("{\"$condition\":true}"), PageRequest.unpaged()))
                 .isInstanceOf(OperationNotSupportedByProfileException.class).hasMessageContaining("requires V3.1");
         assertThatThrownBy(() -> v30.getRecentlyChangedShells(ShellRecentChangesFilter.none(), PageRequest.unpaged()))
                 .isInstanceOf(OperationNotSupportedByProfileException.class);

@@ -1,5 +1,6 @@
 package org.eclipse.slm.aas.clients.core.http;
 
+import org.eclipse.slm.aas.core.http.AasJson;
 import feign.Response;
 import org.eclipse.slm.aas.core.attachment.AttachmentInfo;
 import org.eclipse.slm.aas.clients.core.error.AasErrorDecoder;

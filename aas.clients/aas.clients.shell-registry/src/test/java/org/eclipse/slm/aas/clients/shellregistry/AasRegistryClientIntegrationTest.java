@@ -4,10 +4,10 @@ import org.eclipse.digitaltwin.aas4j.v3.model.AssetAdministrationShellDescriptor
 import org.eclipse.digitaltwin.aas4j.v3.model.AssetKind;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelDescriptor;
 import org.eclipse.slm.aas.clients.core.error.ConflictException;
-import org.eclipse.slm.aas.clients.core.paging.PageRequest;
+import org.eclipse.slm.aas.core.paging.PageRequest;
 import org.eclipse.slm.aas.clients.core.profile.DetectionFallback;
 import org.eclipse.slm.aas.clients.core.profile.OperationNotSupportedByProfileException;
-import org.eclipse.slm.aas.clients.core.query.AasQuery;
+import org.eclipse.slm.aas.core.query.AasQuery;
 import org.eclipse.slm.aas.core.version.ApiVersion;
 import org.eclipse.slm.aas.testcontainers.AasRegistryTestContainer;
 import org.junit.jupiter.api.BeforeEach;

@@ -8,7 +8,7 @@ import org.eclipse.slm.aas.core.async.ExecutionState;
 import org.eclipse.slm.aas.core.error.Message;
 import feign.Response;
 import org.eclipse.slm.aas.clients.core.error.AasErrorDecoder;
-import org.eclipse.slm.aas.clients.core.http.AasJson;
+import org.eclipse.slm.aas.core.http.AasJson;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;

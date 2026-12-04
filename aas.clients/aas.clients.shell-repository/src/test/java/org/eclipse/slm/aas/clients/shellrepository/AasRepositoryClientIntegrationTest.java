@@ -8,7 +8,7 @@ import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultReference;
 import org.eclipse.slm.aas.clients.core.error.AasClientException;
 import org.eclipse.slm.aas.clients.core.error.ConflictException;
 import org.eclipse.slm.aas.clients.core.error.NotFoundException;
-import org.eclipse.slm.aas.clients.core.paging.PageRequest;
+import org.eclipse.slm.aas.core.paging.PageRequest;
 import org.eclipse.slm.aas.clients.core.profile.DetectionFallback;
 import org.eclipse.slm.aas.core.serialization.SerializationFormat;
 import org.eclipse.slm.aas.core.version.ApiVersion;

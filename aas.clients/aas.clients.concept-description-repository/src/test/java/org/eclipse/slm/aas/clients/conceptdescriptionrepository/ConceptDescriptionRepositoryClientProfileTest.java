@@ -1,11 +1,11 @@
 package org.eclipse.slm.aas.clients.conceptdescriptionrepository;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
-import org.eclipse.slm.aas.clients.core.paging.PageRequest;
+import org.eclipse.slm.aas.core.paging.PageRequest;
 import org.eclipse.slm.aas.clients.core.profile.DetectionFallback;
 import org.eclipse.slm.aas.clients.core.profile.OperationNotSupportedByProfileException;
 import org.eclipse.slm.aas.clients.core.profile.ProfileDetectionException;
-import org.eclipse.slm.aas.clients.core.query.AasQuery;
+import org.eclipse.slm.aas.core.query.AasQuery;
 import org.eclipse.slm.aas.core.version.ApiVersion;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;

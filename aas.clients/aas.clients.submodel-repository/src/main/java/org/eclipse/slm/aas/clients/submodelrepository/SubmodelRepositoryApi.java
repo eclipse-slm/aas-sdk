@@ -5,9 +5,9 @@ import feign.Param;
 import feign.RequestLine;
 import org.eclipse.digitaltwin.aas4j.v3.model.Reference;
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
-import org.eclipse.slm.aas.clients.core.paging.PagedResultDto;
-import org.eclipse.slm.aas.clients.core.query.AasQuery;
-import org.eclipse.slm.aas.clients.core.query.QueryResultDto;
+import org.eclipse.slm.aas.core.paging.PagedResultDto;
+import org.eclipse.slm.aas.core.query.AasQuery;
+import org.eclipse.slm.aas.core.query.QueryResultDto;
 
 /**
  * Raw HTTP binding of the repository's own endpoints (everything below {@code /submodels/{id}} that is Submodel

@@ -4,8 +4,8 @@ import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import feign.Param;
 import feign.RequestLine;
 import org.eclipse.slm.aas.clients.core.error.BadRequestException;
-import org.eclipse.slm.aas.clients.core.valueonly.ValueNode;
-import org.eclipse.slm.aas.clients.core.valueonly.ValueOnly;
+import org.eclipse.slm.aas.core.valueonly.ValueNode;
+import org.eclipse.slm.aas.core.valueonly.ValueOnly;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
