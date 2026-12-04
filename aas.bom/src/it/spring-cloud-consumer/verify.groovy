@@ -7,7 +7,12 @@ println "Managed versions: ${versions}"
 def expect = { artifact, expected ->
     assert versions[artifact] == expected : "${artifact}: expected ${expected}, got ${versions[artifact]}"
 }
-['aas.core', 'aas.clients.submodel-repository', 'aas.clients.concept-description-repository', 'aas.model', 'aas.repositories'].each { expect(it, bomVersion) }
+// All SDK artifacts the BOM manages: aas.core, the ten aas.clients.* modules, aas.model, aas.repositories
+def sdkArtifacts = ['aas.core', 'aas.model', 'aas.repositories'] + [
+        'core', 'submodel-registry', 'shell-registry', 'discovery', 'submodel-service', 'shell-service',
+        'submodel-repository', 'shell-repository', 'aasx-file', 'concept-description-repository'].collect { 'aas.clients.' + it }
+assert sdkArtifacts.size() == 13
+sdkArtifacts.each { expect(it, bomVersion) }
 ['feign-core', 'feign-jackson', 'feign-slf4j', 'feign-hc5', 'feign-form'].each { expect(it, feignVersion) }
 expect('aas4j-dataformat-json', aas4jVersion)
 expect('httpclient5', httpclient5Version)
