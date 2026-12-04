@@ -175,7 +175,7 @@ public final class SubmodelReads {
                 throw new BadRequestException("Invalid semanticId '" + semanticId + "': not Base64URL-encoded", e);
             }
         }
-        return new SubmodelFilter(decodedSemanticId, single(query, "idShort"));
+        return SubmodelFilter.builder().semanticId(decodedSemanticId).idShort(single(query, "idShort")).build();
     }
 
     static PageRequest pageRequest(Map<String, List<String>> query) {

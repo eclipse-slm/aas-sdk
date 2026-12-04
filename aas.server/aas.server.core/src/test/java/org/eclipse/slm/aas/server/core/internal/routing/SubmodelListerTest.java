@@ -103,7 +103,7 @@ class SubmodelListerTest {
                 plain("urn:d", "Same", "urn:sem:2"));
         var lister = new SubmodelLister(List.of(supportsIdShort, supportsNothing), ListErrorPolicy.FAIL);
 
-        var page = lister.list(new SubmodelFilter("urn:sem:1", "Same"), PageRequest.unpaged(), ctx);
+        var page = lister.list(SubmodelFilter.builder().semanticId("urn:sem:1").idShort("Same").build(), PageRequest.unpaged(), ctx);
 
         assertThat(ids(page)).containsExactly("urn:a", "urn:c");
     }

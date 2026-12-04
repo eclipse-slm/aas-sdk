@@ -13,16 +13,16 @@ class SubmodelFilterTest {
     @Test
     void matchesSemanticIdKeyValueAndIdShort() {
         assertThat(SubmodelFilter.none().matches(submodel, true, true)).isTrue();
-        assertThat(new SubmodelFilter("urn:sem:np", "Nameplate").matches(submodel, true, true)).isTrue();
-        assertThat(new SubmodelFilter("urn:sem:other", null).matches(submodel, true, true)).isFalse();
-        assertThat(new SubmodelFilter(null, "Other").matches(submodel, true, true)).isFalse();
-        assertThat(new SubmodelFilter("urn:sem:np", null).matches(TestSubmodels.plain("urn:y", "Y", null), true, true))
+        assertThat(SubmodelFilter.builder().semanticId("urn:sem:np").idShort("Nameplate").build().matches(submodel, true, true)).isTrue();
+        assertThat(SubmodelFilter.builder().semanticId("urn:sem:other").idShort(null).build().matches(submodel, true, true)).isFalse();
+        assertThat(SubmodelFilter.builder().semanticId(null).idShort("Other").build().matches(submodel, true, true)).isFalse();
+        assertThat(SubmodelFilter.builder().semanticId("urn:sem:np").idShort(null).build().matches(TestSubmodels.plain("urn:y", "Y", null), true, true))
                 .isFalse();
     }
 
     @Test
     void appliesOnlyTheSelectedFilters() {
-        var filter = new SubmodelFilter("urn:sem:other", "Other");
+        var filter = SubmodelFilter.builder().semanticId("urn:sem:other").idShort("Other").build();
 
         assertThat(filter.matches(submodel, false, false)).isTrue();
         assertThat(filter.matches(submodel, true, false)).isFalse();

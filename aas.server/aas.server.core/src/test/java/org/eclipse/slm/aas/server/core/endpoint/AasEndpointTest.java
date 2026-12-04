@@ -36,8 +36,8 @@ class AasEndpointTest {
         assertThat(endpoint.submodelUrl(base, Map.of("offeringId", "42"), "urn:x:sm?1"))
                 .isEqualTo("https://slm.example.com/service-management/services/offerings/42/versions/submodels/"
                         + "dXJuOng6c20_MQ");
-        var ctx = new RequestContext(ApiVersion.V3_0, URI.create("http://h:8080"), Map.of("offeringId", "7"),
-                Optional.empty(), Optional.empty());
+        var ctx = RequestContext.builder().apiVersion(ApiVersion.V3_0).externalBaseUrl(URI.create("http://h:8080"))
+                .pathVariables(Map.of("offeringId", "7")).build();
         assertThat(endpoint.submodelUrl(ctx, "a")).isEqualTo("http://h:8080/services/offerings/7/versions/submodels/YQ");
         assertThatThrownBy(() -> endpoint.submodelUrl(base, Map.of(), "a"))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("offeringId");

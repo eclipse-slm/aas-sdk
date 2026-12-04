@@ -86,8 +86,10 @@ public final class AasEndpointHandler {
                 }
             }
             var query = QueryParameters.parse(request.rawQuery());
-            var ctx = new RequestContext(endpoint.apiVersion(), endpoint.externalBaseUrl().orElse(request.baseUrl()),
-                    match.variables(), request.principal(), request.bearerToken());
+            var ctx = RequestContext.builder().apiVersion(endpoint.apiVersion())
+                    .externalBaseUrl(endpoint.externalBaseUrl().orElse(request.baseUrl()))
+                    .pathVariables(match.variables()).principal(request.principal().orElse(null))
+                    .bearerToken(request.bearerToken().orElse(null)).build();
             return switch (route.kind()) {
                 case DESCRIPTION -> serviceReads.description();
                 case SERIALIZATION -> serviceReads.serialization(query, request.header("Accept"), ctx);

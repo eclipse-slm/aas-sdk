@@ -35,9 +35,11 @@ final class SpringAasRequests {
             headers.put(name, Collections.list(servlet.getHeaders(name)));
         }
         var principal = request.principal();
-        return new AasRequest(servlet.getMethod(), rawPath(request), servlet.getQueryString(), headers,
-                baseUrl(servlet), principal, principal.flatMap(SpringAasRequests::bearerToken),
-                servlet::getInputStream);
+        return AasRequest.builder().method(servlet.getMethod()).rawPath(rawPath(request))
+                .rawQuery(servlet.getQueryString()).headers(headers).baseUrl(baseUrl(servlet))
+                .principal(principal.orElse(null))
+                .bearerToken(principal.flatMap(SpringAasRequests::bearerToken).orElse(null))
+                .body(servlet::getInputStream).build();
     }
 
     /**
