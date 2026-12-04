@@ -94,9 +94,9 @@ public final class ServiceReads {
         var decoded = new ArrayList<String>();
         for (var value : encoded) {
             try {
-                decoded.add(IdEncoder.decode(value));
+                decoded.add(IdEncoder.decodeStrict(value));
             } catch (IllegalArgumentException e) {
-                throw new BadRequestException("Invalid " + name + " value '" + value + "': not Base64URL-encoded", e);
+                throw new BadRequestException("Invalid " + name + " value '" + value + "': not Base64URL-encoded UTF-8 text", e);
             }
         }
         return decoded;

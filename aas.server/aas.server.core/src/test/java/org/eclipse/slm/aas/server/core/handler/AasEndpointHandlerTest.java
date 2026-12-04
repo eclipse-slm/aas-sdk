@@ -211,6 +211,17 @@ class AasEndpointHandlerTest {
     }
 
     @Test
+    void base64UrlIdsWithInvalidUtf8AreBadRequests() {
+        var invalid = java.util.Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(new byte[] {'u', (byte) 0xC3, (byte) 0x28});
+
+        assertThat(get("/submodels/" + invalid).status()).isEqualTo(400);
+        assertThat(get("/submodels?semanticId=" + invalid).status()).isEqualTo(400);
+        assertThat(get("/serialization?submodelIds=" + invalid).status()).isEqualTo(400);
+        assertThat(text(get("/submodels/" + invalid))).contains("UTF-8");
+    }
+
+    @Test
     void headAnswersLikeGetWithoutBody() {
         for (var path : List.of("/submodels", "/submodels/" + NAMEPLATE, "/submodels/" + NAMEPLATE + "/$value",
                 "/submodels/" + NAMEPLATE + "/submodel-elements/Temperature", "/description", "/serialization",

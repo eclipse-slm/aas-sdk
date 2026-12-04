@@ -141,9 +141,9 @@ public final class RouteParser {
     private static String decodeId(String segment) {
         String id;
         try {
-            id = IdEncoder.decode(segment);
+            id = IdEncoder.decodeStrict(segment);
         } catch (IllegalArgumentException e) {
-            throw new BadRequestException("Invalid identifier '" + segment + "': not Base64URL-encoded", e);
+            throw new BadRequestException("Invalid identifier '" + segment + "': not Base64URL-encoded UTF-8 text", e);
         }
         if (id.isBlank()) {
             throw new BadRequestException("Invalid identifier '" + segment + "': empty after decoding");

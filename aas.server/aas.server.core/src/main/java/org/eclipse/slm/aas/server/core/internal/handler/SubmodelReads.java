@@ -170,9 +170,9 @@ public final class SubmodelReads {
         String decodedSemanticId = null;
         if (semanticId != null) {
             try {
-                decodedSemanticId = IdEncoder.decode(semanticId);
+                decodedSemanticId = IdEncoder.decodeStrict(semanticId);
             } catch (IllegalArgumentException e) {
-                throw new BadRequestException("Invalid semanticId '" + semanticId + "': not Base64URL-encoded", e);
+                throw new BadRequestException("Invalid semanticId '" + semanticId + "': not Base64URL-encoded UTF-8 text", e);
             }
         }
         return SubmodelFilter.builder().semanticId(decodedSemanticId).idShort(single(query, "idShort")).build();

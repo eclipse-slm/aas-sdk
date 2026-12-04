@@ -5,6 +5,9 @@ import org.eclipse.digitaltwin.aas4j.v3.model.Reference;
 import org.eclipse.digitaltwin.aas4j.v3.model.SpecificAssetId;
 import org.eclipse.slm.aas.core.json.AasJson;
 
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Objects;
@@ -28,12 +31,39 @@ public final class IdEncoder {
                 .encodeToString(identifier.getBytes(StandardCharsets.UTF_8));
     }
 
+    /**
+     * Decodes Base64URL leniently: bytes that are not valid UTF-8 become U+FFFD. This is what the clients use for
+     * ids they read from responses; a server validating a request uses {@link #decodeStrict(String)}.
+     */
     public static String decode(String encoded) {
         Objects.requireNonNull(encoded, "encoded");
         try {
             return new String(Base64.getUrlDecoder().decode(encoded), StandardCharsets.UTF_8);
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("Not a valid Base64URL identifier: '" + encoded + "'", e);
+        }
+    }
+
+    /**
+     * Decodes Base64URL and rejects bytes that are not valid UTF-8, for servers that validate request input (an id
+     * that does not survive the round trip would otherwise address a different, replacement-character id).
+     *
+     * @throws IllegalArgumentException if the text is not Base64URL or the bytes are not valid UTF-8
+     */
+    public static String decodeStrict(String encoded) {
+        Objects.requireNonNull(encoded, "encoded");
+        byte[] bytes;
+        try {
+            bytes = Base64.getUrlDecoder().decode(encoded);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Not a valid Base64URL identifier: '" + encoded + "'", e);
+        }
+        try {
+            return StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString();
+        } catch (CharacterCodingException e) {
+            throw new IllegalArgumentException("Not a valid UTF-8 identifier after Base64URL decoding: '" + encoded
+                    + "'", e);
         }
     }
 
