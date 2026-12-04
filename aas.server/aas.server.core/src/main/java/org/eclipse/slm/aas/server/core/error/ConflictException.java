@@ -4,15 +4,10 @@ package org.eclipse.slm.aas.server.core.error;
 public class ConflictException extends AasServerException {
 
     public ConflictException(String message) {
-        super(message);
+        super(409, message);
     }
 
     public ConflictException(String message, Throwable cause) {
-        super(message, cause);
-    }
-
-    @Override
-    public int status() {
-        return 409;
+        super(409, message, cause);
     }
 }

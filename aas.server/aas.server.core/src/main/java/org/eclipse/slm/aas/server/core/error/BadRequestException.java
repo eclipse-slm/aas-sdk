@@ -4,15 +4,10 @@ package org.eclipse.slm.aas.server.core.error;
 public class BadRequestException extends AasServerException {
 
     public BadRequestException(String message) {
-        super(message);
+        super(400, message);
     }
 
     public BadRequestException(String message, Throwable cause) {
-        super(message, cause);
-    }
-
-    @Override
-    public int status() {
-        return 400;
+        super(400, message, cause);
     }
 }

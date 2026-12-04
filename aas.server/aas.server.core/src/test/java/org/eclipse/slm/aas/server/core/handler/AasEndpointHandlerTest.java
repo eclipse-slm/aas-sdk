@@ -210,6 +210,50 @@ class AasEndpointHandlerTest {
     }
 
     @Test
+    void checkedExceptionsOfProvidersBecome500Too() {
+        var sneaky = new TestProviders.Failing(new IllegalStateException("unused")) {
+            @Override
+            public java.util.Optional<Submodel> getSubmodel(String submodelId,
+                    org.eclipse.slm.aas.server.core.provider.RequestContext ctx) {
+                return AasEndpointHandlerTest.<RuntimeException, java.util.Optional<Submodel>>sneakyThrow(
+                        new java.io.IOException("disk gone"));
+            }
+        };
+
+        var response = handler(ApiVersion.V3_2, sneaky)
+                .handle(AasRequest.of("GET", "/api/t1/submodels/" + IdEncoder.encode("urn:test:failing:1")));
+
+        assertThat(response.status()).isEqualTo(500);
+        assertThat(text(response)).contains("corr-42").doesNotContain("disk gone");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <E extends Throwable, R> R sneakyThrow(Throwable throwable) throws E {
+        throw (E) throwable;
+    }
+
+    @Test
+    void domainErrorsOfProvidersKeepTheirStatus() {
+        for (var failure : List.<org.eclipse.slm.aas.server.core.error.AasServerException>of(
+                new org.eclipse.slm.aas.server.core.error.UnauthorizedException("login first"),
+                new org.eclipse.slm.aas.server.core.error.ForbiddenException("no"),
+                new org.eclipse.slm.aas.server.core.error.ConflictException("dup"))) {
+            var response = handler(ApiVersion.V3_2, new TestProviders.Failing(failure))
+                    .handle(AasRequest.of("GET", "/api/t1/submodels/" + IdEncoder.encode("urn:test:failing:1")));
+
+            assertThat(response.status()).isEqualTo(failure.status());
+            assertThat(json(response).get("messages").get(0).get("text").asText()).isEqualTo(failure.getMessage());
+        }
+    }
+
+    @Test
+    void adaptersCanAnswerFailuresOutsideOfHandle() {
+        assertThat(handler.errorResponse(new org.eclipse.slm.aas.server.core.error.BadRequestException("bad")).status())
+                .isEqualTo(400);
+        assertThat(handler.errorResponse(new IllegalStateException("x")).status()).isEqualTo(500);
+    }
+
+    @Test
     void providersGetPathVariablesCallerAndExternalBaseUrl() {
         Principal alice = () -> "alice";
         var request = AasRequest.of("GET", "/api/t%C3%BC1/submodels/" + NAMEPLATE)

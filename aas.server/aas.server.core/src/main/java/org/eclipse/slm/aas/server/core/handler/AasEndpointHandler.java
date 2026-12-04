@@ -22,7 +22,7 @@ import java.util.Objects;
 /**
  * Serves one {@link AasEndpoint} for any adapter: {@link #matches(String)} tells the adapter which requests belong
  * to the endpoint, {@link #handle(AasRequest)} answers them. Never throws: every error becomes a response with a
- * specification {@code Result} body (400, 404, 405, 501, or 500 with a correlation id). Thread-safe.
+ * specification {@code Result} body (400, 401, 403, 404, 405, 409, 501, or 500 with a correlation id). Thread-safe.
  */
 public final class AasEndpointHandler {
 
@@ -97,8 +97,18 @@ public final class AasEndpointHandler {
             };
         } catch (AasServerException e) {
             return errors.of(e);
-        } catch (RuntimeException e) {
+        } catch (Exception e) {
+            // checked exceptions of providers too; Errors (OutOfMemoryError, ...) are left alone
             return errors.internalError(e);
         }
+    }
+
+    /**
+     * The answer for a failure outside of {@link #handle(AasRequest)}, e.g. an adapter that cannot build the
+     * {@link AasRequest}: the status and message of an {@link AasServerException}, otherwise a 500 with a
+     * correlation id. Never throws.
+     */
+    public AasResponse errorResponse(Exception failure) {
+        return failure instanceof AasServerException e ? errors.of(e) : errors.internalError(failure);
     }
 }

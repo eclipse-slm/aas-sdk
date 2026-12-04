@@ -33,6 +33,32 @@ class AasRouterFunctionsTest {
         assertThat(claims("OPTIONS", "/api/description")).isFalse();
     }
 
+    private org.springframework.mock.web.MockHttpServletResponse answer(MockHttpServletRequest request)
+            throws Exception {
+        var serverRequest = ServerRequest.create(request, List.<HttpMessageConverter<?>>of());
+        var response = new org.springframework.mock.web.MockHttpServletResponse();
+        var serverResponse = router.route(serverRequest).orElseThrow().handle(serverRequest);
+        serverResponse.writeTo(request, response, new org.springframework.web.servlet.function.ServerResponse.Context() {
+            @Override
+            public List<HttpMessageConverter<?>> messageConverters() {
+                return List.of();
+            }
+        });
+        return response;
+    }
+
+    @Test
+    void anUnreadableRequestIsAnsweredWithTheSpecificationResultNotSpringsDefault() throws Exception {
+        var request = new MockHttpServletRequest("GET", "/api/submodels");
+        request.setServerName("not a host");
+
+        var response = answer(request);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentType()).startsWith("application/json");
+        assertThat(response.getContentAsString()).contains("\"messages\"").contains("\"code\":\"400\"");
+    }
+
     @Test
     void doesNotClaimForeignPaths() {
         assertThat(claims("GET", "/api/health")).isFalse();

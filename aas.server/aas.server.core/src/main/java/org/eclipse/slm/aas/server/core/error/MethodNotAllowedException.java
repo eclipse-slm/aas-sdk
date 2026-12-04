@@ -12,16 +12,11 @@ public final class MethodNotAllowedException extends AasServerException {
     private final List<String> allowedMethods;
 
     public MethodNotAllowedException(String method, List<String> allowedMethods) {
-        super("Method " + method + " is not allowed here; allowed: " + String.join(", ", allowedMethods));
+        super(405, "Method " + method + " is not allowed here; allowed: " + String.join(", ", allowedMethods));
         this.allowedMethods = List.copyOf(allowedMethods);
     }
 
     public List<String> allowedMethods() {
         return allowedMethods;
-    }
-
-    @Override
-    public int status() {
-        return 405;
     }
 }

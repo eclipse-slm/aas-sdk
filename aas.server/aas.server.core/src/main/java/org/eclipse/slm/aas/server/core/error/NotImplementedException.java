@@ -4,15 +4,10 @@ package org.eclipse.slm.aas.server.core.error;
 public class NotImplementedException extends AasServerException {
 
     public NotImplementedException(String message) {
-        super(message);
+        super(501, message);
     }
 
     public NotImplementedException(String message, Throwable cause) {
-        super(message, cause);
-    }
-
-    @Override
-    public int status() {
-        return 501;
+        super(501, message, cause);
     }
 }

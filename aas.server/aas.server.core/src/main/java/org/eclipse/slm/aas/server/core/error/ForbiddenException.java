@@ -4,15 +4,10 @@ package org.eclipse.slm.aas.server.core.error;
 public class ForbiddenException extends AasServerException {
 
     public ForbiddenException(String message) {
-        super(message);
+        super(403, message);
     }
 
     public ForbiddenException(String message, Throwable cause) {
-        super(message, cause);
-    }
-
-    @Override
-    public int status() {
-        return 403;
+        super(403, message, cause);
     }
 }

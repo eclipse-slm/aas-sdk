@@ -1,10 +1,14 @@
 package org.eclipse.slm.aas.server.spring;
 
 import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
+import org.eclipse.slm.aas.server.core.error.BadRequestException;
 import org.eclipse.slm.aas.server.core.handler.AasEndpointHandler;
+import org.eclipse.slm.aas.server.core.http.AasRequest;
+import org.eclipse.slm.aas.server.core.http.AasResponse;
 import org.springframework.http.HttpMethod;
 import org.springframework.web.servlet.function.RouterFunction;
 import org.springframework.web.servlet.function.RouterFunctions;
+import org.springframework.web.servlet.function.ServerRequest;
 import org.springframework.web.servlet.function.ServerResponse;
 
 import java.util.List;
@@ -46,7 +50,7 @@ public final class AasRouterFunctions {
         // configuration) must keep working on API paths.
         return RouterFunctions.route(request -> !HttpMethod.OPTIONS.equals(request.method())
                 && handler.matches(SpringAasRequests.rawPath(request)), request -> {
-            var response = handler.handle(SpringAasRequests.from(request));
+            var response = respond(handler, request);
             var builder = ServerResponse.status(response.status());
             response.headers().forEach((name, values) -> builder.header(name, values.toArray(String[]::new)));
             return builder.build((servletRequest, servletResponse) -> {
@@ -54,5 +58,22 @@ public final class AasRouterFunctions {
                 return null;
             });
         });
+    }
+
+    /**
+     * Answers the request through the handler. A request that cannot be turned into an {@code AasRequest} (for
+     * example a malformed host header) is answered with a 400 {@code Result}, any other failure with a 500
+     * {@code Result}, never with Spring's default error page.
+     */
+    private static AasResponse respond(AasEndpointHandler handler, ServerRequest request) {
+        AasRequest aasRequest;
+        try {
+            aasRequest = SpringAasRequests.from(request);
+        } catch (IllegalArgumentException e) {
+            return handler.errorResponse(new BadRequestException("The request could not be understood", e));
+        } catch (Exception e) {
+            return handler.errorResponse(e);
+        }
+        return handler.handle(aasRequest);
     }
 }
