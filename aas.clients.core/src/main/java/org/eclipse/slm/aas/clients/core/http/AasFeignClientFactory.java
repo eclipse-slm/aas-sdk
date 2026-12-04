@@ -12,7 +12,8 @@ import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Creates Feign targets with AAS JSON handling, error mapping, auth and timeouts.
+ * Creates Feign targets with AAS JSON handling, error mapping, auth and timeouts. Requests are sent with
+ * Apache HttpClient 5 (see {@link HttpClients}), which supports PATCH.
  *
  * <p><b>Internal:</b> used by client implementations; not part of the public API and may change without notice.
  */
@@ -49,7 +50,9 @@ public final class AasFeignClientFactory {
                 });
         if (config.disableSslCertificateValidation()) {
             LOG.warn("SSL certificate validation is disabled for {}; do not use this in production", config.baseUrl());
-            builder.client(InsecureClient.create());
+            builder.client(HttpClients.insecure());
+        } else {
+            builder.client(HttpClients.standard());
         }
         if (config.auth() != null) {
             builder.requestInterceptor(config.auth());

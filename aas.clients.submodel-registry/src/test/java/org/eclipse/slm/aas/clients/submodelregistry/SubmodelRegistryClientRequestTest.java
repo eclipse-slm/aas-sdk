@@ -104,7 +104,8 @@ class SubmodelRegistryClientRequestTest {
         wm.verify(getRequestedFor(urlPathEqualTo("/submodel-descriptors"))
                 .withQueryParam("cursor", equalTo("a+b/c==")));
         var rawUrl = wm.getAllServeEvents().get(0).getRequest().getUrl();
-        assertThat(rawUrl).contains("cursor=a%2Bb/c%3D%3D");
+        // Apache HttpClient 5 re-encodes query values, so "/" is sent as %2F (equivalent)
+        assertThat(rawUrl).contains("cursor=a%2Bb%2Fc%3D%3D");
     }
 
     @Test
