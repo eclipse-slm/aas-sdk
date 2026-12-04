@@ -38,8 +38,15 @@ public interface SubmodelProvider {
     Optional<Submodel> getSubmodel(String submodelId, RequestContext ctx);
 
     /**
-     * Submodel ids this provider contributes to a shell; the SDK adds them as submodel references (used from
-     * phase 3 on, for {@code GET /shells/{id}}, {@code /submodel-refs} and the superpath check).
+     * Submodel ids this provider contributes to a shell; the SDK adds them as submodel references (for
+     * {@code GET /shells/{id}}, {@code /submodel-refs} and the superpath check).
+     *
+     * <p><b>Cost.</b> This is called for every shell of every list page ({@code /shells}, {@code /serialization})
+     * and on every superpath request, by every submodel provider, with the id of any shell of the endpoint. It must
+     * be fast (no remote call per invocation unless cached) and must return an empty list immediately for shell ids
+     * it does not know. A failure fails single-resource reads ({@code GET /shells/{id}}, {@code /aas},
+     * {@code /submodel-refs}, superpaths) whatever the {@code ListErrorPolicy}; only list endpoints apply that
+     * policy.
      */
     default List<String> submodelIdsOf(String shellId, RequestContext ctx) {
         return List.of();

@@ -23,8 +23,11 @@ import java.util.Set;
  * already referenced (first key {@code Submodel} with that value) is not added again. Used for
  * {@code GET /shells/{id}}, {@code /submodel-refs} and the superpath check.
  *
- * <p>A provider whose {@code submodelIdsOf} throws fails the request ({@link ListErrorPolicy#FAIL}) or is left out
- * with a warning ({@link ListErrorPolicy#SKIP_AND_LOG}), as in lists. Blank and {@code null} ids are ignored.
+ * <p>A provider whose {@code submodelIdsOf} throws always fails a single-resource read ({@link #of} and
+ * {@link #contains}), whatever the {@link ListErrorPolicy}: an answer that silently lacks references or a 404 for a
+ * submodel that exists would be wrong. Only {@link #ofListed} (the shells of list endpoints) applies the policy:
+ * with {@link ListErrorPolicy#SKIP_AND_LOG} the provider is left out with a warning. Blank and {@code null} ids are
+ * ignored.
  *
  * <p><b>Internal:</b> used by the server core; not part of the public API and may change without notice.
  */
@@ -40,8 +43,20 @@ public final class SubmodelReferences {
         this.errorPolicy = Objects.requireNonNull(errorPolicy, "errorPolicy");
     }
 
-    /** All submodel references of the shell, merged and without duplicates. */
+    /**
+     * All submodel references of the shell, merged and without duplicates; a failing provider fails the call
+     * (single-resource reads).
+     */
     public List<Reference> of(AssetAdministrationShell shell, RequestContext ctx) {
+        return merged(shell, ctx, false);
+    }
+
+    /** Like {@link #of}, but a failing provider is handled by the {@link ListErrorPolicy} (list endpoints). */
+    public List<Reference> ofListed(AssetAdministrationShell shell, RequestContext ctx) {
+        return merged(shell, ctx, true);
+    }
+
+    private List<Reference> merged(AssetAdministrationShell shell, RequestContext ctx, boolean listed) {
         var references = new ArrayList<Reference>();
         var ids = new LinkedHashSet<String>();
         if (shell.getSubmodels() != null) {
@@ -56,7 +71,7 @@ public final class SubmodelReferences {
             }
         }
         for (var provider : providers) {
-            for (var id : contributed(provider, shell.getId(), ctx)) {
+            for (var id : contributed(provider, shell.getId(), ctx, listed)) {
                 if (ids.add(id)) {
                     references.add(References.ofSubmodel(id));
                 }
@@ -67,7 +82,7 @@ public final class SubmodelReferences {
 
     /**
      * Whether the shell references the submodel, either itself or through a submodel provider. Stops at the first
-     * match, so providers after it are not asked.
+     * match, so providers after it are not asked. A failing provider fails the call.
      */
     public boolean contains(AssetAdministrationShell shell, String submodelId, RequestContext ctx) {
         if (shell.getSubmodels() != null && shell.getSubmodels().stream()
@@ -75,19 +90,20 @@ public final class SubmodelReferences {
             return true;
         }
         for (var provider : providers) {
-            if (contributed(provider, shell.getId(), ctx).contains(submodelId)) {
+            if (contributed(provider, shell.getId(), ctx, false).contains(submodelId)) {
                 return true;
             }
         }
         return false;
     }
 
-    private Set<String> contributed(SubmodelProvider provider, String shellId, RequestContext ctx) {
+    private Set<String> contributed(SubmodelProvider provider, String shellId, RequestContext ctx,
+                                    boolean listed) {
         List<String> ids;
         try {
             ids = provider.submodelIdsOf(shellId, ctx);
         } catch (RuntimeException e) {
-            if (errorPolicy == ListErrorPolicy.FAIL) {
+            if (!listed || errorPolicy == ListErrorPolicy.FAIL) {
                 throw e;
             }
             LOG.warn("Submodel provider {} failed in submodelIdsOf('{}'); leaving it out (SKIP_AND_LOG)",

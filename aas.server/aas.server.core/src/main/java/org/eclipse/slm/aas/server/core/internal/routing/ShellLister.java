@@ -24,8 +24,8 @@ public final class ShellLister {
     private final MergedLister<ShellProvider, AssetAdministrationShell> lister;
 
     public ShellLister(List<ShellProvider> providers, ListErrorPolicy errorPolicy) {
-        this.lister = new MergedLister<>(CompositeCursor.SHELLS, "shell", providers, errorPolicy, AssetAdministrationShell::getId,
-                AssetAdministrationShell::getIdShort);
+        this.lister = new MergedLister<>(CompositeCursor.SHELLS, "shell", providers,
+                errorPolicy, AssetAdministrationShell::getId, AssetAdministrationShell::getIdShort);
     }
 
     /**

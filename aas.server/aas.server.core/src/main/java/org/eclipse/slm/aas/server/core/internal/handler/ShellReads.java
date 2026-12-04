@@ -60,7 +60,7 @@ public final class ShellReads {
         var shell = resolver.shell(shellId, ctx).orElseThrow(() -> shellNotFound(shellId));
         return switch (route.kind()) {
             case SHELL -> route.representation() == Representation.REFERENCE
-                    ? AasResponse.json(200, json.write(References.ofShell(shellId), Reference.class))
+                    ? AasResponse.json(200, json.write(References.ofShell(shell.getId()), Reference.class))
                     : AasResponse.json(200, json.write(view(shell, ctx), AssetAdministrationShell.class));
             case ASSET_INFORMATION -> AasResponse.json(200, json.write(assetInformation(shell), AssetInformation.class));
             case THUMBNAIL -> thumbnail(shell);
@@ -82,10 +82,20 @@ public final class ShellReads {
         }
     }
 
-    /** A copy of the shell with the merged submodel references; for {@code /serialization} too. */
+    /**
+     * A copy of the shell with the merged submodel references, for a single-resource read: a failing submodel
+     * provider fails the call, whatever the list error policy.
+     */
     public AssetAdministrationShell view(AssetAdministrationShell shell, RequestContext ctx) {
         var copy = json.copy(shell, AssetAdministrationShell.class);
         copy.setSubmodels(references.of(shell, ctx));
+        return copy;
+    }
+
+    /** Like {@link #view}, for an item of a list: a failing submodel provider is handled by the list error policy. */
+    public AssetAdministrationShell listedView(AssetAdministrationShell shell, RequestContext ctx) {
+        var copy = json.copy(shell, AssetAdministrationShell.class);
+        copy.setSubmodels(references.ofListed(shell, ctx));
         return copy;
     }
 
@@ -107,7 +117,7 @@ public final class ShellReads {
         byte[] body = representation == Representation.REFERENCE
                 ? json.writePage(page.items().stream().map(s -> References.ofShell(s.getId())).toList(),
                         page.nextCursor(), Reference.class)
-                : json.writePage(page.items().stream().map(s -> view(s, ctx)).toList(), page.nextCursor(),
+                : json.writePage(page.items().stream().map(s -> listedView(s, ctx)).toList(), page.nextCursor(),
                         AssetAdministrationShell.class);
         return AasResponse.json(200, body);
     }

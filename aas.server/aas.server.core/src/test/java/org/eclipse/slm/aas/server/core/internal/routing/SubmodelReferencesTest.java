@@ -55,7 +55,7 @@ class SubmodelReferencesTest {
     }
 
     @Test
-    void failingContributorsFailTheRequestOrAreSkipped() {
+    void failingContributorsFailTheRequestOrAreSkippedInLists() {
         var failing = new TestProviders.Contributing(Map.of()) {
             @Override
             public List<String> submodelIdsOf(String shellId, RequestContext ctx) {
@@ -65,11 +65,30 @@ class SubmodelReferencesTest {
         var working = new TestProviders.Contributing(Map.of("urn:aas:1", List.of("urn:sm:a")));
         List<SubmodelProvider> providers = List.of(failing, working);
 
-        assertThatThrownBy(() -> new SubmodelReferences(providers, ListErrorPolicy.FAIL).of(shell, ctx))
+        assertThatThrownBy(() -> new SubmodelReferences(providers, ListErrorPolicy.FAIL).ofListed(shell, ctx))
                 .hasMessage("registry down");
-        assertThat(ids(new SubmodelReferences(providers, ListErrorPolicy.SKIP_AND_LOG).of(shell, ctx)))
+        assertThat(ids(new SubmodelReferences(providers, ListErrorPolicy.SKIP_AND_LOG).ofListed(shell, ctx)))
                 .containsExactly("urn:sm:own", "urn:sm:shared", "urn:sm:a");
-        assertThat(new SubmodelReferences(providers, ListErrorPolicy.SKIP_AND_LOG).contains(shell, "urn:sm:a", ctx))
-                .isTrue();
+    }
+
+    @Test
+    void singleResourceReadsAlwaysPropagateAFailingContributor() {
+        var failing = new TestProviders.Contributing(Map.of()) {
+            @Override
+            public List<String> submodelIdsOf(String shellId, RequestContext ctx) {
+                throw new IllegalStateException("registry down");
+            }
+        };
+        var working = new TestProviders.Contributing(Map.of("urn:aas:1", List.of("urn:sm:a")));
+        List<SubmodelProvider> providers = List.of(failing, working);
+
+        for (var policy : ListErrorPolicy.values()) {
+            var references = new SubmodelReferences(providers, policy);
+            assertThatThrownBy(() -> references.of(shell, ctx)).as(policy.name()).hasMessage("registry down");
+            assertThatThrownBy(() -> references.contains(shell, "urn:sm:a", ctx)).as(policy.name())
+                    .hasMessage("registry down");
+            // found in the shell itself before any provider is asked
+            assertThat(references.contains(shell, "urn:sm:own", ctx)).isTrue();
+        }
     }
 }

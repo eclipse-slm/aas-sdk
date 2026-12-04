@@ -27,6 +27,7 @@ import org.eclipse.slm.aas.server.core.internal.routing.SubmodelResolver;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -65,12 +66,14 @@ public final class ServiceReads {
      * <ul>
      *   <li>Without {@code aasIds} and {@code submodelIds}: every listable shell and submodel (all pages of all
      *   providers).</li>
-     *   <li>Otherwise exactly the requested shells and submodels; an unknown id is a 404. A shell does not bring its
+     *   <li>Otherwise exactly the requested shells and submodels, each once however often its id is repeated; an
+     *   unknown id is a 404 (a deliberate deviation: the specification lists 200, 400, 401, 403 and 500 only). A shell does not bring its
      *   submodels along: they are included if their ids are requested too.</li>
      *   <li>{@code includeConceptDescriptions} (default {@code true}): every listable concept description.</li>
      * </ul>
      *
-     * Shells carry their merged submodel references, as in {@code GET /shells/{id}}.
+     * Shells carry their merged submodel references, as in {@code GET /shells/{id}}: a failing
+     * {@code submodelIdsOf} fails requests for given ids and follows the list error policy for everything.
      */
     public AasResponse serialization(Map<String, List<String>> query, List<String> accept, RequestContext ctx) {
         if (!acceptsJson(accept)) {
@@ -88,13 +91,13 @@ public final class ServiceReads {
         var submodels = new ArrayList<Submodel>();
         if (everything) {
             all(request -> shellLister.list(ShellFilter.none(), request, ctx), "shell").forEach(shell ->
-                    environmentShells.add(shells.view(shell, ctx)));
+                    environmentShells.add(shells.listedView(shell, ctx)));
             submodels.addAll(all(request -> lister.list(SubmodelFilter.none(), request, ctx), "submodel"));
         } else {
-            for (var id : aasIds) {
+            for (var id : new LinkedHashSet<>(aasIds)) {
                 environmentShells.add(shells.view(shells.shell(id, ctx), ctx));
             }
-            for (var id : submodelIds) {
+            for (var id : new LinkedHashSet<>(submodelIds)) {
                 submodels.add(resolver.submodel(id, ctx)
                         .orElseThrow(() -> new NotFoundException("Submodel '" + id + "' not found")));
             }

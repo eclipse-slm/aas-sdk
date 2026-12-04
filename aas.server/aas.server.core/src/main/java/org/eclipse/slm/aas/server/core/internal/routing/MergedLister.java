@@ -67,8 +67,8 @@ public final class MergedLister<P, T> {
      * @param idOf        the id of an item ({@code null} if it has none)
      * @param idShortOf   the idShort of an item, for the warning about items without id
      */
-    public MergedLister(String list, String kind, List<P> providers, ListErrorPolicy errorPolicy, Function<T, String> idOf,
-                        Function<T, String> idShortOf) {
+    public MergedLister(String list, String kind, List<P> providers,
+                        ListErrorPolicy errorPolicy, Function<T, String> idOf, Function<T, String> idShortOf) {
         this.list = Objects.requireNonNull(list, "list");
         this.kind = Objects.requireNonNull(kind, "kind");
         this.providers = List.copyOf(providers);

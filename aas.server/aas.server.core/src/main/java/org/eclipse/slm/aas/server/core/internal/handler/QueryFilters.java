@@ -65,11 +65,19 @@ final class QueryFilters {
         var json = decode("assetIds", value);
         List<SpecificAssetId> decoded;
         try {
-            decoded = json.stripLeading().startsWith("[") ? JSON.readList(json, SpecificAssetId.class)
-                    : List.of(JSON.read(json, SpecificAssetId.class));
+            if (json.stripLeading().startsWith("[")) {
+                decoded = JSON.readList(json, SpecificAssetId.class);
+            } else {
+                var single = JSON.read(json, SpecificAssetId.class);
+                // JSON "null" decodes to null
+                decoded = single == null ? List.of() : List.of(single);
+            }
         } catch (IllegalArgumentException e) {
             throw new BadRequestException("Invalid assetIds value '" + value
                     + "': not the Base64URL of a SpecificAssetId in AAS JSON", e);
+        }
+        if (decoded.isEmpty()) {
+            throw new BadRequestException("Invalid assetIds value '" + value + "': no SpecificAssetId");
         }
         for (var assetId : decoded) {
             if (assetId == null || isBlank(assetId.getName()) || isBlank(assetId.getValue())) {

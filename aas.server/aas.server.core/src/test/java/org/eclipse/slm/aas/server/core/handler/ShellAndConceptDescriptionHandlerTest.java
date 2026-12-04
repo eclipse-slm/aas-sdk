@@ -136,6 +136,14 @@ class ShellAndConceptDescriptionHandlerTest {
     }
 
     @Test
+    void undecodableAssetIdsAreBadRequestsNotServerErrors() {
+        for (var value : List.of(IdEncoder.encode("null"), IdEncoder.encode("[]"), IdEncoder.encode("[null]"),
+                IdEncoder.encode("not json"), IdEncoder.encode("42"), "")) {
+            assertThat(get("/shells?assetIds=" + value).status()).as("assetIds=" + value).isEqualTo(400);
+        }
+    }
+
+    @Test
     void servesAssetInformationThumbnailAndPagedSubmodelReferences() {
         var info = json(get("/shells/" + ROBOT + "/asset-information"));
         assertThat(info.get("globalAssetId").asText()).isEqualTo("urn:asset:Robot");

@@ -15,7 +15,9 @@ import java.util.Set;
  *
  * <p>The submodel references of a shell are those of {@link #getShell} plus the ids that the endpoint's submodel
  * providers contribute through {@link SubmodelProvider#submodelIdsOf(String, RequestContext)}; a shell provider
- * therefore only lists the references it knows itself.
+ * therefore only lists the references it knows itself. Mind the cost: the SDK calls {@code submodelIdsOf} of every
+ * submodel provider for every shell it lists and on every superpath request, so those methods must be fast and
+ * return quickly for shells they do not know.
  *
  * <p>Implementations must be thread-safe. They return AAS4J model objects and may cache them: the SDK never
  * modifies what a provider returns. Not found is {@code Optional.empty()}; domain errors are

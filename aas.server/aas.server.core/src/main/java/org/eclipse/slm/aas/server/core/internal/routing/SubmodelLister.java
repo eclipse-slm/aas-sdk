@@ -24,7 +24,8 @@ public final class SubmodelLister {
     private final MergedLister<SubmodelProvider, Submodel> lister;
 
     public SubmodelLister(List<SubmodelProvider> providers, ListErrorPolicy errorPolicy) {
-        this.lister = new MergedLister<>(CompositeCursor.SUBMODELS, "submodel", providers, errorPolicy, Submodel::getId, Submodel::getIdShort);
+        this.lister = new MergedLister<>(CompositeCursor.SUBMODELS, "submodel",
+                providers, errorPolicy, Submodel::getId, Submodel::getIdShort);
     }
 
     /**
