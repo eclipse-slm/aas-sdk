@@ -14,6 +14,7 @@ import org.eclipse.slm.aas.server.core.internal.handler.QueryParameters;
 import org.eclipse.slm.aas.server.core.internal.handler.ServiceReads;
 import org.eclipse.slm.aas.server.core.internal.handler.ShellReads;
 import org.eclipse.slm.aas.server.core.internal.handler.SubmodelReads;
+import org.eclipse.slm.aas.server.core.internal.handler.SubmodelWrites;
 import org.eclipse.slm.aas.server.core.provider.RequestContext;
 import org.eclipse.slm.aas.server.core.internal.routing.Capabilities;
 import org.eclipse.slm.aas.server.core.internal.routing.ConceptDescriptionLister;
@@ -42,6 +43,7 @@ public final class AasEndpointHandler {
     private final RouteParser parser;
     private final Capabilities capabilities;
     private final SubmodelReads submodelReads;
+    private final SubmodelWrites submodelWrites;
     private final ShellReads shellReads;
     private final ConceptDescriptionReads conceptDescriptionReads;
     private final ServiceReads serviceReads;
@@ -64,6 +66,7 @@ public final class AasEndpointHandler {
         var shellLister = new ShellLister(endpoint.shellProviders(), policy);
         var conceptDescriptionLister = new ConceptDescriptionLister(endpoint.conceptDescriptionProviders(), policy);
         this.submodelReads = new SubmodelReads(endpoint.apiVersion(), resolver, lister);
+        this.submodelWrites = new SubmodelWrites(endpoint, resolver);
         this.shellReads = new ShellReads(endpoint, new ShellResolver(endpoint.shellProviders()), shellLister,
                 new SubmodelReferences(endpoint.submodelProviders(), policy));
         this.conceptDescriptionReads = new ConceptDescriptionReads(endpoint.apiVersion(),
@@ -171,10 +174,23 @@ public final class AasEndpointHandler {
         }
     }
 
-    /** {@code POST}, {@code PUT}, {@code PATCH} and {@code DELETE} of the optional capabilities. */
+    /**
+     * {@code POST}, {@code PUT}, {@code PATCH} and {@code DELETE} of the optional capabilities. Invalid modifiers are
+     * 400 first; below the superpaths the shell must exist and reference the submodel (404), as for reads.
+     */
     private AasResponse write(Route route, String method, java.util.Map<String, java.util.List<String>> query,
                               AasRequest request, RequestContext ctx) {
-        throw new NotImplementedException(route.describe(method) + " is not implemented by this server");
+        ModifierRules.parse(route, query, method);
+        return switch (route.kind()) {
+            case SUBMODELS, SUBMODEL, ELEMENTS, ELEMENT -> {
+                if (route.scope() != Route.Scope.REPOSITORY) {
+                    shellReads.requireReference(route, ctx);
+                }
+                yield submodelWrites.write(route, method, request, ctx);
+            }
+            default -> throw new NotImplementedException(route.describe(method) + " is not implemented by this"
+                    + " server");
+        };
     }
 
     /**

@@ -122,6 +122,29 @@ public final class AasServerJson {
         }
     }
 
+    /** The JSON tree of an AAS model object written as its declared type (with {@code modelType}). */
+    public <T> com.fasterxml.jackson.databind.node.ObjectNode tree(T value, Class<? super T> declaredType) {
+        try {
+            return (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(
+                    mapper.writerFor(declaredType).writeValueAsBytes(value));
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot convert " + declaredType.getSimpleName(), e);
+        }
+    }
+
+    /**
+     * Reads an AAS model object from a JSON tree.
+     *
+     * @throws IllegalArgumentException if the tree is not valid JSON of that type
+     */
+    public <T> T fromTree(com.fasterxml.jackson.databind.JsonNode tree, Class<T> type) {
+        try {
+            return mapper.readerFor(type).readValue(tree);
+        } catch (IOException e) {
+            throw new IllegalArgumentException("Not a valid " + type.getSimpleName() + " in AAS JSON", e);
+        }
+    }
+
     /** A deep copy of an AAS model object, so that the server never modifies what a provider returned. */
     public <T> T copy(T value, Class<T> declaredType) {
         try {
