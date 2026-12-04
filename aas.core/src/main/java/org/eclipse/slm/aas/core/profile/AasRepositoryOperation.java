@@ -12,6 +12,10 @@ import java.util.Set;
  * {@code /shells/{aasIdentifier}} are AAS Service operations (see {@link AasServiceOperation}), those below
  * {@code /shells/{aasIdentifier}/submodels/{submodelIdentifier}} are Submodel Service operations
  * (see {@link SubmodelServiceOperation}). {@code GET /description} is always allowed and therefore not listed.
+ *
+ * <p>The V3.1 and V3.2 tables follow the published OpenAPI files of {@code github.com/admin-shell-io/aas-specs-api}
+ * ({@code V3.1_SSP-00x.yaml} on branch {@code IDTA-01002-3-1-4_final}, {@code V3.2_SSP-00x.yaml} on {@code main}),
+ * not SwaggerHub: in V3.2 {@code $recent-changes} is also part of the Read profile.
  */
 public enum AasRepositoryOperation implements ServiceOperation {
 
@@ -22,7 +26,7 @@ public enum AasRepositoryOperation implements ServiceOperation {
     GENERATE_SERIALIZATION_BY_IDS(ApiVersion.V3_0),
     /** POST /query/shells (Query profile). */
     QUERY_ASSET_ADMINISTRATION_SHELLS(ApiVersion.V3_1),
-    /** GET /shells/$recent-changes (Full profile, V3.2). */
+    /** GET /shells/$recent-changes (Full and Read profiles, V3.2). */
     GET_ALL_ASSET_ADMINISTRATION_SHELLS_RECENT_CHANGES(ApiVersion.V3_2),
     /** GET /shells/{id}/$signed (Signature profile). */
     GET_ASSET_ADMINISTRATION_SHELL_BY_ID_SIGNED(ApiVersion.V3_2),
@@ -37,10 +41,13 @@ public enum AasRepositoryOperation implements ServiceOperation {
     /** SSP-001 Full, V3.2: adds GET /shells/$recent-changes. */
     static final Set<AasRepositoryOperation> FULL_V3_2 = with(FULL, GET_ALL_ASSET_ADMINISTRATION_SHELLS_RECENT_CHANGES);
 
-    /** SSP-002 Read. */
+    /** SSP-002 Read, V3.0 and V3.1. */
     static final Set<AasRepositoryOperation> READ = Collections.unmodifiableSet(EnumSet.of(
             GET_ALL_ASSET_ADMINISTRATION_SHELLS, GET_ALL_ASSET_ADMINISTRATION_SHELLS_REFERENCE,
             GENERATE_SERIALIZATION_BY_IDS));
+
+    /** SSP-002 Read, V3.2: adds GET /shells/$recent-changes. */
+    static final Set<AasRepositoryOperation> READ_V3_2 = with(READ, GET_ALL_ASSET_ADMINISTRATION_SHELLS_RECENT_CHANGES);
 
     /** SSP-003 Query (V3.1+). */
     static final Set<AasRepositoryOperation> QUERY = Collections.unmodifiableSet(EnumSet.of(
