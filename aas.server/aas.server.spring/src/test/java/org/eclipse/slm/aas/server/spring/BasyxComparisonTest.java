@@ -3,12 +3,15 @@ package org.eclipse.slm.aas.server.spring;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import org.eclipse.slm.aas.clients.conceptdescriptionrepository.ConceptDescriptionRepositoryClient;
+import org.eclipse.slm.aas.clients.shellrepository.AasRepositoryClient;
 import org.eclipse.slm.aas.clients.submodelrepository.SubmodelRepositoryClient;
 import org.eclipse.slm.aas.core.id.IdEncoder;
 import org.eclipse.slm.aas.core.json.AasJson;
 import org.eclipse.slm.aas.core.version.ApiVersion;
 import org.eclipse.slm.aas.testcontainers.AasEnvironmentTestContainer;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -22,6 +25,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -47,6 +51,21 @@ import static org.assertj.core.api.Assertions.assertThat;
  *       {@code annotations}.</li>
  *   <li>BaSyx has no {@code $path} and no {@code $reference} at all (404) and does not cut {@code level=core}.</li>
  * </ul>
+ *
+ * <p>Shells ({@link FixtureShellProvider#comparable()}, which references the comparable submodel and gets no
+ * contributed references) and concept descriptions ({@link FixtureConceptDescriptionProvider#all()}) are compared
+ * for the shell, its asset information and submodel references, the filtered lists and the concept descriptions with
+ * their filters. Known deviations, asserted in {@link #knownDeviationsFromBasyx()} so that a BaSyx upgrade shows
+ * them:
+ * <ul>
+ *   <li>{@code GET /shells/{id}/$reference}: BaSyx 404, the SDK the reference (SSP-002).</li>
+ *   <li>Superpaths {@code /shells/{id}/submodels/{smId}}: BaSyx (aas-environment) 404, the SDK the submodel.</li>
+ *   <li>{@code GET /serialization} without ids: BaSyx 400, the SDK everything (the specification makes the ids
+ *       optional); BaSyx never includes concept descriptions, the SDK does unless
+ *       {@code includeConceptDescriptions=false}.</li>
+ *   <li>Paging: BaSyx returns a cursor with every full page, even the last; the SDK only when more follow (for
+ *       {@code submodel-refs} of the comparable shell with {@code limit=1}, so that one is not compared).</li>
+ * </ul>
  */
 @Testcontainers
 @SpringBootTest(classes = TestApplication.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -56,6 +75,7 @@ class BasyxComparisonTest {
     static final AasEnvironmentTestContainer BASYX = AasEnvironmentTestContainer.builder().build();
 
     private static final String FIXTURE = IdEncoder.encode(FixtureProvider.COMPARABLE_ID);
+    private static final String SHELL = IdEncoder.encode(FixtureShellProvider.COMPARABLE_SHELL_ID);
 
     @LocalServerPort
     int port;
@@ -66,11 +86,31 @@ class BasyxComparisonTest {
     static void uploadFixture() {
         SubmodelRepositoryClient.builder(BASYX.getExternalUrl()).apiVersion(ApiVersion.V3_0).allowAllOperations()
                 .build().postSubmodel(FixtureProvider.comparable());
+        AasRepositoryClient.builder(BASYX.getExternalUrl()).apiVersion(ApiVersion.V3_0).allowAllOperations()
+                .build().postShell(FixtureShellProvider.comparable());
+        var conceptDescriptions = ConceptDescriptionRepositoryClient.builder(BASYX.getExternalUrl())
+                .apiVersion(ApiVersion.V3_0).allowAllOperations().build();
+        FixtureConceptDescriptionProvider.all().forEach(conceptDescriptions::postConceptDescription);
+    }
+
+    private static String base64Json(Object model) {
+        try {
+            return IdEncoder.encode(AasJson.mapper().writeValueAsString(model));
+        } catch (java.io.IOException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    private int status(String baseUrl, String path) throws Exception {
+        return http.send(HttpRequest.newBuilder(URI.create(baseUrl + path)).header("Accept", "application/json").GET()
+                        .build(),
+                HttpResponse.BodyHandlers.discarding()).statusCode();
     }
 
     private JsonNode get(String baseUrl, String path) throws Exception {
-        var response = http.send(HttpRequest.newBuilder(URI.create(baseUrl + path)).GET().build(),
-                HttpResponse.BodyHandlers.ofByteArray());
+        // BaSyx answers /serialization without an explicit Accept with 400 or 500
+        var response = http.send(HttpRequest.newBuilder(URI.create(baseUrl + path)).header("Accept",
+                        "application/json").GET().build(), HttpResponse.BodyHandlers.ofByteArray());
         assertThat(response.statusCode()).as(baseUrl + path).isEqualTo(200);
         return AasJson.mapper().readTree(response.body());
     }
@@ -99,6 +139,52 @@ class BasyxComparisonTest {
     void elementsAndTheirValuesMatch(String path) throws Exception {
         assertSameAsBasyx("/submodels/" + FIXTURE + "/submodel-elements/" + path, false);
         assertSameAsBasyx("/submodels/" + FIXTURE + "/submodel-elements/" + path + "/$value", true);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "/asset-information", "/submodel-refs"})
+    void shellRepresentationsMatch(String suffix) throws Exception {
+        assertSameAsBasyx("/shells/" + SHELL + suffix, false);
+    }
+
+    @Test
+    void filteredShellListsMatch() throws Exception {
+        var serial = new org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSpecificAssetId.Builder().name("serial")
+                .value("ComparableShell-sn").build();
+        var global = new org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSpecificAssetId.Builder()
+                .name("globalAssetId").value("urn:aas-sdk:test:asset:ComparableShell").build();
+        assertSameAsBasyx("/shells?idShort=ComparableShell", false);
+        assertSameAsBasyx("/shells?assetIds=" + base64Json(serial), false);
+        assertSameAsBasyx("/shells?assetIds=" + base64Json(global), false);
+    }
+
+    @Test
+    void conceptDescriptionsAndTheirFiltersMatch() throws Exception {
+        for (var conceptDescription : FixtureConceptDescriptionProvider.all()) {
+            assertSameAsBasyx("/concept-descriptions/" + IdEncoder.encode(conceptDescription.getId()), false);
+        }
+        assertSameAsBasyx("/concept-descriptions", false);
+        assertSameAsBasyx("/concept-descriptions?limit=1", false);
+        assertSameAsBasyx("/concept-descriptions?idShort=Temperature", false);
+        assertSameAsBasyx("/concept-descriptions?isCaseOf=" + base64Json(FixtureConceptDescriptionProvider
+                .globalReference(FixtureConceptDescriptionProvider.TEMPERATURE_IRDI)), false);
+        assertSameAsBasyx("/concept-descriptions?dataSpecificationRef=" + base64Json(FixtureConceptDescriptionProvider
+                .globalReference(FixtureConceptDescriptionProvider.IEC61360)), false);
+    }
+
+    @Test
+    void knownDeviationsFromBasyx() throws Exception {
+        var ours = "http://localhost:" + port + "/v30/tenant-1";
+        var basyx = BASYX.getExternalUrl();
+        for (var path : List.of("/shells/" + SHELL + "/$reference", "/shells/" + SHELL + "/submodels/" + FIXTURE)) {
+            assertThat(status(ours, path)).as(path).isEqualTo(200);
+            assertThat(status(basyx, path)).as(path).isEqualTo(404);
+        }
+        assertThat(status(ours, "/serialization")).isEqualTo(200);
+        assertThat(status(basyx, "/serialization")).isEqualTo(400);
+        var withConceptDescriptions = "/serialization?aasIds=" + SHELL + "&includeConceptDescriptions=true";
+        assertThat(get(ours, withConceptDescriptions).get("conceptDescriptions")).hasSize(2);
+        assertThat(get(basyx, withConceptDescriptions).path("conceptDescriptions")).isEmpty();
     }
 
     static JsonNode normalise(JsonNode node, boolean valueOnly, String path) {
