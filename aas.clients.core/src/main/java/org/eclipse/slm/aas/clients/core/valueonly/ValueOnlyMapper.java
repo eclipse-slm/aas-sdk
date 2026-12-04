@@ -1,9 +1,12 @@
 package org.eclipse.slm.aas.clients.core.valueonly;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElement;
+import org.eclipse.slm.aas.clients.core.http.AasJson;
 import org.eclipse.slm.aas.clients.core.version.ApiVersion;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
@@ -15,9 +18,17 @@ import java.util.Objects;
  * Operations and Capabilities are left out, as are elements without a value inside objects. Inside lists
  * every item is written ({@code null} for a Property without value) so that indices stay stable.
  *
+ * <p><b>Reading</b> ({@code applyValues}): the ValueOnly JSON alone is ambiguous, so values are merged onto a
+ * <b>copy</b> of a reference model that has the full element structure (from a normal GET or a template;
+ * {@code $metadata} is not enough for submodels, collections and lists because it leaves out their
+ * children). The reference is never modified. Elements missing from the payload keep their reference value;
+ * JSON {@code null} clears a value. Unknown idShorts, JSON types that do not fit, invalid values and lists
+ * longer than the reference throw {@link ValueOnlyMappingException} with the idShort path.
+ *
  * <p><b>Versions:</b> V3.0 writes Entity {@code statements} and AnnotatedRelationshipElement
  * {@code annotations} as lists of one-member objects, V3.1 and later as one object.
- * {@link #withLegacyAnnotationKey(boolean)} writes the key {@code annotation} instead.
+ * {@link #withLegacyAnnotationKey(boolean)} writes the key {@code annotation} instead. Reading accepts both
+ * forms on every version, plus BaSyx's legacy {@code annotation} key and Property values sent as strings.
  *
  * <p>Instances are immutable and thread-safe.
  */
@@ -27,6 +38,7 @@ public final class ValueOnlyMapper {
     private final boolean propertyValuesAsStrings;
     private final boolean legacyAnnotationKey;
     private final ValueOnlySerializer serializer;
+    private final ValueOnlyApplier applier = new ValueOnlyApplier();
 
     private ValueOnlyMapper(ApiVersion apiVersion, boolean propertyValuesAsStrings, boolean legacyAnnotationKey) {
         this.apiVersion = Objects.requireNonNull(apiVersion, "apiVersion");
@@ -112,5 +124,63 @@ public final class ValueOnlyMapper {
     public ValueOnly toValueOnly(List<? extends SubmodelElement> elements) {
         Objects.requireNonNull(elements, "elements");
         return ValueOnly.of(serializer.elements(elements, IdShortPath.root()));
+    }
+
+    /**
+     * Copy of {@code reference} with the values of {@code values} (an object keyed by idShort).
+     *
+     * @throws ValueOnlyMappingException if the payload does not fit the reference
+     */
+    public Submodel applyValues(Submodel reference, ValueOnly values) {
+        Objects.requireNonNull(reference, "reference");
+        Objects.requireNonNull(values, "values");
+        var copy = copy(reference, Submodel.class);
+        if (copy.getSubmodelElements() == null) {
+            copy.setSubmodelElements(new ArrayList<>());
+        }
+        applier.elements(copy.getSubmodelElements(), values.root(), IdShortPath.root());
+        return copy;
+    }
+
+    /**
+     * Copy of {@code reference} with the value of {@code values} (the bare value of this element). The copy is
+     * an aas4j default implementation ({@code Default…}) of the same element type.
+     *
+     * @throws ValueOnlyMappingException if the payload does not fit the reference
+     */
+    @SuppressWarnings("unchecked")
+    public <T extends SubmodelElement> T applyValues(T reference, ValueOnly values) {
+        Objects.requireNonNull(reference, "reference");
+        Objects.requireNonNull(values, "values");
+        var copy = copy(reference, SubmodelElement.class);
+        applier.apply(copy, values.root(), IdShortPath.root());
+        return (T) copy;
+    }
+
+    /**
+     * Copies of {@code reference} with the values of {@code values} (an object keyed by idShort), e.g. the
+     * {@code outputArguments} of an operation result.
+     *
+     * @throws ValueOnlyMappingException if the payload does not fit the reference
+     */
+    public List<SubmodelElement> applyValues(List<? extends SubmodelElement> reference, ValueOnly values) {
+        Objects.requireNonNull(reference, "reference");
+        Objects.requireNonNull(values, "values");
+        var copies = new ArrayList<SubmodelElement>();
+        for (var element : reference) {
+            copies.add(copy(Objects.requireNonNull(element, "reference element"), SubmodelElement.class));
+        }
+        applier.elements(copies, values.root(), IdShortPath.root());
+        return copies;
+    }
+
+    /** Deep copy through the aas4j JSON mapping, so the result shares nothing with the source. */
+    private static <T> T copy(Object source, Class<T> type) {
+        var mapper = AasJson.mapper();
+        try {
+            return mapper.treeToValue(mapper.valueToTree(source), type);
+        } catch (JsonProcessingException | IllegalArgumentException e) {
+            throw new IllegalArgumentException("Cannot copy the reference model: " + e.getMessage(), e);
+        }
     }
 }
