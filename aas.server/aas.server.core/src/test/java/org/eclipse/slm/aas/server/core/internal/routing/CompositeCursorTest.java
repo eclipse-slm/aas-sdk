@@ -17,6 +17,7 @@ class CompositeCursorTest {
             assertThat(CompositeCursor.decode(cursor.encode())).isEqualTo(cursor);
         }
         assertThat(OffsetCursor.decode(OffsetCursor.encode(17))).isEqualTo(17);
+        assertThat(OffsetCursor.decodeReferences(OffsetCursor.encodeReferences(3))).isEqualTo(3);
     }
 
     @Test
@@ -27,6 +28,11 @@ class CompositeCursorTest {
                     .isInstanceOf(BadRequestException.class);
         }
         assertThatThrownBy(() -> OffsetCursor.decode("MTowOkI6")).isInstanceOf(BadRequestException.class);
+        // the cursors of element lists and of submodel reference lists are not interchangeable
+        assertThatThrownBy(() -> OffsetCursor.decodeReferences(OffsetCursor.encode(1)))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> OffsetCursor.decode(OffsetCursor.encodeReferences(1)))
+                .isInstanceOf(BadRequestException.class);
     }
 
     @Test

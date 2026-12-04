@@ -13,11 +13,14 @@ import org.eclipse.slm.aas.server.core.internal.handler.QueryParameters;
 import org.eclipse.slm.aas.server.core.internal.handler.ServiceReads;
 import org.eclipse.slm.aas.server.core.internal.handler.SubmodelReads;
 import org.eclipse.slm.aas.server.core.provider.RequestContext;
+import org.eclipse.slm.aas.server.core.internal.routing.Route;
 import org.eclipse.slm.aas.server.core.internal.routing.RouteParser;
 import org.eclipse.slm.aas.server.core.internal.routing.SubmodelLister;
 import org.eclipse.slm.aas.server.core.internal.routing.SubmodelResolver;
 
+import java.util.HashSet;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Serves one {@link AasEndpoint} for any adapter: {@link #matches(String)} tells the adapter which requests belong
@@ -41,11 +44,29 @@ public final class AasEndpointHandler {
     AasEndpointHandler(AasEndpoint endpoint, ErrorResponses errors) {
         this.endpoint = Objects.requireNonNull(endpoint, "endpoint");
         this.errors = Objects.requireNonNull(errors, "errors");
-        this.parser = new RouteParser(endpoint.apiVersion());
+        this.parser = new RouteParser(endpoint.apiVersion(), apis(endpoint));
         var resolver = new SubmodelResolver(endpoint.submodelProviders());
         var lister = new SubmodelLister(endpoint.submodelProviders(), endpoint.listErrorPolicy());
         this.submodelReads = new SubmodelReads(endpoint.apiVersion(), resolver, lister);
         this.serviceReads = new ServiceReads(endpoint, resolver, lister);
+    }
+
+    /** The APIs of the endpoint: those it has providers (or the AAS Service form) for. */
+    private static Set<String> apis(AasEndpoint endpoint) {
+        var apis = new HashSet<String>();
+        if (!endpoint.shellProviders().isEmpty()) {
+            apis.add(RouteParser.SHELLS);
+        }
+        if (endpoint.hasAasService()) {
+            apis.add(RouteParser.AAS);
+        }
+        if (!endpoint.submodelProviders().isEmpty()) {
+            apis.add(RouteParser.SUBMODELS);
+        }
+        if (!endpoint.conceptDescriptionProviders().isEmpty()) {
+            apis.add(RouteParser.CONCEPT_DESCRIPTIONS);
+        }
+        return apis;
     }
 
     /** The endpoint this handler serves. */
@@ -55,9 +76,10 @@ public final class AasEndpointHandler {
 
     /**
      * Whether a request path belongs to this endpoint: it starts with the base path, followed by one of the API
-     * roots that exist in the endpoint's API version ({@code submodels}, {@code description},
-     * {@code serialization}, and from V3.1 {@code query}). Other paths, including other paths below the base path
-     * and paths with a trailing slash, are left to the application.
+     * roots the endpoint serves in its API version: {@code description}, {@code serialization}, from V3.1
+     * {@code query}, and {@code shells}, {@code aas}, {@code submodels} and {@code concept-descriptions} if it has
+     * shell providers, the AAS Service form, submodel providers or concept description providers. Other paths,
+     * including other paths below the base path and paths with a trailing slash, are left to the application.
      *
      * @param rawPath the percent-encoded path within the application
      */
@@ -103,7 +125,13 @@ public final class AasEndpointHandler {
             return switch (route.kind()) {
                 case DESCRIPTION -> serviceReads.description();
                 case SERIALIZATION -> serviceReads.serialization(query, request.header("Accept"), ctx);
-                default -> submodelReads.read(route, query, ctx);
+                default -> {
+                    if (!route.kind().isSubmodelResource() || route.scope() != Route.Scope.REPOSITORY) {
+                        throw new NotImplementedException(route.describe(request.method())
+                                + " is not implemented by this server yet");
+                    }
+                    yield submodelReads.read(route, query, ctx);
+                }
             };
         } catch (AasServerException e) {
             return errors.of(e);

@@ -134,5 +134,9 @@ class AasEndpointTest {
         assertThat(at("/resources/{id}").conflictsWith(at("/resources/types"))).isTrue();
         assertThat(at("/a/{x}/b").conflictsWith(at("/a/{y}/c"))).isFalse();
         assertThat(at("/v1").conflictsWith(at("/v2"))).isFalse();
+        // shells, aas and concept-descriptions are API roots too, whatever the endpoints serve
+        assertThat(at("/api").conflictsWith(at("/api/shells"))).isTrue();
+        assertThat(at("/api").conflictsWith(at("/api/aas"))).isTrue();
+        assertThat(at("/api/concept-descriptions").conflictsWith(at("/api"))).isTrue();
     }
 }

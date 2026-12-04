@@ -65,7 +65,10 @@ class RouteParserTest {
 
     @Test
     void unknownPathsHaveNoRoute() {
-        for (var unknown : List.of("shells", "submodels/" + ID + "/other", "submodels/$value/x",
+        for (var unknown : List.of("shells/$value", "shells/" + ID + "/$metadata", "shells/" + ID + "/submodels",
+                "shells/" + ID + "/submodels/$value", "shells/" + ID + "/submodels/" + ID + "/$signed",
+                "aas/$signed", "concept-descriptions/$reference", "concept-descriptions/" + ID + "/x",
+                "submodels/" + ID + "/other", "submodels/$value/x",
                 "submodels/" + ID + "/submodel-elements/A/$value/x", "description/x")) {
             assertThat(v32.parse(path(unknown))).as(unknown).isEmpty();
         }
@@ -116,5 +119,92 @@ class RouteParserTest {
         assertThat(parse(v32, "submodels/$recent-changes").disposition("HEAD"))
                 .isEqualTo(Route.Disposition.NOT_IMPLEMENTED);
         assertThat(parse(v30, "submodels/" + ID + "/$value").methods()).containsExactly("GET", "HEAD", "PATCH");
+    }
+
+    private static final String AAS_ID = "dXJuOmFhcw"; // urn:aas
+
+    @Test
+    void parsesTheShellRoutesAndTheirSuperpaths() {
+        assertThat(parse(v30, "shells")).isEqualTo(new Route(RouteKind.SHELLS, Representation.NORMAL, null, null));
+        assertThat(parse(v30, "shells/$reference").representation()).isEqualTo(Representation.REFERENCE);
+        assertThat(parse(v30, "shells/" + AAS_ID)).isEqualTo(new Route(RouteKind.SHELL, Representation.NORMAL,
+                Route.Scope.SHELL, "urn:aas", null, null, null));
+        assertThat(parse(v30, "shells/" + AAS_ID + "/$reference").representation()).isEqualTo(Representation.REFERENCE);
+        assertThat(parse(v30, "shells/" + AAS_ID + "/asset-information").kind()).isEqualTo(RouteKind.ASSET_INFORMATION);
+        assertThat(parse(v30, "shells/" + AAS_ID + "/asset-information/thumbnail").kind())
+                .isEqualTo(RouteKind.THUMBNAIL);
+        assertThat(parse(v30, "shells/" + AAS_ID + "/submodel-refs").kind()).isEqualTo(RouteKind.SUBMODEL_REFS);
+        assertThat(parse(v30, "shells/" + AAS_ID + "/submodel-refs/" + ID)).isEqualTo(new Route(RouteKind.SUBMODEL_REF,
+                Representation.NORMAL, Route.Scope.SHELL, "urn:aas", "urn:x", null, null));
+        var element = parse(v30, "shells/" + AAS_ID + "/submodels/" + ID + "/submodel-elements/A.B[2]/$value");
+        assertThat(element).isEqualTo(new Route(RouteKind.ELEMENT, Representation.VALUE, Route.Scope.SHELL,
+                "urn:aas", "urn:x", element.idShortPath(), null));
+        assertThat(element.describe("GET")).isEqualTo(
+                "GET /shells/{aasId}/submodels/{id}/submodel-elements/{idShortPath}/$value");
+        assertThat(parse(v30, "shells/" + AAS_ID + "/submodels/" + ID + "/submodel-elements/$path").kind())
+                .isEqualTo(RouteKind.ELEMENTS);
+        assertThat(parse(v32, "shells/$recent-changes").kind()).isEqualTo(RouteKind.SHELLS_RECENT_CHANGES);
+        assertThat(parse(v32, "shells/" + AAS_ID + "/$signed").kind()).isEqualTo(RouteKind.SHELL_SIGNED);
+        assertThat(parse(v32, "shells/" + AAS_ID + "/$history").kind()).isEqualTo(RouteKind.SHELL_HISTORY);
+        assertThat(parse(v32, "query/shells").kind()).isEqualTo(RouteKind.QUERY_SHELLS);
+        assertThat(v30.parse(path("shells/$recent-changes"))).isEmpty();
+    }
+
+    @Test
+    void parsesTheAasServiceFormAndTheConceptDescriptions() {
+        assertThat(parse(v30, "aas")).isEqualTo(new Route(RouteKind.SHELL, Representation.NORMAL, Route.Scope.AAS,
+                null, null, null, null));
+        assertThat(parse(v30, "aas").describe("PUT")).isEqualTo("PUT /aas");
+        assertThat(parse(v30, "aas/submodel-refs").describe("GET")).isEqualTo("GET /aas/submodel-refs");
+        var submodel = parse(v30, "aas/submodels/" + ID + "/$metadata");
+        assertThat(submodel).isEqualTo(new Route(RouteKind.SUBMODEL, Representation.METADATA, Route.Scope.AAS, null,
+                "urn:x", null, null));
+        assertThat(parse(v30, "concept-descriptions").kind()).isEqualTo(RouteKind.CONCEPT_DESCRIPTIONS);
+        assertThat(parse(v30, "concept-descriptions/" + ID)).isEqualTo(new Route(RouteKind.CONCEPT_DESCRIPTION,
+                Representation.NORMAL, Route.Scope.REPOSITORY, null, null, null, "urn:x"));
+        assertThat(parse(v32, "concept-descriptions/" + ID + "/$signed").kind())
+                .isEqualTo(RouteKind.CONCEPT_DESCRIPTION_SIGNED);
+        assertThat(parse(v32, "concept-descriptions/$recent-changes").kind())
+                .isEqualTo(RouteKind.CONCEPT_DESCRIPTIONS_RECENT_CHANGES);
+        assertThat(parse(v32, "query/concept-descriptions").kind()).isEqualTo(RouteKind.QUERY_CONCEPT_DESCRIPTIONS);
+    }
+
+    @Test
+    void shellMethodsFollowTheSpecificationAndAasHasNoDelete() {
+        assertThat(parse(v30, "shells").methods()).containsExactly("GET", "HEAD", "POST");
+        assertThat(parse(v30, "shells/" + AAS_ID).methods()).containsExactly("GET", "HEAD", "PUT", "DELETE");
+        assertThat(parse(v30, "aas").methods()).containsExactly("GET", "HEAD", "PUT");
+        assertThat(parse(v30, "aas").disposition("DELETE")).isEqualTo(Route.Disposition.NOT_ALLOWED);
+        assertThat(parse(v30, "shells/" + AAS_ID + "/submodel-refs").disposition("POST"))
+                .isEqualTo(Route.Disposition.NOT_IMPLEMENTED);
+        assertThat(parse(v30, "shells/" + AAS_ID + "/submodel-refs/" + ID).methods()).containsExactly("DELETE");
+        assertThat(parse(v30, "shells/" + AAS_ID + "/asset-information/thumbnail").disposition("GET"))
+                .isEqualTo(Route.Disposition.SERVE);
+        assertThat(parse(v30, "shells/" + AAS_ID + "/submodels/" + ID).disposition("DELETE"))
+                .isEqualTo(Route.Disposition.NOT_IMPLEMENTED);
+        assertThat(parse(v30, "concept-descriptions/" + ID).methods()).containsExactly("GET", "HEAD", "PUT", "DELETE");
+        assertThat(parse(v30, "shells/" + AAS_ID + "/submodel-refs").isList()).isTrue();
+        assertThat(parse(v30, "concept-descriptions").isList()).isTrue();
+    }
+
+    @Test
+    void aParserKnowsOnlyTheApisOfItsEndpoint() {
+        var submodelsOnly = new RouteParser(ApiVersion.V3_2, java.util.Set.of(RouteParser.SUBMODELS));
+
+        assertThat(submodelsOnly.claims("submodels")).isTrue();
+        assertThat(submodelsOnly.claims("description")).isTrue();
+        assertThat(submodelsOnly.claims("query")).isTrue();
+        assertThat(submodelsOnly.claims("shells")).isFalse();
+        assertThat(submodelsOnly.claims("aas")).isFalse();
+        assertThat(submodelsOnly.claims("concept-descriptions")).isFalse();
+        assertThat(submodelsOnly.parse(path("shells"))).isEmpty();
+        assertThat(submodelsOnly.parse(path("query/shells"))).isEmpty();
+        assertThat(submodelsOnly.parse(path("query/submodels"))).isPresent();
+        assertThat(RouteParser.isApiRoot("shells")).isTrue();
+        assertThat(RouteParser.isApiRoot("aas")).isTrue();
+        assertThat(RouteParser.isApiRoot("concept-descriptions")).isTrue();
+        assertThat(RouteParser.isApiRoot("types")).isFalse();
+        assertThatThrownBy(() -> new RouteParser(ApiVersion.V3_2, java.util.Set.of("packages")))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 }
