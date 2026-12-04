@@ -151,6 +151,9 @@ class DownloadsTest {
         target.toFile().setReadOnly();
         dir.toFile().setWritable(false);
         try {
+            // Root (and file systems without POSIX permissions) ignore the read-only directory.
+            org.junit.jupiter.api.Assumptions.assumeFalse(Files.isWritable(dir),
+                    "directory permissions are not enforced here");
             assertThatThrownBy(() -> Downloads.writeTo("Api#get", send("/pkg"), target))
                     .isInstanceOf(UncheckedIOException.class);
             assertThat(Files.readString(target)).isEqualTo("old");
