@@ -12,7 +12,8 @@ import org.springframework.stereotype.Component;
  * Spring entry point. The URL comes from the discovery service {@code aasx-file} (optional metadata {@code path}) or
  * the property {@code aas.aasx-file.url}. The old {@code aas.clients} module had no AASX File Server client.
  *
- * <p>For BaSyx milestone-15 configure {@code clientBuilder().base64UrlEncodedFormFields()}.
+ * <p>For BaSyx milestone-15 set {@code aas.aasx-file.base64-url-encoded-form-fields=true} (default {@code false}),
+ * which applies {@link AasxFileClient.Builder#base64UrlEncodedFormFields()} to every client of this factory.
  */
 @Component
 public class AasxFileClientFactory {
@@ -21,16 +22,25 @@ public class AasxFileClientFactory {
 
     private final String configuredUrl;
     private final DiscoveryClient discoveryClient;
+    private final boolean base64UrlEncodedFormFields;
 
     @Autowired
     public AasxFileClientFactory(@Value("${aas.aasx-file.url:}") String configuredUrl,
-                                 ObjectProvider<DiscoveryClient> discoveryClient) {
-        this(configuredUrl, discoveryClient.getIfAvailable());
+                                 ObjectProvider<DiscoveryClient> discoveryClient,
+                                 @Value("${aas.aasx-file.base64-url-encoded-form-fields:false}")
+                                 boolean base64UrlEncodedFormFields) {
+        this(configuredUrl, discoveryClient.getIfAvailable(), base64UrlEncodedFormFields);
     }
 
     public AasxFileClientFactory(String configuredUrl, DiscoveryClient discoveryClient) {
+        this(configuredUrl, discoveryClient, false);
+    }
+
+    public AasxFileClientFactory(String configuredUrl, DiscoveryClient discoveryClient,
+                                 boolean base64UrlEncodedFormFields) {
         this.configuredUrl = configuredUrl;
         this.discoveryClient = discoveryClient;
+        this.base64UrlEncodedFormFields = base64UrlEncodedFormFields;
     }
 
     public AasxFileClient getClient() {
@@ -41,8 +51,13 @@ public class AasxFileClientFactory {
         return clientBuilder().auth(auth).build();
     }
 
-    /** Builder with the resolved URL, for profile, timeout, version or form field settings. */
+    /**
+     * Builder with the resolved URL and the configured form field encoding, for profile, timeout or version
+     * settings.
+     */
     public AasxFileClient.Builder clientBuilder() {
-        return AasxFileClient.builder(ServiceUrlResolver.resolve(configuredUrl, discoveryClient, DISCOVERY_SERVICE_ID));
+        var builder = AasxFileClient.builder(
+                ServiceUrlResolver.resolve(configuredUrl, discoveryClient, DISCOVERY_SERVICE_ID));
+        return base64UrlEncodedFormFields ? builder.base64UrlEncodedFormFields() : builder;
     }
 }

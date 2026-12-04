@@ -53,7 +53,10 @@ import static org.eclipse.slm.aas.clients.aasxfile.AasxFileOperation.*;
  * thread-safe.
  *
  * <pre>{@code
- * var files = AasxFileClient.builder("http://localhost:8081").detectProfile().build();
+ * var files = AasxFileClient.builder("http://localhost:8081")
+ *         .base64UrlEncodedFormFields() // BaSyx milestone-15
+ *         .detectProfile()
+ *         .build();
  * var description = files.postPackage(Attachment.of(bytes, null, "motor.aasx"), List.of(shellId));
  * files.downloadPackage(description.getPackageId(), Path.of("motor.aasx"));
  * }</pre>
@@ -282,7 +285,8 @@ public class AasxFileClient extends AbstractAasClient {
      * Streams a package to {@code out} without holding it in memory. {@code out} is flushed but not closed. Errors
      * (e.g. 404) are thrown before anything is written. If the transfer fails half way, {@code out} has received
      * part of the package. The HTTP connection is always released; after a failed write the rest of the package
-     * is still read (and discarded) first. Requires SSP-001.
+     * is still read (and discarded) first to keep the connection reusable, so a failure early in a large download
+     * still costs the time of the whole download. Requires SSP-001.
      *
      * @param packageId identifier of the package (not encoded)
      * @param out       the target stream
@@ -302,11 +306,15 @@ public class AasxFileClient extends AbstractAasClient {
 
     /**
      * Streams a package into the file {@code target} (created, or replaced if it exists) without holding it in
-     * memory. The file is only opened after a successful response, so an error (e.g. 404) leaves an existing file
-     * untouched; a transfer that fails half way deletes the partly written file. Requires SSP-001.
+     * memory. After a successful response the package is written to a temporary {@code .download-*.part} file in
+     * the directory of {@code target}, which is then moved to {@code target} (atomically where supported). So an
+     * error (e.g. 404), a transfer that fails half way or any other failure leaves an existing {@code target}
+     * untouched and only deletes the temporary file. A symbolic link at {@code target} is replaced by a regular
+     * file. If the file cannot be written, the rest of the package is still read (and discarded) first to keep the
+     * connection reusable. Requires SSP-001.
      *
      * @param packageId identifier of the package (not encoded)
-     * @param target    the file to write; its directory must exist
+     * @param target    the file to write; its directory must exist and be writable
      * @return content type, file name (as for {@link #getPackage(String)}) and size
      * @throws PackageNotFoundException                on 404
      * @throws UncheckedIOException                    if the package cannot be read or the file cannot be written

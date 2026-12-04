@@ -116,7 +116,8 @@ class AasxFileClientDownloadTest {
             }
         };
 
-        // more failures than the pool has connections per route (50): a leak would block the last downloads
+        // more failures than the pool has connections per route (50): a leak would block the last downloads.
+        // The fast variant with a single-connection pool is core DownloadsTest.failingTargetStreamReleasesTheConnection.
         for (int i = 0; i < 60; i++) {
             assertThatThrownBy(() -> client.downloadPackage(PACKAGE_ID, full))
                     .isInstanceOf(UncheckedIOException.class).hasMessageContaining("disk full");

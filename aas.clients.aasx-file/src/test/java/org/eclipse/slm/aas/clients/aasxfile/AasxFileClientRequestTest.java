@@ -211,8 +211,11 @@ class AasxFileClientRequestTest {
                 });
         assertThat(client.findPackage(PACKAGE_ID)).isEmpty();
         assertThatThrownBy(() -> client.putPackage(PACKAGE_ID, aasx("a.aasx"), List.of()))
-                .isInstanceOf(PackageNotFoundException.class);
-        assertThatThrownBy(() -> client.deletePackage(PACKAGE_ID)).isInstanceOf(PackageNotFoundException.class);
+                .isInstanceOfSatisfying(PackageNotFoundException.class,
+                        e -> assertThat(e.getPackageId()).isEqualTo(PACKAGE_ID));
+        assertThatThrownBy(() -> client.deletePackage(PACKAGE_ID))
+                .isInstanceOfSatisfying(PackageNotFoundException.class,
+                        e -> assertThat(e.getPackageId()).isEqualTo(PACKAGE_ID));
     }
 
     @Test

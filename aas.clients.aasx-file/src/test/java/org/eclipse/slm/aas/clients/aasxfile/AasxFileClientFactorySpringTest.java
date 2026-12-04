@@ -31,6 +31,31 @@ class AasxFileClientFactorySpringTest {
     }
 
     @Test
+    void base64UrlEncodedFormFieldsAreOffByDefaultAndCanBeSwitchedOn() {
+        try (var context = new AnnotationConfigApplicationContext()) {
+            context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test",
+                    Map.of("aas.aasx-file.url", "http://configured-aasx:8081")));
+            context.register(AasxFileClientFactory.class);
+            context.refresh();
+
+            assertThat(context.getBean(AasxFileClientFactory.class).getClient().base64UrlEncodedFormFields())
+                    .isFalse();
+        }
+        try (var context = new AnnotationConfigApplicationContext()) {
+            context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test",
+                    Map.of("aas.aasx-file.url", "http://configured-aasx:8081",
+                            "aas.aasx-file.base64-url-encoded-form-fields", "true")));
+            context.register(AasxFileClientFactory.class);
+            context.refresh();
+
+            var factory = context.getBean(AasxFileClientFactory.class);
+
+            assertThat(factory.getClient().base64UrlEncodedFormFields()).isTrue();
+            assertThat(factory.clientBuilder().build().base64UrlEncodedFormFields()).isTrue();
+        }
+    }
+
+    @Test
     void factoryBeanResolvesUrlFromDiscoveryClientBean() {
         DiscoveryClient stub = new DiscoveryClient() {
             @Override
