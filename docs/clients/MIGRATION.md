@@ -1,7 +1,7 @@
 # Migrating from `aas.clients` to the new client modules
 
 Version 1.1.0 of the AAS SDK removes the module `aas.clients`.
-It is replaced by ten modules `aas.clients.*` (see [README.md](README.md)).
+It is replaced by ten modules `aas.clients.*` and the module `aas.core`, which holds the specification types that the clients share with the AAS server (see [README.md](README.md)).
 The new clients have a different API: builders instead of constructors, exceptions instead of `null` or empty results, paging, profiles and API versions.
 There is no compatibility layer; migrate each consumer in one step.
 
@@ -39,7 +39,7 @@ with the BOM and the modules you use:
     <dependencies>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
-            <artifactId>aas.clients.bom</artifactId>
+            <artifactId>aas.bom</artifactId>
             <version>1.1.0-SNAPSHOT</version>
             <type>pom</type>
             <scope>import</scope>
@@ -71,6 +71,8 @@ with the BOM and the modules you use:
 | `conceptdescriptionrepository.ConceptDescriptionRepositoryClient` | `aas.clients.concept-description-repository` |
 | `auth.*` | `aas.clients.core` (comes with every module) |
 | `IDTASubmodelTemplates` | `aas.model` |
+
+Every client module brings `aas.core` (API versions, profiles, ValueOnly, paging, ...); you do not declare it.
 
 **Import the BOM before `spring-cloud-dependencies`.** Otherwise Spring Cloud's Feign 13.17 wins over the 13.19 the clients need.
 
@@ -131,6 +133,35 @@ A `catch` around a client call must import the client's class.
 | – | `getMessages()` (parsed `Result` messages) |
 
 Instead of checking the status code, catch the subclass: `NotFoundException` (404), `ConflictException` (409), `BadRequestException` (400), and so on.
+
+### Types in `aas.core`
+
+The specification types that the clients share with the AAS server live in the module `aas.core`, package `org.eclipse.slm.aas.core`.
+Earlier `1.1.0-SNAPSHOT` builds had them in the client packages; simple names, methods and behaviour are unchanged.
+If your code was migrated against such a snapshot, change these imports:
+
+| Earlier 1.1.0-SNAPSHOT | Now |
+|---|---|
+| `org.eclipse.slm.aas.clients.core.version.ApiVersion` | `org.eclipse.slm.aas.core.version.ApiVersion` |
+| `org.eclipse.slm.aas.clients.core.valueonly.*` | `org.eclipse.slm.aas.core.valueonly.*` |
+| `org.eclipse.slm.aas.clients.core.paging.*` (`Page`, `PageRequest`, `Pages`, ...) | `org.eclipse.slm.aas.core.paging.*` |
+| `org.eclipse.slm.aas.clients.core.modifier.Modifiers` | `org.eclipse.slm.aas.core.modifier.Modifiers` |
+| `org.eclipse.slm.aas.clients.core.query.*` (`AasQuery`, `QueryPage`) | `org.eclipse.slm.aas.core.query.*` |
+| `org.eclipse.slm.aas.clients.core.operation.*` | `org.eclipse.slm.aas.core.operation.*` |
+| `org.eclipse.slm.aas.clients.core.attachment.*` | `org.eclipse.slm.aas.core.attachment.*` |
+| `org.eclipse.slm.aas.clients.core.error.Result`, `Message` | `org.eclipse.slm.aas.core.error.Result`, `Message` |
+| `org.eclipse.slm.aas.clients.core.async.ExecutionState`, `BaseOperationResult` | `org.eclipse.slm.aas.core.async.ExecutionState`, `BaseOperationResult` |
+| `org.eclipse.slm.aas.clients.core.profile.ServiceProfile`, `ServiceOperation`, `ProfileUri` | `org.eclipse.slm.aas.core.profile.ServiceProfile`, `ServiceOperation`, `ProfileUri` |
+| `org.eclipse.slm.aas.clients.<service>.<Name>Profile` and `<Name>Operation`, for example `submodelrepository.SubmodelRepositoryProfile`, `shellregistry.AasRegistryOperation`; `submodelservice.SubmodelSuperpathProfile`, `shellservice.AasSuperpathProfile` | `org.eclipse.slm.aas.core.profile.<same name>` |
+| `org.eclipse.slm.aas.clients.core.description.ServiceDescription` | `org.eclipse.slm.aas.core.description.ServiceDescription` |
+| `org.eclipse.slm.aas.clients.core.serialization.SerializationFormat` | `org.eclipse.slm.aas.core.serialization.SerializationFormat` |
+| `org.eclipse.slm.aas.clients.core.http.AasJson`, `IdEncoder`, `ModifierChecks` (internal) | `org.eclipse.slm.aas.core.http.AasJson`, `IdEncoder`, `ModifierChecks` |
+| BOM `org.eclipse.slm:aas.clients.bom` | BOM `org.eclipse.slm:aas.bom` |
+
+In short: for a type from `clients.core`, drop `.clients` from the package; the profile and operation enums of the services go to `org.eclipse.slm.aas.core.profile`.
+These stay where they are: the exceptions in `org.eclipse.slm.aas.clients.core.error`; `ActiveProfiles`, `ProfileSelection`, `DetectionFallback`, `ProfileDetectionException` and `OperationNotSupportedByProfileException` in `clients.core.profile`; `AsyncHandle`, `AsyncStatus`, `BulkResult` and `AsyncTimeoutException` in `clients.core.async`; the packages `auth`, `client`, `http` and `spring`.
+A file with a wildcard import of a package that was split (for example `org.eclipse.slm.aas.clients.core.error.*` or `org.eclipse.slm.aas.clients.submodelrepository.*`) also needs the matching `org.eclipse.slm.aas.core.<package>.*`.
+The old BOM `aas.clients.bom:1.1.0-SNAPSHOT` stays in the snapshot repository as a stale artifact; do not import it.
 
 ## 4. Construction
 
@@ -452,9 +483,9 @@ static Optional<SubmodelElement> findSubmodelElement(List<SubmodelElement> eleme
 
 ## 8. Checklist
 
-1. Remove `aas.clients`; import `aas.clients.bom` before `spring-cloud-dependencies`; add the modules you use.
+1. Remove `aas.clients`; import `aas.bom` before `spring-cloud-dependencies`; add the modules you use.
 2. Add the dependencies you got transitively (section 2); raise AAS4J to 2.0.2.
-3. Fix imports: `auth` → `core.auth`, `IDTASubmodelTemplates` → `aas.model`, `DiscoveryClient` → `AasDiscoveryClient`, deleted `aas.model` types (section 3).
+3. Fix imports: `auth` → `core.auth`, `IDTASubmodelTemplates` → `aas.model`, `DiscoveryClient` → `AasDiscoveryClient`, deleted `aas.model` types, types of `aas.core` (section 3).
 4. Replace constructors by builders or factories (section 4); set `apiVersion(ApiVersion.V3_0)` for V3.0 servers.
 5. Rename methods (section 5).
 6. Replace `catch (FeignResponseException e)` and status checks by the exception subclasses; catch `feign.RetryableException` for transport errors (connection refused, timeouts), which are not `AasClientException`s; remove `null` checks that relied on swallowed errors.
