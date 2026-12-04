@@ -41,6 +41,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import static org.eclipse.slm.aas.clients.submodelservice.SubmodelServiceOperation.*;
@@ -56,9 +57,13 @@ import static org.eclipse.slm.aas.clients.submodelservice.SubmodelServiceOperati
  * <p>Every operation first checks that the active profile supports it and throws
  * {@link OperationNotSupportedByProfileException} without sending a request otherwise. Modifiers that the spec does
  * not allow for an endpoint cause an {@link IllegalArgumentException} before any request. idShort paths are passed
- * as they are ({@code Coll.List[0].Prop}); URL encoding is done internally. HTTP errors are mapped to subclasses of
- * {@link AasClientException}; a 404 for an operation on one element is a {@link SubmodelElementNotFoundException}.
- * Instances are thread-safe.
+ * as they are ({@code Coll.List[0].Prop}); URL encoding is done internally. They are validated before any request:
+ * idShorts ({@code [A-Za-z][A-Za-z0-9_-]*}) separated by {@code .}, each optionally followed by list indices
+ * {@code [n]}; anything else ({@code /}, {@code %}, {@code ?}, {@code #}, whitespace, ...) is rejected with an
+ * {@link IllegalArgumentException}, so a path can never address another endpoint. HTTP errors are mapped to
+ * subclasses of {@link AasClientException}; a 404 for an operation on one element is a
+ * {@link SubmodelElementNotFoundException} (also when the server lacks the route), except for the status and
+ * result of an asynchronous execution, where a 404 is a plain {@link NotFoundException}. Instances are thread-safe.
  *
  * <pre>{@code
  * var client = SubmodelServiceClient.builder("http://localhost:8081").detectProfile().build();
@@ -72,6 +77,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
     public static final String STANDALONE_SUBMODEL_PATH = "/submodel";
 
     private static final Set<Level> ALL_LEVELS = EnumSet.allOf(Level.class);
+    private static final String ID_SHORT = "[A-Za-z][A-Za-z0-9_-]*(?:\\[[0-9]+])*";
+    private static final Pattern ID_SHORT_PATH = Pattern.compile(ID_SHORT + "(?:\\." + ID_SHORT + ")*");
 
     private final String submodelPath;
     private final SubmodelServiceApi api;
@@ -796,9 +803,12 @@ public class SubmodelServiceClient extends AbstractAasClient {
      * @param idShortPath idShort path of an Operation
      * @param request     input and in-output variables
      * @return the handle of the execution
-     * @throws SubmodelElementNotFoundException        on 404
+     * @throws SubmodelElementNotFoundException        on 404 (the Operation does not exist, or the server has no
+     *                                                 asynchronous invocation route)
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP errors or if the response carries no handle
+     * @throws IllegalStateException                   if the server answers 2xx other than 202 or sends no
+     *                                                 {@code Location}
+     * @throws AasClientException                      on other HTTP or transport errors
      */
     public AsyncHandle invokeOperationAsync(String idShortPath, OperationRequest request) {
         var path = checkPath(idShortPath);
@@ -809,14 +819,18 @@ public class SubmodelServiceClient extends AbstractAasClient {
     }
 
     /**
-     * Starts the Operation at {@code idShortPath} asynchronously with ValueOnly arguments. Requires SSP-001.
+     * Starts the Operation at {@code idShortPath} asynchronously with ValueOnly arguments. V3.1.2+ servers require
+     * {@code clientTimeoutDuration}. Requires SSP-001.
      *
      * @param idShortPath idShort path of an Operation
      * @param request     argument values keyed by idShort
      * @return the handle of the execution
-     * @throws SubmodelElementNotFoundException        on 404
+     * @throws SubmodelElementNotFoundException        on 404 (the Operation does not exist, or the server has no
+     *                                                 asynchronous invocation route)
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP errors or if the response carries no handle
+     * @throws IllegalStateException                   if the server answers 2xx other than 202 or sends no
+     *                                                 {@code Location}
+     * @throws AasClientException                      on other HTTP or transport errors
      */
     public AsyncHandle invokeOperationAsyncValueOnly(String idShortPath, OperationRequestValueOnly request) {
         var path = checkPath(idShortPath);
@@ -832,7 +846,10 @@ public class SubmodelServiceClient extends AbstractAasClient {
      *
      * @param idShortPath idShort path of the Operation
      * @param handle      the handle returned by {@link #invokeOperationAsync}
-     * @throws SubmodelElementNotFoundException        on 404
+     * @throws NotFoundException                      on 404: the handle is unknown or expired, the Operation does
+     *                                                 not exist or the server has no such route (they cannot be
+     *                                                 told apart, so this is not a
+     *                                                 {@link SubmodelElementNotFoundException})
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
      * @throws AasClientException                      on other HTTP or transport errors
      */
@@ -840,8 +857,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
         var path = checkPath(idShortPath);
         Objects.requireNonNull(handle, "handle");
         require(GET_OPERATION_ASYNC_STATUS);
-        return onElement(path, () -> AsyncResponses.toStatus("SubmodelService#operationStatus",
-                asyncApi.getOperationStatus(path, handle.handleId())));
+        return AsyncResponses.toStatus("SubmodelService#operationStatus",
+                asyncApi.getOperationStatus(path, handle.handleId()));
     }
 
     /**
@@ -849,7 +866,10 @@ public class SubmodelServiceClient extends AbstractAasClient {
      *
      * @param idShortPath idShort path of the Operation
      * @param handle      the handle returned by {@link #invokeOperationAsync}
-     * @throws SubmodelElementNotFoundException        on 404
+     * @throws NotFoundException                      on 404: the handle is unknown or expired, the Operation does
+     *                                                 not exist or the server has no such route (they cannot be
+     *                                                 told apart, so this is not a
+     *                                                 {@link SubmodelElementNotFoundException})
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
      * @throws AasClientException                      on other HTTP or transport errors
      */
@@ -857,7 +877,7 @@ public class SubmodelServiceClient extends AbstractAasClient {
         var path = checkPath(idShortPath);
         Objects.requireNonNull(handle, "handle");
         require(GET_OPERATION_ASYNC_RESULT);
-        return onElement(path, () -> api.getOperationResult(path, handle.handleId()));
+        return api.getOperationResult(path, handle.handleId());
     }
 
     /**
@@ -865,7 +885,10 @@ public class SubmodelServiceClient extends AbstractAasClient {
      *
      * @param idShortPath idShort path of the Operation
      * @param handle      the handle returned by {@link #invokeOperationAsyncValueOnly}
-     * @throws SubmodelElementNotFoundException        on 404
+     * @throws NotFoundException                      on 404: the handle is unknown or expired, the Operation does
+     *                                                 not exist or the server has no such route (they cannot be
+     *                                                 told apart, so this is not a
+     *                                                 {@link SubmodelElementNotFoundException})
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
      * @throws AasClientException                      on other HTTP or transport errors
      */
@@ -873,7 +896,7 @@ public class SubmodelServiceClient extends AbstractAasClient {
         var path = checkPath(idShortPath);
         Objects.requireNonNull(handle, "handle");
         require(GET_OPERATION_ASYNC_RESULT_VALUE_ONLY);
-        return onElement(path, () -> api.getOperationResultValueOnly(path, handle.handleId()));
+        return api.getOperationResultValueOnly(path, handle.handleId());
     }
 
     /**
@@ -886,6 +909,7 @@ public class SubmodelServiceClient extends AbstractAasClient {
      * @param pollInterval time between status requests
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
      * @throws AsyncTimeoutException                   if the execution has not finished within {@code timeout}
+     * @throws NotFoundException                       on 404 (see {@link #getOperationStatus})
      * @throws AasClientException                      on HTTP or transport errors
      */
     public OperationResult awaitOperationResult(String idShortPath, AsyncHandle handle, Duration timeout,
@@ -907,6 +931,7 @@ public class SubmodelServiceClient extends AbstractAasClient {
      * @param pollInterval time between status requests
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
      * @throws AsyncTimeoutException                   if the execution has not finished within {@code timeout}
+     * @throws NotFoundException                       on 404 (see {@link #getOperationStatus})
      * @throws AasClientException                      on HTTP or transport errors
      */
     public OperationResultValueOnly awaitOperationResultValueOnly(String idShortPath, AsyncHandle handle,
@@ -949,10 +974,20 @@ public class SubmodelServiceClient extends AbstractAasClient {
 
     // --- Helpers ----------------------------------------------------------------------------------
 
+    /**
+     * Validates an idShort path before it becomes part of a URL: idShorts separated by {@code .}, each optionally
+     * followed by list indices. The idShort rule is the AAS metamodel's (AASd-002 as of V3.0/V3.1: a letter, then
+     * letters, digits, {@code _} and {@code -}); the server checks the finer details, such as a trailing hyphen.
+     */
     private static String checkPath(String idShortPath) {
         Objects.requireNonNull(idShortPath, "idShortPath");
         if (idShortPath.isBlank()) {
             throw new IllegalArgumentException("idShortPath must not be blank");
+        }
+        if (!ID_SHORT_PATH.matcher(idShortPath).matches()) {
+            throw new IllegalArgumentException("Invalid idShortPath '" + idShortPath
+                    + "': expected idShorts ([A-Za-z][A-Za-z0-9_-]*) separated by '.', each optionally followed by"
+                    + " list indices such as [0]");
         }
         return idShortPath;
     }

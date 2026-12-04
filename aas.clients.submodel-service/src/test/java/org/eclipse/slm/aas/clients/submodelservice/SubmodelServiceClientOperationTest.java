@@ -11,6 +11,7 @@ import org.eclipse.slm.aas.clients.core.async.AsyncStatus;
 import org.eclipse.slm.aas.clients.core.async.AsyncTimeoutException;
 import org.eclipse.slm.aas.clients.core.attachment.Attachment;
 import org.eclipse.slm.aas.clients.core.error.AasClientException;
+import org.eclipse.slm.aas.clients.core.error.NotFoundException;
 import org.eclipse.slm.aas.clients.core.operation.OperationRequestValueOnly;
 import org.eclipse.slm.aas.clients.core.serialization.SerializationFormat;
 import org.eclipse.slm.aas.clients.core.valueonly.ValueOnly;
@@ -179,6 +180,34 @@ class SubmodelServiceClientOperationTest {
         assertThatThrownBy(() -> client.invokeOperationAsync("Ops.Add", request()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("expected 202 Accepted, got 200");
+    }
+
+    @Test
+    void invokeAsyncOnMissingOperationIsElementNotFound() throws Exception {
+        wm.stubFor(post(OP + "/invoke-async").willReturn(notFound()));
+        wm.stubFor(post(OP + "/invoke-async/$value").willReturn(notFound()));
+
+        assertThatThrownBy(() -> client.invokeOperationAsync("Ops.Add", request()))
+                .isInstanceOfSatisfying(SubmodelElementNotFoundException.class,
+                        e -> assertThat(e.getIdShortPath()).isEqualTo("Ops.Add"));
+        assertThatThrownBy(() -> client.invokeOperationAsyncValueOnly("Ops.Add",
+                OperationRequestValueOnly.of(ValueOnly.parse("{}"), Duration.ofSeconds(5))))
+                .isInstanceOf(SubmodelElementNotFoundException.class);
+    }
+
+    @Test
+    void unknownHandleIsPlainNotFound() {
+        wm.stubFor(get(OP + "/operation-status/eA").willReturn(notFound()));
+        wm.stubFor(get(OP + "/operation-results/eA").willReturn(notFound()));
+        wm.stubFor(get(OP + "/operation-results/eA/$value").willReturn(notFound()));
+        var handle = new AsyncHandle("eA");
+
+        assertThatThrownBy(() -> client.getOperationStatus("Ops.Add", handle))
+                .isInstanceOf(NotFoundException.class).isNotInstanceOf(SubmodelElementNotFoundException.class);
+        assertThatThrownBy(() -> client.getOperationResult("Ops.Add", handle))
+                .isInstanceOf(NotFoundException.class).isNotInstanceOf(SubmodelElementNotFoundException.class);
+        assertThatThrownBy(() -> client.getOperationResultValueOnly("Ops.Add", handle))
+                .isInstanceOf(NotFoundException.class).isNotInstanceOf(SubmodelElementNotFoundException.class);
     }
 
     @Test

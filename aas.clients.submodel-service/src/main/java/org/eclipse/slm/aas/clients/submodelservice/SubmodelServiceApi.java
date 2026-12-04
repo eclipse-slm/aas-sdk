@@ -86,64 +86,64 @@ interface SubmodelServiceApi {
 
     // --- One submodel element ---------------------------------------------------------------------
 
-    @RequestLine("GET /submodel-elements/{idShortPath}?level={level}&extent={extent}")
+    @RequestLine(value = "GET /submodel-elements/{idShortPath}?level={level}&extent={extent}", decodeSlash = false)
     SubmodelElement getSubmodelElement(@Param("idShortPath") String idShortPath,
                                        @Param("level") String level,
                                        @Param("extent") String extent);
 
-    @RequestLine("PUT /submodel-elements/{idShortPath}")
+    @RequestLine(value = "PUT /submodel-elements/{idShortPath}", decodeSlash = false)
     void putSubmodelElement(@Param("idShortPath") String idShortPath, SubmodelElement element);
 
-    @RequestLine("POST /submodel-elements/{idShortPath}")
+    @RequestLine(value = "POST /submodel-elements/{idShortPath}", decodeSlash = false)
     SubmodelElement postSubmodelElement(@Param("idShortPath") String idShortPath, SubmodelElement element);
 
-    @RequestLine("PATCH /submodel-elements/{idShortPath}")
+    @RequestLine(value = "PATCH /submodel-elements/{idShortPath}", decodeSlash = false)
     void patchSubmodelElement(@Param("idShortPath") String idShortPath, SubmodelElement element);
 
-    @RequestLine("DELETE /submodel-elements/{idShortPath}")
+    @RequestLine(value = "DELETE /submodel-elements/{idShortPath}", decodeSlash = false)
     void deleteSubmodelElement(@Param("idShortPath") String idShortPath);
 
-    @RequestLine("GET /submodel-elements/{idShortPath}/$metadata")
+    @RequestLine(value = "GET /submodel-elements/{idShortPath}/$metadata", decodeSlash = false)
     SubmodelElement getSubmodelElementMetadata(@Param("idShortPath") String idShortPath);
 
-    @RequestLine("PATCH /submodel-elements/{idShortPath}/$metadata")
+    @RequestLine(value = "PATCH /submodel-elements/{idShortPath}/$metadata", decodeSlash = false)
     void patchSubmodelElementMetadata(@Param("idShortPath") String idShortPath, SubmodelElement metadata);
 
-    @RequestLine("GET /submodel-elements/{idShortPath}/$value?level={level}&extent={extent}")
+    @RequestLine(value = "GET /submodel-elements/{idShortPath}/$value?level={level}&extent={extent}", decodeSlash = false)
     ValueOnly getSubmodelElementValue(@Param("idShortPath") String idShortPath,
                                       @Param("level") String level,
                                       @Param("extent") String extent);
 
-    @RequestLine("PATCH /submodel-elements/{idShortPath}/$value")
+    @RequestLine(value = "PATCH /submodel-elements/{idShortPath}/$value", decodeSlash = false)
     void patchSubmodelElementValue(@Param("idShortPath") String idShortPath, ValueOnly value);
 
-    @RequestLine("GET /submodel-elements/{idShortPath}/$reference")
+    @RequestLine(value = "GET /submodel-elements/{idShortPath}/$reference", decodeSlash = false)
     Reference getSubmodelElementReference(@Param("idShortPath") String idShortPath);
 
-    @RequestLine("GET /submodel-elements/{idShortPath}/$path?level={level}")
+    @RequestLine(value = "GET /submodel-elements/{idShortPath}/$path?level={level}", decodeSlash = false)
     List<String> getSubmodelElementPath(@Param("idShortPath") String idShortPath, @Param("level") String level);
 
     // --- Attachments ------------------------------------------------------------------------------
 
-    @RequestLine("GET /submodel-elements/{idShortPath}/attachment")
+    @RequestLine(value = "GET /submodel-elements/{idShortPath}/attachment", decodeSlash = false)
     @Headers("Accept: */*")
     Attachment getFile(@Param("idShortPath") String idShortPath);
 
-    @RequestLine("PUT /submodel-elements/{idShortPath}/attachment")
+    @RequestLine(value = "PUT /submodel-elements/{idShortPath}/attachment", decodeSlash = false)
     @Headers("Content-Type: multipart/form-data")
     void putFile(@Param("idShortPath") String idShortPath,
                  @Param("fileName") String fileName,
                  @Param("file") FormData file);
 
-    @RequestLine("DELETE /submodel-elements/{idShortPath}/attachment")
+    @RequestLine(value = "DELETE /submodel-elements/{idShortPath}/attachment", decodeSlash = false)
     void deleteFile(@Param("idShortPath") String idShortPath);
 
     // --- Operations (synchronous and results) -----------------------------------------------------
 
-    @RequestLine("POST /submodel-elements/{idShortPath}/invoke")
+    @RequestLine(value = "POST /submodel-elements/{idShortPath}/invoke", decodeSlash = false)
     OperationResult invokeOperation(@Param("idShortPath") String idShortPath, OperationRequest request);
 
-    @RequestLine("POST /submodel-elements/{idShortPath}/invoke/$value")
+    @RequestLine(value = "POST /submodel-elements/{idShortPath}/invoke/$value", decodeSlash = false)
     OperationResultValueOnly invokeOperationValueOnly(@Param("idShortPath") String idShortPath,
                                                       OperationRequestValueOnly request);
 

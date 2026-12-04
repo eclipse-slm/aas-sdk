@@ -5,6 +5,7 @@ import org.eclipse.digitaltwin.aas4j.v3.model.Property;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElement;
 import org.eclipse.slm.aas.clients.core.auth.BearerTokenAuthRequestInterceptor;
 import org.eclipse.slm.aas.clients.core.error.ConflictException;
+import org.eclipse.slm.aas.clients.core.error.NotFoundException;
 import org.eclipse.slm.aas.clients.core.error.ServerErrorException;
 import org.eclipse.slm.aas.clients.core.http.AasClientConfig;
 import org.eclipse.slm.aas.clients.core.modifier.Modifiers;
@@ -311,6 +312,48 @@ class SubmodelServiceClientRequestTest {
         wm.verify(0, anyRequestedFor(anyUrl()));
     }
 
+    @Test
+    void rejectsSlashInIdShortPathBeforeSending() {
+        assertThatThrownBy(() -> client.getSubmodelElement("Temp/attachment"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Temp/attachment");
+        assertThatThrownBy(() -> client.deleteSubmodelElement("Coll\\Temp")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> client.getSubmodelElementValue("../submodel")).isInstanceOf(IllegalArgumentException.class);
+        wm.verify(0, anyRequestedFor(anyUrl()));
+    }
+
+    @Test
+    void rejectsEncodedAndReservedCharactersInIdShortPathBeforeSending() {
+        for (var path : new String[] {"a%2Fb", "Temp?x=1", "Temp#frag", "Te mp", "Temp\t", "1Temp", "_Temp",
+                "Coll..Temp", ".Temp", "Temp.", "List[]", "List[-1]", "List[a]", "List[0", "[0]", "Coll.[0]",
+                "Tem\u00e4p"}) {
+            assertThatThrownBy(() -> client.getSubmodelElement(path))
+                    .as(path).isInstanceOf(IllegalArgumentException.class);
+        }
+        wm.verify(0, anyRequestedFor(anyUrl()));
+    }
+
+    @Test
+    void acceptsIdShortPathsWithIndicesHyphensAndUnderscores() {
+        wm.stubFor(get(urlPathMatching("/submodel/submodel-elements/.*")).willReturn(okJson(propertyJson("X", "1"))));
+
+        for (var path : new String[] {"Temp", "a", "Coll.List[0]", "List[0][12].Inner_1", "Max-Temp.X_y-2", "L[3]"}) {
+            client.getSubmodelElement(path);
+        }
+
+        wm.verify(getRequestedFor(urlEqualTo("/submodel/submodel-elements/List%5B0%5D%5B12%5D.Inner_1")));
+        wm.verify(getRequestedFor(urlEqualTo("/submodel/submodel-elements/Max-Temp.X_y-2")));
+    }
+
+    @Test
+    void submodelNotFoundIsPlainNotFound() {
+        wm.stubFor(get(urlPathEqualTo("/submodel")).willReturn(notFound()));
+
+        assertThatThrownBy(() -> client.getSubmodel())
+                .isInstanceOf(NotFoundException.class)
+                .isNotInstanceOf(SubmodelElementNotFoundException.class);
+    }
+
     // --- Bound clients ----------------------------------------------------------------------------
 
     @Test
@@ -341,6 +384,19 @@ class SubmodelServiceClientRequestTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> SubmodelServiceClient.boundTo(config, "/submodels/x", null))
                 .isInstanceOf(NullPointerException.class);
+        wm.verify(0, anyRequestedFor(anyUrl()));
+    }
+
+    @Test
+    void boundClientRejectsExtentOnPathBeforeSending() {
+        var config = new AasClientConfig(wm.baseUrl(), null, false, null, null, null, null);
+        var bound = SubmodelServiceClient.boundTo(config, "/submodels/dXJuOng6c206MQ",
+                ActiveProfiles.unrestricted(ApiVersion.V3_1));
+
+        assertThatThrownBy(() -> bound.getSubmodelPath(Modifiers.of(Extent.WITH_BLOB_VALUE)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("extent");
+        assertThatThrownBy(() -> bound.getSubmodelElementPath("Coll", Modifiers.of(Extent.WITHOUT_BLOB_VALUE)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("extent");
         wm.verify(0, anyRequestedFor(anyUrl()));
     }
 }

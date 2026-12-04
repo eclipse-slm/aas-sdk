@@ -12,10 +12,10 @@ import org.eclipse.slm.aas.clients.core.operation.OperationRequestValueOnly;
  */
 interface SubmodelServiceAsyncApi {
 
-    @RequestLine("POST /submodel-elements/{idShortPath}/invoke-async")
+    @RequestLine(value = "POST /submodel-elements/{idShortPath}/invoke-async", decodeSlash = false)
     Response invokeOperationAsync(@Param("idShortPath") String idShortPath, OperationRequest request);
 
-    @RequestLine("POST /submodel-elements/{idShortPath}/invoke-async/$value")
+    @RequestLine(value = "POST /submodel-elements/{idShortPath}/invoke-async/$value", decodeSlash = false)
     Response invokeOperationAsyncValueOnly(@Param("idShortPath") String idShortPath,
                                            OperationRequestValueOnly request);
 
