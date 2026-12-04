@@ -15,6 +15,7 @@ import org.eclipse.slm.aas.server.core.internal.handler.ServiceReads;
 import org.eclipse.slm.aas.server.core.internal.handler.ShellReads;
 import org.eclipse.slm.aas.server.core.internal.handler.SubmodelReads;
 import org.eclipse.slm.aas.server.core.provider.RequestContext;
+import org.eclipse.slm.aas.server.core.internal.routing.Capabilities;
 import org.eclipse.slm.aas.server.core.internal.routing.ConceptDescriptionLister;
 import org.eclipse.slm.aas.server.core.internal.routing.ConceptDescriptionResolver;
 import org.eclipse.slm.aas.server.core.internal.routing.ModifierRules;
@@ -39,6 +40,7 @@ public final class AasEndpointHandler {
 
     private final AasEndpoint endpoint;
     private final RouteParser parser;
+    private final Capabilities capabilities;
     private final SubmodelReads submodelReads;
     private final ShellReads shellReads;
     private final ConceptDescriptionReads conceptDescriptionReads;
@@ -55,6 +57,7 @@ public final class AasEndpointHandler {
         this.endpoint = Objects.requireNonNull(endpoint, "endpoint");
         this.errors = Objects.requireNonNull(errors, "errors");
         this.parser = new RouteParser(endpoint.apiVersion(), apis(endpoint));
+        this.capabilities = Capabilities.of(endpoint);
         var policy = endpoint.listErrorPolicy();
         var resolver = new SubmodelResolver(endpoint.submodelProviders());
         var lister = new SubmodelLister(endpoint.submodelProviders(), policy);
@@ -128,7 +131,7 @@ public final class AasEndpointHandler {
             // the method is checked on the shape of the path, before ids and idShort paths are decoded, so that a
             // method the server does not serve is answered 405/501 even if the ids in the path are malformed
             var shape = parser.shape(below).orElseThrow(() -> notFound);
-            switch (shape.disposition(request.method())) {
+            switch (shape.disposition(request.method(), capabilities)) {
                 case NOT_ALLOWED -> throw new MethodNotAllowedException(request.method(), shape.methods());
                 case NOT_IMPLEMENTED -> throw new NotImplementedException(shape.describe(request.method())
                         + " is not implemented by this server");
@@ -141,6 +144,10 @@ public final class AasEndpointHandler {
                     .externalBaseUrl(endpoint.externalBaseUrl().orElse(request.baseUrl()))
                     .pathVariables(match.variables()).principal(request.principal().orElse(null))
                     .bearerToken(request.bearerToken().orElse(null)).build();
+            var method = request.method();
+            if (!method.equals("GET") && !method.equals("HEAD")) {
+                return write(route, method, query, request, ctx);
+            }
             return switch (route.kind()) {
                 case DESCRIPTION -> serviceReads.description();
                 case SERIALIZATION -> serviceReads.serialization(query, request.header("Accept"), ctx);
@@ -162,6 +169,12 @@ public final class AasEndpointHandler {
             // checked exceptions of providers too; Errors (OutOfMemoryError, ...) are left alone
             return errors.internalError(e);
         }
+    }
+
+    /** {@code POST}, {@code PUT}, {@code PATCH} and {@code DELETE} of the optional capabilities. */
+    private AasResponse write(Route route, String method, java.util.Map<String, java.util.List<String>> query,
+                              AasRequest request, RequestContext ctx) {
+        throw new NotImplementedException(route.describe(method) + " is not implemented by this server");
     }
 
     /**

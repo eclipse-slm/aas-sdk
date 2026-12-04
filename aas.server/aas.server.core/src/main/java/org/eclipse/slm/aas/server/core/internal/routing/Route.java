@@ -19,9 +19,11 @@ import java.util.Objects;
  * @param submodelId           the decoded submodel id, or {@code null}
  * @param idShortPath          the element path, or {@code null}
  * @param conceptDescriptionId the decoded concept description id, or {@code null}
+ * @param handleId             the handle of {@code operation-status/{handleId}} and {@code operation-results/{handleId}}
+ *                             (the raw path segment), or {@code null}
  */
 public record Route(RouteKind kind, Representation representation, Scope scope, String shellId, String submodelId,
-                    IdShortPath idShortPath, String conceptDescriptionId) {
+                    IdShortPath idShortPath, String conceptDescriptionId, String handleId) {
 
     /** Where a resource sits in the path. */
     public enum Scope {
@@ -57,6 +59,12 @@ public record Route(RouteKind kind, Representation representation, Scope scope, 
         Objects.requireNonNull(scope, "scope");
     }
 
+    /** A route without handle id. */
+    public Route(RouteKind kind, Representation representation, Scope scope, String shellId, String submodelId,
+                 IdShortPath idShortPath, String conceptDescriptionId) {
+        this(kind, representation, scope, shellId, submodelId, idShortPath, conceptDescriptionId, null);
+    }
+
     /** A top-level ({@link Scope#REPOSITORY}) route of the Submodel Repository, as in phase 2. */
     public Route(RouteKind kind, Representation representation, String submodelId, IdShortPath idShortPath) {
         this(kind, representation, Scope.REPOSITORY, null, submodelId, idShortPath, null);
@@ -86,13 +94,24 @@ public record Route(RouteKind kind, Representation representation, Scope scope, 
         return List.copyOf(result);
     }
 
-    /** How the server answers {@code method} on this route; {@code HEAD} like {@code GET}. */
+    /** How an endpoint without optional capabilities answers {@code method} on this route; {@code HEAD} like GET. */
     public Disposition disposition(String method) {
+        return disposition(method, Capabilities.NONE);
+    }
+
+    /**
+     * How an endpoint with these capabilities answers {@code method} on this route: 405 if the specification does
+     * not define the method for the path, served if every endpoint serves it ({@link RouteKind#served()}) or a
+     * provider of the endpoint has the capability for it, otherwise 501. Whether the provider of the addressed
+     * resource has the capability is checked later, per request.
+     */
+    public Disposition disposition(String method, Capabilities capabilities) {
         if (!methods().contains(method)) {
             return Disposition.NOT_ALLOWED;
         }
         var effective = method.equals("HEAD") ? "GET" : method;
-        return kind.served().contains(effective) ? Disposition.SERVE : Disposition.NOT_IMPLEMENTED;
+        return kind.served().contains(effective) || capabilities.serves(this, effective) ? Disposition.SERVE
+                : Disposition.NOT_IMPLEMENTED;
     }
 
     /** Whether the route is a paged list ({@code limit} and {@code cursor} apply). */
@@ -131,6 +150,7 @@ public record Route(RouteKind kind, Representation representation, Scope scope, 
             case ELEMENT -> element;
             case ATTACHMENT -> element + "/attachment";
             case INVOKE -> element + "/invoke";
+            case INVOKE_ASYNC -> element + "/invoke-async";
             case OPERATION_STATUS -> element + "/operation-status/{handleId}";
             case OPERATION_RESULT -> element + "/operation-results/{handleId}";
             case CONCEPT_DESCRIPTIONS -> "/concept-descriptions";

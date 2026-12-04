@@ -7,9 +7,10 @@ import java.util.List;
 /**
  * The resources of the AAS Repository, AAS Service, Submodel Repository and Concept Description Repository APIs
  * (plus {@code /description} and {@code /serialization}), with the HTTP methods the specification defines for them
- * and the first API version that has them. The server serves the GETs of the read profiles; the other methods answer
- * 501 until phase 4 adds the capabilities. The submodel resources exist below {@code /submodels/{id}}, below the
- * superpath {@code /shells/{aasId}/submodels/{id}} and below {@code /aas/submodels/{id}} (see {@link Route.Scope}).
+ * and the first API version that has them. Every endpoint serves the GETs of the read profiles ({@link #served()});
+ * the other methods are served when a provider of the endpoint has the capability for them ({@link Capabilities}),
+ * otherwise they answer 501. The submodel resources exist below {@code /submodels/{id}}, below the superpath
+ * {@code /shells/{aasId}/submodels/{id}} and below {@code /aas/submodels/{id}} (see {@link Route.Scope}).
  *
  * <p><b>Internal:</b> used by the server core; not part of the public API and may change without notice.
  */
@@ -58,8 +59,10 @@ public enum RouteKind {
     ELEMENT(ApiVersion.V3_0, List.of("GET", "PUT", "POST", "PATCH", "DELETE"), List.of("GET")),
     /** {@code …/{idShortPath}/attachment}; GET serves the content of Blob elements (File elements follow in phase 4) */
     ATTACHMENT(ApiVersion.V3_0, List.of("GET", "PUT", "DELETE"), List.of("GET")),
-    /** {@code …/{idShortPath}/invoke}, {@code invoke/$value}, {@code invoke-async}, {@code invoke-async/$value} */
+    /** {@code …/{idShortPath}/invoke} and {@code invoke/$value} */
     INVOKE(ApiVersion.V3_0, List.of("POST"), List.of()),
+    /** {@code …/{idShortPath}/invoke-async} and {@code invoke-async/$value} */
+    INVOKE_ASYNC(ApiVersion.V3_0, List.of("POST"), List.of()),
     /** {@code …/{idShortPath}/operation-status/{handleId}} */
     OPERATION_STATUS(ApiVersion.V3_0, List.of("GET"), List.of()),
     /** {@code …/{idShortPath}/operation-results/{handleId}} and {@code …/$value} */
@@ -93,7 +96,10 @@ public enum RouteKind {
         return methods;
     }
 
-    /** The methods this server implements (the GETs of the read profiles and of Blob attachments). */
+    /**
+     * The methods every endpoint serves, whatever its providers can do: the GETs of the read profiles (and of Blob
+     * attachments). {@link Capabilities#serves(Route, String)} adds the methods of the optional capabilities.
+     */
     public List<String> served() {
         return served;
     }
@@ -101,7 +107,8 @@ public enum RouteKind {
     /** Whether the resource belongs to a submodel ({@code …/submodels/{id}…} or the submodel list). */
     public boolean isSubmodelResource() {
         return switch (this) {
-            case SUBMODELS, SUBMODEL, ELEMENTS, ELEMENT, ATTACHMENT, INVOKE, OPERATION_STATUS, OPERATION_RESULT -> true;
+            case SUBMODELS, SUBMODEL, ELEMENTS, ELEMENT, ATTACHMENT, INVOKE, INVOKE_ASYNC, OPERATION_STATUS,
+                 OPERATION_RESULT -> true;
             default -> false;
         };
     }

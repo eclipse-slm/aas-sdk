@@ -107,4 +107,27 @@ class ModifierRulesTest {
                     .isInstanceOf(BadRequestException.class);
         }
     }
+
+    @Test
+    void writesAcceptLevelOnPutAndPatchOfSubmodelsAndElementsOnly() {
+        var query = Map.of("level", List.of("core"));
+        for (var kind : List.of(RouteKind.SUBMODEL, RouteKind.ELEMENT)) {
+            for (var method : List.of("PUT", "PATCH")) {
+                assertThat(ModifierRules.parse(route(kind, Representation.NORMAL), query, method).level())
+                        .isEqualTo(Level.CORE);
+            }
+            assertThat(ModifierRules.parse(route(kind, Representation.VALUE), query, "PATCH").level())
+                    .isEqualTo(Level.CORE);
+            assertThatThrownBy(() -> ModifierRules.parse(route(kind, Representation.NORMAL), query, "DELETE"))
+                    .isInstanceOf(BadRequestException.class);
+            assertThatThrownBy(() -> ModifierRules.parse(route(kind, Representation.NORMAL),
+                    Map.of("extent", List.of("withBlobValue")), "PUT")).isInstanceOf(BadRequestException.class);
+        }
+        assertThatThrownBy(() -> ModifierRules.parse(route(RouteKind.ELEMENTS, Representation.NORMAL), query, "POST"))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> ModifierRules.parse(route(RouteKind.INVOKE, Representation.NORMAL), query, "POST"))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> ModifierRules.parse(route(RouteKind.OPERATION_STATUS, Representation.NORMAL), query,
+                "GET")).isInstanceOf(BadRequestException.class);
+    }
 }

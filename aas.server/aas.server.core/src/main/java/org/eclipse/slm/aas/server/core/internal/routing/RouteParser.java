@@ -246,24 +246,30 @@ public final class RouteParser {
                 return element(RouteKind.ATTACHMENT, Representation.NORMAL, scope, shellId, id, path);
             }
             if (next.equals("invoke") || next.equals("invoke-async")) {
-                return element(RouteKind.INVOKE, Representation.NORMAL, scope, shellId, id, path);
+                return element(invokeKind(next), Representation.NORMAL, scope, shellId, id, path);
             }
             return Representation.ofSegment(next)
                     .map(r -> element(RouteKind.ELEMENT, r, scope, shellId, id, path)).orElse(null);
         }
         if (rest.size() == 2 && (next.equals("invoke") || next.equals("invoke-async"))
                 && rest.get(1).equals("$value")) {
-            return element(RouteKind.INVOKE, Representation.VALUE, scope, shellId, id, path);
+            return element(invokeKind(next), Representation.VALUE, scope, shellId, id, path);
         }
         if (rest.size() == 2 && next.equals("operation-status")) {
-            return element(RouteKind.OPERATION_STATUS, Representation.NORMAL, scope, shellId, id, path);
+            return new Route(RouteKind.OPERATION_STATUS, Representation.NORMAL, scope, shellId, id, path, null,
+                    rest.get(1));
         }
         if (next.equals("operation-results") && (rest.size() == 2
                 || (rest.size() == 3 && rest.get(2).equals("$value")))) {
-            return element(RouteKind.OPERATION_RESULT,
-                    rest.size() == 3 ? Representation.VALUE : Representation.NORMAL, scope, shellId, id, path);
+            return new Route(RouteKind.OPERATION_RESULT,
+                    rest.size() == 3 ? Representation.VALUE : Representation.NORMAL, scope, shellId, id, path, null,
+                    rest.get(1));
         }
         return null;
+    }
+
+    private static RouteKind invokeKind(String segment) {
+        return segment.equals("invoke") ? RouteKind.INVOKE : RouteKind.INVOKE_ASYNC;
     }
 
     private static Route element(RouteKind kind, Representation representation, Route.Scope scope, String shellId,
