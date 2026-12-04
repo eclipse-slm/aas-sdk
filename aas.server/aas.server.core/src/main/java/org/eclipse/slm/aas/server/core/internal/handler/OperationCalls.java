@@ -12,6 +12,7 @@ import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElement;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultOperationRequest;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultOperationResult;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultOperationVariable;
+import org.eclipse.slm.aas.core.async.BaseOperationResult;
 import org.eclipse.slm.aas.core.async.ExecutionState;
 import org.eclipse.slm.aas.core.error.Message;
 import org.eclipse.slm.aas.core.json.AasJson;
@@ -135,6 +136,15 @@ public final class OperationCalls {
             return VALUE_ONLY_JSON.writeValueAsBytes(valueOnlyResult);
         } catch (IOException e) {
             throw new IllegalStateException("Cannot write the OperationResultValueOnly", e);
+        }
+    }
+
+    /** The JSON of a {@code BaseOperationResult} with the state of a running execution. */
+    public static byte[] writeStatus(org.eclipse.digitaltwin.aas4j.v3.model.ExecutionState state) {
+        try {
+            return VALUE_ONLY_JSON.writeValueAsBytes(new BaseOperationResult(List.of(), state(state), null));
+        } catch (IOException e) {
+            throw new IllegalStateException("Cannot write the BaseOperationResult", e);
         }
     }
 

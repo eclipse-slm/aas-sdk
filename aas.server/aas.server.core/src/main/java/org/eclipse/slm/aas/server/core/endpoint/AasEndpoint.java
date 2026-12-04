@@ -67,6 +67,7 @@ public final class AasEndpoint {
     private final boolean shellRepository;
     private final ListErrorPolicy listErrorPolicy;
     private final URI externalBaseUrl;
+    private final AsyncOperations asyncOperations;
 
     private AasEndpoint(Builder builder) {
         this.basePath = builder.basePath;
@@ -78,6 +79,7 @@ public final class AasEndpoint {
         this.shellRepository = builder.shellRepository;
         this.listErrorPolicy = builder.listErrorPolicy;
         this.externalBaseUrl = builder.externalBaseUrl;
+        this.asyncOperations = builder.asyncOperations != null ? builder.asyncOperations : AsyncOperations.defaults();
     }
 
     /**
@@ -146,6 +148,11 @@ public final class AasEndpoint {
     /** The configured external base URL; if empty, the adapter derives it from each request. */
     public Optional<URI> externalBaseUrl() {
         return Optional.ofNullable(externalBaseUrl);
+    }
+
+    /** How asynchronous operation calls run (see {@link Builder#asyncOperations}). */
+    public AsyncOperations asyncOperations() {
+        return asyncOperations;
     }
 
     /**
@@ -314,6 +321,7 @@ public final class AasEndpoint {
         private boolean shellRepository = true;
         private ListErrorPolicy listErrorPolicy = ListErrorPolicy.FAIL;
         private URI externalBaseUrl;
+        private AsyncOperations asyncOperations;
 
         private Builder(BasePath basePath) {
             this.basePath = basePath;
@@ -422,6 +430,15 @@ public final class AasEndpoint {
                         + externalBaseUrl);
             }
             this.externalBaseUrl = externalBaseUrl;
+            return this;
+        }
+
+        /**
+         * How asynchronous operation calls of {@code OperationProvider}s run: executor, default timeout, result TTL
+         * and the maximum number of executions; default {@link AsyncOperations#defaults()}.
+         */
+        public Builder asyncOperations(AsyncOperations asyncOperations) {
+            this.asyncOperations = Objects.requireNonNull(asyncOperations, "asyncOperations");
             return this;
         }
 

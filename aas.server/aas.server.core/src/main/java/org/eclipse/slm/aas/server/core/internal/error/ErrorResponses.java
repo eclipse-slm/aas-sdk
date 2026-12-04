@@ -54,6 +54,14 @@ public final class ErrorResponses {
     }
 
     /**
+     * 503 Service Unavailable, e.g. when an endpoint keeps as many asynchronous executions as it may; outside the
+     * statuses of {@code AasServerException}, because a provider has no reason to answer it.
+     */
+    public AasResponse unavailable(String text) {
+        return response(503, "Error", text, null);
+    }
+
+    /**
      * The answer for an unexpected exception: 500, {@code messageType} {@code Exception}, a text without internals
      * and a new correlation id, which is also logged with the exception.
      */

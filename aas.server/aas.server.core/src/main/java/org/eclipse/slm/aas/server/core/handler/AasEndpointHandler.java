@@ -14,6 +14,7 @@ import org.eclipse.slm.aas.server.core.internal.handler.PathSegments;
 import org.eclipse.slm.aas.server.core.internal.handler.QueryParameters;
 import org.eclipse.slm.aas.server.core.internal.handler.ServiceReads;
 import org.eclipse.slm.aas.server.core.internal.handler.ShellReads;
+import org.eclipse.slm.aas.server.core.internal.handler.AsyncExecutions;
 import org.eclipse.slm.aas.server.core.internal.handler.AttachmentWrites;
 import org.eclipse.slm.aas.server.core.internal.handler.ConceptDescriptionWrites;
 import org.eclipse.slm.aas.server.core.internal.handler.OperationCalls;
@@ -38,6 +39,7 @@ import org.eclipse.slm.aas.server.core.internal.routing.SubmodelResolver;
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * Serves one {@link AasEndpoint} for any adapter: {@link #matches(String)} tells the adapter which requests belong
@@ -79,8 +81,9 @@ public final class AasEndpointHandler {
         this.submodelReads = new SubmodelReads(endpoint.apiVersion(), resolver, lister);
         this.submodelWrites = new SubmodelWrites(endpoint, resolver);
         this.attachmentWrites = new AttachmentWrites(resolver, submodelWrites);
-        this.operations = new Operations(new OperationCalls(resolver,
-                ValueOnlyMapper.forVersion(endpoint.apiVersion())));
+        var operationCalls = new OperationCalls(resolver, ValueOnlyMapper.forVersion(endpoint.apiVersion()));
+        this.operations = new Operations(operationCalls,
+                new AsyncExecutions(endpoint.asyncOperations(), () -> UUID.randomUUID().toString()));
         var shellResolver = new ShellResolver(endpoint.shellProviders());
         this.shellReads = new ShellReads(endpoint, shellResolver, shellLister,
                 new SubmodelReferences(endpoint.submodelProviders(), policy));
@@ -174,6 +177,14 @@ public final class AasEndpointHandler {
                 case SERIALIZATION -> serviceReads.serialization(query, request.header("Accept"), ctx);
                 case SHELLS, SHELL, ASSET_INFORMATION, THUMBNAIL, SUBMODEL_REFS -> shellReads.read(route, query, ctx);
                 case CONCEPT_DESCRIPTIONS, CONCEPT_DESCRIPTION -> conceptDescriptionReads.read(route, query, ctx);
+                case OPERATION_STATUS, OPERATION_RESULT -> {
+                    ModifierRules.parse(route, query, "GET");
+                    if (route.scope() != Route.Scope.REPOSITORY) {
+                        shellReads.requireReference(route, ctx);
+                    }
+                    yield route.kind() == RouteKind.OPERATION_STATUS ? operations.status(route, request, ctx)
+                            : operations.result(route, ctx);
+                }
                 default -> {
                     if (route.scope() != Route.Scope.REPOSITORY) {
                         // superpath: invalid modifiers are 400 before the shell is asked, then 404 unless the shell
@@ -186,6 +197,8 @@ public final class AasEndpointHandler {
             };
         } catch (AasServerException e) {
             return errors.of(e);
+        } catch (AsyncExecutions.CapacityExceededException e) {
+            return errors.unavailable(e.getMessage());
         } catch (Exception e) {
             // checked exceptions of providers too; Errors (OutOfMemoryError, ...) are left alone
             return errors.internalError(e);
@@ -225,6 +238,12 @@ public final class AasEndpointHandler {
                     shellReads.requireReference(route, ctx);
                 }
                 yield operations.invoke(route, request, ctx);
+            }
+            case INVOKE_ASYNC -> {
+                if (route.scope() != Route.Scope.REPOSITORY) {
+                    shellReads.requireReference(route, ctx);
+                }
+                yield operations.invokeAsync(route, request, ctx);
             }
             default -> throw new NotImplementedException(route.describe(method) + " is not implemented by this"
                     + " server");
