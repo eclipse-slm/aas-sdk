@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import feign.Response;
 import feign.codec.Decoder;
 import feign.jackson.JacksonDecoder;
+import org.eclipse.slm.aas.clients.core.valueonly.ValueOnly;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -12,7 +13,8 @@ import java.lang.reflect.Type;
 
 /**
  * Default response decoder: {@code byte[]}, {@code String} and {@code InputStream} return types get the
- * raw body via Feign's {@link Decoder.Default}; every other type is read as JSON with the AAS mapper.
+ * raw body via Feign's {@link Decoder.Default}; {@link ValueOnly} is parsed with its own exact JSON codec
+ * (an empty body gives {@code null}); every other type is read as JSON with the AAS mapper.
  *
  * <p>{@code InputStream} results are buffered in memory, because Feign closes the response after
  * decoding. Endpoints that must stream large payloads need their own decoder (see {@link FeignOptions}).
@@ -32,6 +34,10 @@ public final class AasDecoder implements Decoder {
     public Object decode(Response response, Type type) throws IOException {
         if (type == byte[].class || type == String.class) {
             return raw.decode(response, type);
+        }
+        if (type == ValueOnly.class) {
+            var text = (String) raw.decode(response, String.class);
+            return text == null || text.isBlank() ? null : ValueOnly.parse(text);
         }
         if (type == InputStream.class) {
             var bytes = (byte[]) raw.decode(response, byte[].class);
