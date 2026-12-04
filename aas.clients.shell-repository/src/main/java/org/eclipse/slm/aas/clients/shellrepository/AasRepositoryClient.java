@@ -378,25 +378,33 @@ public class AasRepositoryClient extends AbstractAasClient {
      * Returns the shell as a signed JSON Web Signature in compact serialization ({@code GET /shells/{id}/$signed}).
      * The client does not verify the signature. Requires SSP-004, V3.2+.
      *
+     * <p>A 404 is thrown as a plain {@link NotFoundException}, not as {@link ShellNotFoundException}: it may mean
+     * that the shell does not exist, but also that the server does not implement this endpoint (BaSyx milestone-15
+     * answers 404 for every {@code $signed} request).
+     *
      * @param aasId identifier of the shell (not encoded)
      * @return the JWS as sent by the server
-     * @throws ShellNotFoundException                  on 404
+     * @throws NotFoundException                       on 404 (see above)
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
      * @throws AasClientException                      on other HTTP or transport errors
      */
     public String getSignedShell(String aasId) {
         var encoded = IdEncoder.encode(checkId(aasId));
         require(GET_ASSET_ADMINISTRATION_SHELL_BY_ID_SIGNED);
-        return onShell(aasId, () -> api.getAssetAdministrationShellByIdSigned(encoded));
+        return api.getAssetAdministrationShellByIdSigned(encoded);
     }
 
     /**
      * Returns the shell as it was at {@code date} ({@code GET /shells/{id}/$history}). Requires SSP-006, V3.2+.
      *
+     * <p>A 404 is thrown as a plain {@link NotFoundException}, not as {@link ShellNotFoundException}: it may mean
+     * that the shell does not exist, that it has no version at {@code date}, or that the server does not implement
+     * this endpoint (BaSyx milestone-15 answers 404 for every {@code $history} request).
+     *
      * @param aasId identifier of the shell (not encoded)
      * @param date  the point in time
      * @return the shell at that time
-     * @throws ShellNotFoundException                  on 404
+     * @throws NotFoundException                       on 404 (see above)
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
      * @throws AasClientException                      on other HTTP or transport errors
      */
@@ -404,7 +412,7 @@ public class AasRepositoryClient extends AbstractAasClient {
         var encoded = IdEncoder.encode(checkId(aasId));
         Objects.requireNonNull(date, "date");
         require(GET_ASSET_ADMINISTRATION_SHELL_VERSION_BY_ID_AND_DATE);
-        return onShell(aasId, () -> api.getAssetAdministrationShellVersionByIdAndDate(encoded, date.toString()));
+        return api.getAssetAdministrationShellVersionByIdAndDate(encoded, date.toString());
     }
 
     // --- Serialization ----------------------------------------------------------------------------

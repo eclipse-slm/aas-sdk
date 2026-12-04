@@ -3,9 +3,20 @@ package org.eclipse.slm.aas.clients.shellrepository;
 import org.eclipse.slm.aas.clients.core.error.NotFoundException;
 
 /**
- * Thrown when the repository answers 404 for an operation addressing one shell by id (get, put, delete, or the PUT
- * fallback of upsert). Carries the requested shell id. Operations of the bound client returned by
- * {@link AasRepositoryClient#shell(String)} throw the AAS Service exceptions instead.
+ * Thrown when the repository answers 404 to a request that addresses one shell by id. Carries the requested shell
+ * id. Exactly these methods of {@link AasRepositoryClient} throw it:
+ * <ul>
+ *   <li>{@link AasRepositoryClient#getShell(String)}</li>
+ *   <li>{@link AasRepositoryClient#putShell(org.eclipse.digitaltwin.aas4j.v3.model.AssetAdministrationShell)}</li>
+ *   <li>{@link AasRepositoryClient#deleteShell(String)}</li>
+ *   <li>{@link AasRepositoryClient#upsertShell(org.eclipse.digitaltwin.aas4j.v3.model.AssetAdministrationShell)}
+ *       (PUT fallback)</li>
+ * </ul>
+ * {@link AasRepositoryClient#findShell(String)} turns it into an empty result.
+ * {@link AasRepositoryClient#getSignedShell(String)} and
+ * {@link AasRepositoryClient#getShellAtDate(String, java.time.Instant)} throw a plain {@link NotFoundException},
+ * because there a 404 may also mean "endpoint not supported" or "no version at that date". Operations of the bound
+ * client returned by {@link AasRepositoryClient#shell(String)} throw the AAS Service exceptions instead.
  */
 public class ShellNotFoundException extends NotFoundException {
 

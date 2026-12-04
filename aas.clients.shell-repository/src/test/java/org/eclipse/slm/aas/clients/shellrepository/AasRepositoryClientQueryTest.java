@@ -2,6 +2,7 @@ package org.eclipse.slm.aas.clients.shellrepository;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import org.eclipse.digitaltwin.aas4j.v3.model.AssetAdministrationShell;
+import org.eclipse.slm.aas.clients.core.error.NotFoundException;
 import org.eclipse.slm.aas.clients.core.paging.PageRequest;
 import org.eclipse.slm.aas.clients.core.query.AasQuery;
 import org.junit.jupiter.api.BeforeEach;
@@ -88,12 +89,16 @@ class AasRepositoryClientQueryTest {
                 .withHeader("Content-Type", "text/plain").withBody("eyJhbGciOiJFUzI1NiJ9.e30.c2ln")));
         wm.stubFor(get(urlPathEqualTo("/shells/" + SHELL_ID_B64 + "/$history"))
                 .willReturn(okJson(shellJson(SHELL_ID, "old"))));
-        wm.stubFor(get(urlPathEqualTo("/shells/dXJuOng6YWFzOjI/$signed")).willReturn(aResponse().withStatus(404)));
+        wm.stubFor(get(urlPathMatching("/shells/dXJuOng6YWFzOjI/.*")).willReturn(aResponse().withStatus(404)));
 
         assertThat(client.getSignedShell(SHELL_ID)).isEqualTo("eyJhbGciOiJFUzI1NiJ9.e30.c2ln");
         assertThat(client.getShellAtDate(SHELL_ID, Instant.parse("2026-01-01T00:00:00Z")).getIdShort())
                 .isEqualTo("old");
-        assertThatThrownBy(() -> client.getSignedShell("urn:x:aas:2")).isInstanceOf(ShellNotFoundException.class);
+        // 404 may mean "endpoint not supported" or "no version at that date", not necessarily "no such shell"
+        assertThatThrownBy(() -> client.getSignedShell("urn:x:aas:2"))
+                .isInstanceOf(NotFoundException.class).isNotInstanceOf(ShellNotFoundException.class);
+        assertThatThrownBy(() -> client.getShellAtDate("urn:x:aas:2", Instant.EPOCH))
+                .isInstanceOf(NotFoundException.class).isNotInstanceOf(ShellNotFoundException.class);
         wm.verify(getRequestedFor(urlEqualTo("/shells/" + SHELL_ID_B64 + "/$signed"))
                 .withHeader("Accept", equalTo("text/plain")));
         wm.verify(getRequestedFor(urlEqualTo("/shells/" + SHELL_ID_B64 + "/$history?date=2026-01-01T00%3A00%3A00Z")));

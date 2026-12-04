@@ -38,10 +38,7 @@ public enum AasRepositoryOperation implements ServiceOperation {
             POST_ASSET_ADMINISTRATION_SHELL, DELETE_ASSET_ADMINISTRATION_SHELL_BY_ID, GENERATE_SERIALIZATION_BY_IDS));
 
     /** SSP-001 Full, V3.2: adds GET /shells/$recent-changes. */
-    static final Set<AasRepositoryOperation> FULL_V3_2 = Collections.unmodifiableSet(EnumSet.of(
-            GET_ALL_ASSET_ADMINISTRATION_SHELLS, GET_ALL_ASSET_ADMINISTRATION_SHELLS_REFERENCE,
-            POST_ASSET_ADMINISTRATION_SHELL, DELETE_ASSET_ADMINISTRATION_SHELL_BY_ID, GENERATE_SERIALIZATION_BY_IDS,
-            GET_ALL_ASSET_ADMINISTRATION_SHELLS_RECENT_CHANGES));
+    static final Set<AasRepositoryOperation> FULL_V3_2 = with(FULL, GET_ALL_ASSET_ADMINISTRATION_SHELLS_RECENT_CHANGES);
 
     /** SSP-002 Read. */
     static final Set<AasRepositoryOperation> READ = Collections.unmodifiableSet(EnumSet.of(
@@ -77,6 +74,12 @@ public enum AasRepositoryOperation implements ServiceOperation {
             SubmodelServiceOperation.GET_SUBMODEL, SubmodelServiceOperation.PUT_SUBMODEL,
             SubmodelServiceOperation.GET_FILE_BY_PATH, SubmodelServiceOperation.PUT_FILE_BY_PATH,
             SubmodelServiceOperation.DELETE_FILE_BY_PATH));
+
+    private static Set<AasRepositoryOperation> with(Set<AasRepositoryOperation> base, AasRepositoryOperation added) {
+        var result = EnumSet.copyOf(base);
+        result.add(added);
+        return Collections.unmodifiableSet(result);
+    }
 
     private final ApiVersion since;
 

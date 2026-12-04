@@ -14,6 +14,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
@@ -106,14 +108,41 @@ class AasRepositoryClientRequestTest {
     }
 
     @Test
-    void upsertPostsAndFallsBackToPutOnConflict() {
+    void upsertPostsOnceAndFallsBackToPutOnConflict() {
         wm.stubFor(post("/shells").willReturn(aResponse().withStatus(409)));
         wm.stubFor(put("/shells/" + SHELL_ID_B64).willReturn(noContent()));
         var shell = shell(SHELL_ID, "a");
 
         assertThat(client.upsertShell(shell)).isSameAs(shell);
-        assertThatThrownBy(() -> client.postShell(shell)).isInstanceOf(ConflictException.class);
-        wm.verify(putRequestedFor(urlEqualTo("/shells/" + SHELL_ID_B64)));
+
+        assertThat(requestsInOrder()).containsExactly("POST /shells", "PUT /shells/" + SHELL_ID_B64);
+        wm.verify(1, putRequestedFor(urlEqualTo("/shells/" + SHELL_ID_B64))
+                .withRequestBody(matchingJsonPath("$.id", equalTo(SHELL_ID)))
+                .withRequestBody(matchingJsonPath("$.idShort", equalTo("a"))));
+    }
+
+    @Test
+    void upsertReturnsTheServerRepresentationWhenPostCreates() {
+        wm.stubFor(post("/shells").willReturn(aResponse().withStatus(201)
+                .withHeader("Content-Type", "application/json").withBody(shellJson(SHELL_ID, "fromServer"))));
+
+        assertThat(client.upsertShell(shell(SHELL_ID, "a")).getIdShort()).isEqualTo("fromServer");
+        wm.verify(1, postRequestedFor(urlEqualTo("/shells")));
+        wm.verify(0, putRequestedFor(anyUrl()));
+    }
+
+    @Test
+    void postOfAnExistingShellIsConflict() {
+        wm.stubFor(post("/shells").willReturn(aResponse().withStatus(409)));
+
+        assertThatThrownBy(() -> client.postShell(shell(SHELL_ID, "a"))).isInstanceOf(ConflictException.class);
+    }
+
+    /** Method and URL of every request, oldest first. */
+    private static List<String> requestsInOrder() {
+        var events = new ArrayList<>(wm.getAllServeEvents());
+        Collections.reverse(events); // WireMock lists the newest first
+        return events.stream().map(e -> e.getRequest().getMethod() + " " + e.getRequest().getUrl()).toList();
     }
 
     @Test

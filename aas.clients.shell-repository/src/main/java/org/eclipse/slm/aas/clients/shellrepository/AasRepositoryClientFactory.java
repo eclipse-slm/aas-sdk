@@ -11,6 +11,9 @@ import org.springframework.stereotype.Component;
 /**
  * Spring entry point. The URL comes from the discovery service {@code aas-repository}
  * (optional metadata {@code path}) or the property {@code aas.aas-repository.url}.
+ *
+ * <p>For a shell found in a registry (the old static {@code FromShellDescriptor}) use
+ * {@link org.eclipse.slm.aas.clients.shellservice.AasEndpoints#forDescriptor AasEndpoints}.
  */
 @Component
 public class AasRepositoryClientFactory {

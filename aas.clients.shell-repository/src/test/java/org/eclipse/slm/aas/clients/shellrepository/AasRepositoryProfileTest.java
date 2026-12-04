@@ -59,7 +59,10 @@ class AasRepositoryProfileTest {
         assertThat(swaggerHubCount(SSP_001_V3_0)).isEqualTo(54);
         assertThat(swaggerHubCount(SSP_001_V3_1)).isEqualTo(54);
         assertThat(swaggerHubCount(SSP_001_V3_2)).isEqualTo(55);
+        assertThat(swaggerHubCount(SSP_002_V3_0)).isEqualTo(25);
+        assertThat(swaggerHubCount(SSP_002_V3_1)).isEqualTo(25);
         assertThat(swaggerHubCount(SSP_002_V3_2)).isEqualTo(25);
+        assertThat(swaggerHubCount(SSP_003_V3_1)).isEqualTo(2);
         assertThat(swaggerHubCount(SSP_003_V3_2)).isEqualTo(2);
         assertThat(swaggerHubCount(SSP_004_V3_2)).isEqualTo(2);
         assertThat(swaggerHubCount(SSP_005_V3_2)).isEqualTo(18);

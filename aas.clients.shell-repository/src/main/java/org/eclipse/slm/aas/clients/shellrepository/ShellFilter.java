@@ -9,6 +9,9 @@ import java.util.List;
  * Filter of {@code GET /shells} and {@code GET /shells/$reference}. {@code null} components and an empty
  * {@code assetIds} list are not sent. Asset ids are validated and encoded when the filter is created.
  *
+ * <p>Each asset id is serialized with all its fields. BaSyx milestone-15 answers 500 when an asset id has
+ * {@code externalSubjectId} or {@code semanticId} set; for it, use asset ids with name and value only.
+ *
  * <pre>{@code
  * var filter = ShellFilter.none().withAssetIds(List.of(
  *         new DefaultSpecificAssetId.Builder().name("globalAssetId").value("urn:example:asset:1").build()));

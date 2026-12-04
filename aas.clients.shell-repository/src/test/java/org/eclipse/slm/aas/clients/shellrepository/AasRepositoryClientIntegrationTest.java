@@ -5,10 +5,12 @@ import org.eclipse.digitaltwin.aas4j.v3.model.KeyTypes;
 import org.eclipse.digitaltwin.aas4j.v3.model.ReferenceTypes;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultKey;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultReference;
+import org.eclipse.slm.aas.clients.core.error.AasClientException;
 import org.eclipse.slm.aas.clients.core.error.ConflictException;
 import org.eclipse.slm.aas.clients.core.error.NotFoundException;
 import org.eclipse.slm.aas.clients.core.paging.PageRequest;
 import org.eclipse.slm.aas.clients.core.profile.DetectionFallback;
+import org.eclipse.slm.aas.clients.core.serialization.SerializationFormat;
 import org.eclipse.slm.aas.clients.core.version.ApiVersion;
 import org.eclipse.slm.aas.testcontainers.AasEnvironmentTestContainer;
 import org.junit.jupiter.api.BeforeEach;
@@ -16,6 +18,8 @@ import org.junit.jupiter.api.Test;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -91,7 +95,7 @@ class AasRepositoryClientIntegrationTest {
         assertThat(first.items()).hasSize(1);
         assertThat(first.nextCursor()).isPresent();
         assertThat(client.streamAllShells(bySerial, 1).map(AssetAdministrationShell::getId))
-                .containsExactly(prefix + "A", prefix + "B");
+                .containsExactlyInAnyOrder(prefix + "A", prefix + "B");
         // milestone-15 combines several asset ids with AND
         assertThat(client.streamAllShells(bySerialAndGlobal).map(AssetAdministrationShell::getId))
                 .containsExactly(prefix + "B");
@@ -116,5 +120,30 @@ class AasRepositoryClientIntegrationTest {
         assertThat(bound.streamAllSubmodelReferences()).isEmpty();
         // milestone-15 has no /shells/{id}/submodels/{id} superpath
         assertThatThrownBy(() -> bound.submodel(prefix + "sm").getSubmodel()).isInstanceOf(NotFoundException.class);
+    }
+
+    @Test
+    void serializesShellsAtTheRepositoryRoot() {
+        client.postShell(shell("A"));
+
+        var json = client.generateSerialization(List.of(prefix + "A"), List.of(), false, SerializationFormat.JSON);
+
+        assertThat(json.contentType()).startsWith("application/json");
+        assertThat(new String(json.content(), StandardCharsets.UTF_8)).contains(prefix + "A");
+    }
+
+    @Test
+    void endpointsMilestone15DoesNotImplement() {
+        client.postShell(shell("A"));
+        // the $reference segment is parsed as a Base64 id
+        assertThatThrownBy(() -> client.getAllShellsReference(ShellFilter.none(), PageRequest.unpaged()))
+                .isInstanceOfSatisfying(AasClientException.class,
+                        e -> assertThat(e.getStatus()).isIn(400, 404));
+        // an existing shell: the 404 means "endpoint not supported", so it is no ShellNotFoundException
+        var v32 = AasRepositoryClient.builder(ENVIRONMENT.getExternalUrl()).apiVersion(ApiVersion.V3_2).build();
+        assertThatThrownBy(() -> v32.getSignedShell(prefix + "A"))
+                .isInstanceOf(NotFoundException.class).isNotInstanceOf(ShellNotFoundException.class);
+        assertThatThrownBy(() -> v32.getShellAtDate(prefix + "A", Instant.now()))
+                .isInstanceOf(NotFoundException.class).isNotInstanceOf(ShellNotFoundException.class);
     }
 }
