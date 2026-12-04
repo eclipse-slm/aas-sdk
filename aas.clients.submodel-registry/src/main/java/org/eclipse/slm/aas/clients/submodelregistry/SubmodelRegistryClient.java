@@ -261,7 +261,9 @@ public class SubmodelRegistryClient extends AbstractAasClient {
      * @param descriptors the descriptors to create
      * @return the handle of the asynchronous operation
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP errors or if the response carries no handle
+     * @throws IllegalStateException                   if the server answers 2xx other than 202 or sends no
+     *                                                 {@code Location}
+     * @throws AasClientException                      on HTTP or transport errors
      */
     public AsyncHandle postSubmodelDescriptorsBulk(List<SubmodelDescriptor> descriptors) {
         Objects.requireNonNull(descriptors, "descriptors");
@@ -278,7 +280,9 @@ public class SubmodelRegistryClient extends AbstractAasClient {
      * @param descriptors the descriptors to put
      * @return the handle of the asynchronous operation
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP errors or if the response carries no handle
+     * @throws IllegalStateException                   if the server answers 2xx other than 202 or sends no
+     *                                                 {@code Location}
+     * @throws AasClientException                      on HTTP or transport errors
      */
     public AsyncHandle putSubmodelDescriptorsBulk(List<SubmodelDescriptor> descriptors) {
         Objects.requireNonNull(descriptors, "descriptors");
@@ -295,7 +299,9 @@ public class SubmodelRegistryClient extends AbstractAasClient {
      * @param submodelIds raw (not encoded) identifiers of the submodels
      * @return the handle of the asynchronous operation
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP errors or if the response carries no handle
+     * @throws IllegalStateException                   if the server answers 2xx other than 202 or sends no
+     *                                                 {@code Location}
+     * @throws AasClientException                      on HTTP or transport errors
      */
     public AsyncHandle deleteSubmodelDescriptorsBulk(List<String> submodelIds) {
         Objects.requireNonNull(submodelIds, "submodelIds");

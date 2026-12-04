@@ -4,6 +4,9 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.utility.DockerImageName;
 
+import java.util.ArrayList;
+import java.util.List;
+
 public class AasEnvironmentTestContainer extends GenericContainer<AasEnvironmentTestContainer> {
 
     public static final String SERVICE_ALIAS = "aas-env";
@@ -41,6 +44,11 @@ public class AasEnvironmentTestContainer extends GenericContainer<AasEnvironment
             withEnv("BASYX_SUBMODELREPOSITORY_FEATURE_REGISTRYINTEGRATION", "http://" + SubmodelRegistryTestContainer.SERVICE_ALIAS + ":" + SubmodelRegistryTestContainer.INTERNAL_PORT);
         }
 
+        if (!builder.operationDelegationAllowedHosts.isEmpty()) {
+            withEnv("BASYX_SUBMODELREPOSITORY_FEATURE_OPERATION_DELEGATION_SECURITY_ALLOWLIST_HOSTS",
+                    String.join(",", builder.operationDelegationAllowedHosts));
+        }
+
         withEnv("BASYX_EXTERNALURL", getExternalUrl());
         withEnv("BASYX_BACKEND", "InMemory");
         waitingFor(Wait.forHttp("/actuator/health").forStatusCode(200));
@@ -61,6 +69,7 @@ public class AasEnvironmentTestContainer extends GenericContainer<AasEnvironment
         private SubmodelRegistryTestContainer submodelRegistry;
         private String externalUrlHost = "localhost";
         private int externalUrlPort = ExternalUrlSupport.reserveFreePort();
+        private final List<String> operationDelegationAllowedHosts = new ArrayList<>();
 
         private Builder() {
             // Builder factory
@@ -89,6 +98,16 @@ public class AasEnvironmentTestContainer extends GenericContainer<AasEnvironment
         public Builder withExternalUrlPort(int externalUrlPort) {
             ExternalUrlSupport.validatePort(externalUrlPort);
             this.externalUrlPort = externalUrlPort;
+            return this;
+        }
+
+        /**
+         * Allows operation invocation delegation (qualifier {@code invocationDelegation}) to these host names.
+         * BaSyx blocks private, loopback and link-local targets by default, which includes every host a test
+         * can reach, e.g. {@code host.testcontainers.internal}.
+         */
+        public Builder withOperationDelegationAllowedHosts(String... hosts) {
+            this.operationDelegationAllowedHosts.addAll(List.of(hosts));
             return this;
         }
 

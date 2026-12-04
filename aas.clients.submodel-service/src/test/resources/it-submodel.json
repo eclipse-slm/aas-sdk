@@ -1,0 +1,18 @@
+{
+  "modelType": "Submodel",
+  "id": "urn:it:sm:service",
+  "idShort": "ServiceSM",
+  "submodelElements": [
+    {"modelType": "Property", "idShort": "Temp", "valueType": "xs:int", "value": "21"},
+    {"modelType": "MultiLanguageProperty", "idShort": "Name", "value": [{"language": "en", "text": "Pump"}]},
+    {"modelType": "SubmodelElementCollection", "idShort": "Coll", "value": [
+      {"modelType": "Property", "idShort": "Inner", "valueType": "xs:string", "value": "x"}
+    ]},
+    {"modelType": "SubmodelElementList", "idShort": "List", "typeValueListElement": "Property",
+     "valueTypeListElement": "xs:int", "value": [
+      {"modelType": "Property", "valueType": "xs:int", "value": "1"},
+      {"modelType": "Property", "valueType": "xs:int", "value": "2"}
+    ]},
+    {"modelType": "File", "idShort": "Doc", "contentType": "text/plain", "value": "/aasx/doc.txt"}
+  ]
+}

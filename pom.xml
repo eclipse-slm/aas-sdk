@@ -57,7 +57,9 @@
         <module>aas.clients.core</module>
         <module>aas.clients.discovery</module>
         <module>aas.clients.shell-registry</module>
+        <module>aas.clients.shell-service</module>
         <module>aas.clients.submodel-registry</module>
+        <module>aas.clients.submodel-service</module>
         <module>aas.model</module>
         <module>aas.repositories</module>
         <module>aas.test</module>
@@ -118,6 +120,16 @@
             <dependency>
                 <groupId>io.github.openfeign</groupId>
                 <artifactId>feign-slf4j</artifactId>
+                <version>${feign.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.openfeign</groupId>
+                <artifactId>feign-hc5</artifactId>
+                <version>${feign.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.openfeign</groupId>
+                <artifactId>feign-form</artifactId>
                 <version>${feign.version}</version>
             </dependency>
             <!-- OpenAPI !-->

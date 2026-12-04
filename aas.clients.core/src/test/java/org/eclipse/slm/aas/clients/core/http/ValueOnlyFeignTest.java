@@ -29,9 +29,11 @@ class ValueOnlyFeignTest {
         @RequestLine("GET /submodel/submodel-elements/{path}/$value")
         ValueOnly getElementValue(@Param("path") String idShortPath);
 
-        // PATCH cannot be tested here: Feign's default client (HttpURLConnection) rejects that method
         @RequestLine("POST /submodel/submodel-elements/{path}/invoke/$value")
         ValueOnly invokeValueOnly(@Param("path") String idShortPath, ValueOnly request);
+
+        @RequestLine("PATCH /submodel/submodel-elements/{path}/$value")
+        void patchElementValue(@Param("path") String idShortPath, ValueOnly value);
     }
 
     private ValueApi api() {
@@ -88,6 +90,17 @@ class ValueOnlyFeignTest {
         wm.verify(postRequestedFor(urlEqualTo("/submodel/submodel-elements/add/invoke/$value"))
                 .withHeader("Content-Type", containing("application/json"))
                 .withRequestBody(equalTo("{\"inputArguments\":{\"arg1\":5000,\"arg2\":2.50}}")));
+    }
+
+    @Test
+    void patchesValueOnlyBodiesExactly() {
+        wm.stubFor(patch(urlEqualTo("/submodel/submodel-elements/MaxRotationSpeed/$value")).willReturn(noContent()));
+
+        api().patchElementValue("MaxRotationSpeed", ValueOnly.parse("5000.50"));
+
+        wm.verify(patchRequestedFor(urlEqualTo("/submodel/submodel-elements/MaxRotationSpeed/$value"))
+                .withHeader("Content-Type", containing("application/json"))
+                .withRequestBody(equalTo("5000.50")));
     }
 
     @Test
