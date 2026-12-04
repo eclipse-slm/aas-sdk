@@ -27,7 +27,9 @@ import java.util.ArrayList;
  *
  * <ul>
  *   <li>{@code level=core}: the object and its direct children; the children of those children (collection and list
- *   items, entity statements, relationship annotations) are left out. {@code deep} (default) keeps everything.</li>
+ *   items, entity statements, relationship annotations) are left out. {@code deep} (default) keeps everything. A
+ *   submodel and the list of its elements are the same content: both give the top-level elements without their
+ *   children ({@link #topLevel}); an element gives itself and its direct children.</li>
  *   <li>{@code extent=withoutBlobValue} (default): the {@code value} of every Blob is left out, also inside operation
  *   variables; {@code withBlobValue} keeps it.</li>
  *   <li>{@code $metadata}: the attributes the specification's {@code …Metadata} schemas leave out are removed
@@ -65,6 +67,21 @@ public final class Views {
         var copy = AasServerJson.shared().copy(element, SubmodelElement.class);
         if (level == Level.CORE) {
             ElementTree.children(copy).forEach(ElementTree::removeChildren);
+        }
+        if (extent != Extent.WITH_BLOB_VALUE) {
+            removeBlobValues(copy);
+        }
+        return copy;
+    }
+
+    /**
+     * A copy of a top-level element of a submodel, for the list of elements: like the elements in
+     * {@link #withModifiers(Submodel, Level, Extent)}, {@code core} leaves out the element's children.
+     */
+    public static SubmodelElement topLevel(SubmodelElement element, Level level, Extent extent) {
+        var copy = AasServerJson.shared().copy(element, SubmodelElement.class);
+        if (level == Level.CORE) {
+            ElementTree.removeChildren(copy);
         }
         if (extent != Extent.WITH_BLOB_VALUE) {
             removeBlobValues(copy);

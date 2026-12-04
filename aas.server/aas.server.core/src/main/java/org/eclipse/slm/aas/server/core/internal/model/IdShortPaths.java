@@ -11,7 +11,8 @@ import java.util.List;
 /**
  * The {@code $path} representation: the idShort paths of a submodel's or an element's tree, in model order (an
  * element before its children). {@code level=deep} (default) lists all descendants, {@code core} only the direct
- * children. Only paths that the read routes accept are listed: children without idShort outside of lists and
+ * children (for a submodel or the list of its elements: the top-level elements, for an element: the element and its
+ * direct children). Only paths that the read routes accept are listed: children without idShort outside of lists and
  * elements whose idShort is empty or contains {@code .}, {@code [} or {@code ]} are skipped (with their
  * descendants); list items use their index.
  *
@@ -44,6 +45,20 @@ public final class IdShortPaths {
         var paths = new ArrayList<String>();
         paths.add(path.toString());
         addDescendants(element, path, level != Level.CORE, paths);
+        return paths;
+    }
+
+    /**
+     * The paths of a top-level element of a submodel, for the list of elements: like {@link #of(Submodel, Level)},
+     * {@code core} gives only the element itself, not its children.
+     */
+    public static List<String> ofTopLevel(SubmodelElement element, Level level) {
+        var path = new IdShortPath(List.of(new IdShortPath.Key(element.getIdShort())));
+        var paths = new ArrayList<String>();
+        paths.add(path.toString());
+        if (level != Level.CORE) {
+            addDescendants(element, path, true, paths);
+        }
         return paths;
     }
 

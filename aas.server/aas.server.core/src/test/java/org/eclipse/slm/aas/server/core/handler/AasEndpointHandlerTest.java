@@ -136,8 +136,7 @@ class AasEndpointHandlerTest {
         assertThat(json(get(base + "/$metadata")).get("result").get(0).has("value")).isFalse();
         assertThat(json(get(base + "/$reference?limit=1")).get("result").get(0).get("keys")).hasSize(2);
         assertThat(json(get(base + "/$path?limit=4&level=core")).get("result")).extracting(JsonNode::asText)
-                .containsExactly("Temperature", "Name", "Limits", "Nameplate", "Nameplate.Serial",
-                        "Nameplate.Address");
+                .containsExactly("Temperature", "Name", "Limits", "Nameplate");
     }
 
     @Test
@@ -219,6 +218,29 @@ class AasEndpointHandlerTest {
         assertThat(handler(ApiVersion.V3_1, provider).handle(AasRequest.of("GET", "/api/t1/submodels/$recent-changes"))
                 .status()).isEqualTo(404);
         assertThat(get("/submodels?someOtherParameter=1").status()).isEqualTo(200);
+    }
+
+    /**
+     * One rule for level=core: the addressed resource and its direct children. The submodel and its list of
+     * elements are the same content, so core gives the top-level elements without their children on both, in
+     * every representation; an element gives itself and its direct children.
+     */
+    @Test
+    void levelCoreFollowsOneRuleOnTheSubmodelAndItsElementList() {
+        var submodelPath = text(get("/submodels/" + NAMEPLATE + "/$path?level=core"));
+        var listPath = json(get("/submodels/" + NAMEPLATE + "/submodel-elements/$path?level=core")).get("result");
+
+        assertThat(listPath.toString()).isEqualTo(submodelPath);
+        assertThat(json(get("/submodels/" + NAMEPLATE + "/submodel-elements/$path")).get("result"))
+                .extracting(JsonNode::asText).contains("Nameplate.Address.City");
+        var listCore = json(get("/submodels/" + NAMEPLATE + "/submodel-elements?level=core")).get("result");
+        var submodelCore = json(get("/submodels/" + NAMEPLATE + "?level=core")).get("submodelElements");
+        assertThat(listCore).isEqualTo(submodelCore);
+        assertThat(listCore.get(3).has("value")).isFalse();
+        assertThat(json(get("/submodels/" + NAMEPLATE + "/submodel-elements/$value?level=core")).get("result"))
+                .isEqualTo(json(get("/submodels/" + NAMEPLATE + "/$value?level=core")));
+        assertThat(text(get("/submodels/" + NAMEPLATE + "/submodel-elements/Nameplate/$path?level=core")))
+                .isEqualTo("[\"Nameplate\",\"Nameplate.Serial\",\"Nameplate.Address\"]");
     }
 
     @Test

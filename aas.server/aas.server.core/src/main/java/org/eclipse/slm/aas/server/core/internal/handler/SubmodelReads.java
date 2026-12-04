@@ -138,16 +138,16 @@ public final class SubmodelReads {
         var level = modifiers.level();
         var extent = modifiers.extent();
         byte[] body = switch (representation) {
-            case NORMAL -> json.writePage(slice.stream().map(e -> Views.withModifiers(e, level, extent)).toList(),
+            case NORMAL -> json.writePage(slice.stream().map(e -> Views.topLevel(e, level, extent)).toList(),
                     next, SubmodelElement.class);
             case METADATA -> json.writePage(slice.stream().map(Views::metadata).toList(), next,
                     SubmodelElement.class);
             case VALUE -> json.writeValuePage(valueOnly.toValueOnly(slice.stream()
-                    .map(e -> Views.withModifiers(e, level, extent)).toList()), next);
+                    .map(e -> Views.topLevel(e, level, extent)).toList()), next);
             case REFERENCE -> json.writePage(slice.stream().filter(e -> e.getIdShort() != null)
                     .map(e -> References.ofElement(id, topLevel(e), List.of(e))).toList(), next, Reference.class);
             case PATH -> json.writePage(slice.stream().filter(e -> IdShortPath.isPathSafeIdShort(e.getIdShort()))
-                    .flatMap(e -> IdShortPaths.of(e, topLevel(e), level).stream()).toList(), next, String.class);
+                    .flatMap(e -> IdShortPaths.ofTopLevel(e, level).stream()).toList(), next, String.class);
         };
         return AasResponse.json(200, body);
     }
