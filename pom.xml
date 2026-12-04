@@ -54,6 +54,7 @@
 
     <modules>
         <module>aas.clients.aasx-file</module>
+        <module>aas.clients.bom</module>
         <module>aas.clients.concept-description-repository</module>
         <module>aas.clients.core</module>
         <module>aas.clients.discovery</module>
