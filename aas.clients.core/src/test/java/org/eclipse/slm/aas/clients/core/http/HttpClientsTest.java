@@ -2,21 +2,30 @@ package org.eclipse.slm.aas.clients.core.http;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
+import com.github.tomakehurst.wiremock.http.Fault;
+import com.github.tomakehurst.wiremock.stubbing.Scenario;
 import feign.Headers;
+import feign.Request;
 import feign.RequestLine;
 import feign.RetryableException;
+import org.apache.hc.core5.http.ConnectionRequestTimeoutException;
+import org.apache.hc.core5.util.Timeout;
 import org.eclipse.slm.aas.clients.core.error.ServerErrorException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
 import javax.net.ssl.SSLException;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** The Feign factory sends requests with Apache HttpClient 5 (PATCH, TLS, redirects, no retries). */
+/** The Feign factory sends requests with Apache HttpClient 5 (PATCH, TLS, redirects, retries, pool limits). */
 class HttpClientsTest {
 
     @RegisterExtension
@@ -30,6 +39,10 @@ class HttpClientsTest {
 
         @RequestLine("GET /things/1")
         JsonNode get();
+
+        @RequestLine("POST /things")
+        @Headers("Content-Type: application/json")
+        void post(JsonNode body);
     }
 
     private static Api api(String baseUrl, boolean insecure) {
@@ -96,5 +109,71 @@ class HttpClientsTest {
         wm.stubFor(get("/things/2").willReturn(okJson("{\"moved\":true}")));
 
         assertThat(api(httpUrl(), false).get().get("moved").asBoolean()).isTrue();
+    }
+
+    @Test
+    void retriesIdempotentRequestOnceAfterConnectionReset() {
+        wm.stubFor(get("/things/1").inScenario("reset").whenScenarioStateIs(Scenario.STARTED)
+                .willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER)).willSetStateTo("recovered"));
+        wm.stubFor(get("/things/1").inScenario("reset").whenScenarioStateIs("recovered")
+                .willReturn(okJson("{\"ok\":true}")));
+
+        assertThat(api(httpUrl(), false).get().get("ok").asBoolean()).isTrue();
+        wm.verify(2, getRequestedFor(urlEqualTo("/things/1")));
+    }
+
+    @Test
+    void retriesIdempotentRequestOnlyOnce() {
+        wm.stubFor(get("/things/1").willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER)));
+
+        assertThatThrownBy(() -> api(httpUrl(), false).get()).isInstanceOf(RetryableException.class);
+        wm.verify(2, getRequestedFor(urlEqualTo("/things/1")));
+    }
+
+    @Test
+    void doesNotRetryNonIdempotentRequestAfterConnectionReset() {
+        wm.stubFor(post("/things").willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER)));
+
+        assertThatThrownBy(() -> api(httpUrl(), false).post(AasJson.mapper().createObjectNode()))
+                .isInstanceOf(RetryableException.class);
+        wm.verify(1, postRequestedFor(urlEqualTo("/things")));
+    }
+
+    @Test
+    void defaultsBoundConnectionLeasesAndTlsHandshakes() {
+        assertThat(HttpClients.defaultRequestConfig().getConnectionRequestTimeout())
+                .isEqualTo(HttpClients.CONNECTION_REQUEST_TIMEOUT);
+        assertThat(HttpClients.CONNECTION_REQUEST_TIMEOUT).isEqualTo(Timeout.ofSeconds(30));
+        assertThat(HttpClients.defaultTlsConfig().getHandshakeTimeout()).isEqualTo(HttpClients.TLS_HANDSHAKE_TIMEOUT);
+        assertThat(HttpClients.TLS_HANDSHAKE_TIMEOUT).isEqualTo(Timeout.ofSeconds(30));
+    }
+
+    @Test
+    void waitsForAPooledConnectionOnlyUntilTheLeaseTimeout() throws Exception {
+        wm.stubFor(get("/slow").willReturn(ok("slow").withFixedDelay(3000)));
+        wm.stubFor(get("/fast").willReturn(ok("fast")));
+        // one connection per host; the slow request holds it
+        var client = HttpClients.create(null, 1, Timeout.ofMilliseconds(200));
+        var options = new Request.Options(1, TimeUnit.SECONDS, 10, TimeUnit.SECONDS, true);
+        var slow = CompletableFuture.runAsync(() -> {
+            try {
+                client.execute(request("/slow"), options).close();
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        while (wm.findAll(getRequestedFor(urlEqualTo("/slow"))).isEmpty()) {
+            Thread.onSpinWait();
+        }
+
+        var start = System.nanoTime();
+        assertThatThrownBy(() -> client.execute(request("/fast"), options))
+                .isInstanceOf(ConnectionRequestTimeoutException.class);
+        assertThat(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)).isLessThan(2000);
+        slow.get(10, TimeUnit.SECONDS);
+    }
+
+    private static Request request(String path) {
+        return Request.create(Request.HttpMethod.GET, httpUrl() + path, Map.of(), null, StandardCharsets.UTF_8, null);
     }
 }
