@@ -71,7 +71,7 @@ public interface SubmodelProvider {
      * {@link #supportedFilters()} to the returned submodels.
      */
     default Page<Submodel> listSubmodels(SubmodelFilter filter, PageRequest page, RequestContext ctx) {
-        return new Page<>(List.of(), Optional.empty());
+        return Page.empty();
     }
 
     /**

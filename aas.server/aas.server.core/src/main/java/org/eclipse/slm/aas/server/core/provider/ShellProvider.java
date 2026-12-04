@@ -47,7 +47,7 @@ public interface ShellProvider {
      * {@code page.limit()} shells and your own cursor. Shells without id are left out of lists (and logged).
      */
     default Page<AssetAdministrationShell> listShells(ShellFilter filter, PageRequest page, RequestContext ctx) {
-        return new Page<>(List.of(), Optional.empty());
+        return Page.empty();
     }
 
     /**

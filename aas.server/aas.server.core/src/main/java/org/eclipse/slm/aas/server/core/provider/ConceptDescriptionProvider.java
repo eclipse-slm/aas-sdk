@@ -29,7 +29,7 @@ public interface ConceptDescriptionProvider {
      */
     default Page<ConceptDescription> listConceptDescriptions(ConceptDescriptionFilter filter, PageRequest page,
                                                              RequestContext ctx) {
-        return new Page<>(List.of(), Optional.empty());
+        return Page.empty();
     }
 
     /**
