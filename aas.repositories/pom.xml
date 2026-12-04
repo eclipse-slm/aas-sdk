@@ -50,12 +50,6 @@
                 </exclusion>
             </exclusions>
         </dependency>
-        <dependency>
-            <groupId>org.eclipse.digitaltwin.basyx</groupId>
-            <artifactId>basyx.submodelrepository-client</artifactId>
-            <version>${basyx.version}</version>
-            <scope>compile</scope>
-        </dependency>
         <!-- AAS4J - override transitive dependency -->
         <dependency>
             <groupId>org.eclipse.digitaltwin.aas4j</groupId>

@@ -54,16 +54,6 @@
 
     <modules>
         <module>aas.clients</module>
-        <module>aas.clients.aasx-file</module>
-        <module>aas.clients.concept-description-repository</module>
-        <module>aas.clients.core</module>
-        <module>aas.clients.discovery</module>
-        <module>aas.clients.shell-registry</module>
-        <module>aas.clients.shell-repository</module>
-        <module>aas.clients.shell-service</module>
-        <module>aas.clients.submodel-registry</module>
-        <module>aas.clients.submodel-repository</module>
-        <module>aas.clients.submodel-service</module>
         <module>aas.model</module>
         <module>aas.repositories</module>
         <module>aas.test</module>
@@ -87,7 +77,6 @@
         <aas.aas4j.version>2.0.2</aas.aas4j.version>
         <feign.version>13.19</feign.version>
         <swagger.version>2.2.22</swagger.version>
-        <mapstruct.version>1.6.3</mapstruct.version>
         <testcontainers.version>1.21.4</testcontainers.version>
         <assertj.version>3.26.3</assertj.version>
         <wiremock.version>3.13.2</wiremock.version>
