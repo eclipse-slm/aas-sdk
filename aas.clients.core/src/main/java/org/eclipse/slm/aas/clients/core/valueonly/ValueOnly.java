@@ -1,5 +1,6 @@
 package org.eclipse.slm.aas.clients.core.valueonly;
 
+import java.util.ArrayList;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
@@ -53,8 +54,19 @@ public final class ValueOnly {
      */
     public ValueNode get(String idShortPath) {
         var path = IdShortPath.parse(idShortPath);
-        return resolve(path).orElseThrow(() -> new NoSuchElementException(
-                "No value at idShort path '" + idShortPath + "'"));
+        ValueNode current = root;
+        var resolved = new ArrayList<IdShortPath.Segment>();
+        for (var segment : path.segments()) {
+            var next = step(current, segment);
+            if (next == null) {
+                throw new NoSuchElementException("No value at idShort path '" + idShortPath + "': segment '"
+                        + segmentText(segment) + "' does not exist ("
+                        + reason(current, segment, new IdShortPath(resolved)) + ")");
+            }
+            current = next;
+            resolved.add(segment);
+        }
+        return current;
     }
 
     /**
@@ -63,28 +75,54 @@ public final class ValueOnly {
      * @throws IllegalArgumentException if the path is malformed
      */
     public Optional<ValueNode> find(String idShortPath) {
-        return resolve(IdShortPath.parse(idShortPath));
-    }
-
-    private Optional<ValueNode> resolve(IdShortPath path) {
         ValueNode current = root;
-        for (var segment : path.segments()) {
-            switch (segment) {
-                case IdShortPath.Key key -> {
-                    if (!(current instanceof ValueNode.ObjectValue object) || !object.members().containsKey(key.name())) {
-                        return Optional.empty();
-                    }
-                    current = object.members().get(key.name());
-                }
-                case IdShortPath.Index index -> {
-                    if (!(current instanceof ValueNode.ListValue list) || index.position() >= list.items().size()) {
-                        return Optional.empty();
-                    }
-                    current = list.items().get(index.position());
-                }
+        for (var segment : IdShortPath.parse(idShortPath).segments()) {
+            current = step(current, segment);
+            if (current == null) {
+                return Optional.empty();
             }
         }
         return Optional.of(current);
+    }
+
+    /** The child selected by {@code segment}, or {@code null} if there is none. */
+    private static ValueNode step(ValueNode current, IdShortPath.Segment segment) {
+        return switch (segment) {
+            case IdShortPath.Key key -> current instanceof ValueNode.ObjectValue object
+                    ? object.members().get(key.name()) : null;
+            case IdShortPath.Index index -> current instanceof ValueNode.ListValue list
+                    && index.position() < list.items().size() ? list.items().get(index.position()) : null;
+        };
+    }
+
+    private static String segmentText(IdShortPath.Segment segment) {
+        return switch (segment) {
+            case IdShortPath.Key key -> key.name();
+            case IdShortPath.Index index -> "[" + index.position() + "]";
+        };
+    }
+
+    private static String reason(ValueNode parent, IdShortPath.Segment segment, IdShortPath parentPath) {
+        var where = parentPath.segments().isEmpty() ? "the root" : "'" + parentPath + "'";
+        return switch (segment) {
+            case IdShortPath.Key key -> parent instanceof ValueNode.ObjectValue
+                    ? "no member '" + key.name() + "' in the object at " + where
+                    : where + " is " + kind(parent) + ", not an object";
+            case IdShortPath.Index ignored -> parent instanceof ValueNode.ListValue list
+                    ? "index out of range, the list at " + where + " has " + list.items().size() + " items"
+                    : where + " is " + kind(parent) + ", not a list";
+        };
+    }
+
+    private static String kind(ValueNode node) {
+        return switch (node) {
+            case ValueNode.ObjectValue ignored -> "an object";
+            case ValueNode.ListValue ignored -> "a list";
+            case ValueNode.TextValue ignored -> "a string";
+            case ValueNode.NumberValue ignored -> "a number";
+            case ValueNode.BooleanValue ignored -> "a boolean";
+            case ValueNode.NullValue ignored -> "null";
+        };
     }
 
     @Override

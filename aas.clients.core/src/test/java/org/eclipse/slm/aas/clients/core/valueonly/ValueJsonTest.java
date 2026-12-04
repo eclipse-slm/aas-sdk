@@ -5,9 +5,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
+import java.time.Duration;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 class ValueJsonTest {
 
@@ -52,5 +55,50 @@ class ValueJsonTest {
     void rejectsDuplicateKeys() {
         assertThatThrownBy(() -> ValueNode.parse("{\"a\":1,\"a\":2}")).isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("duplicate key 'a'");
+    }
+
+    @Test
+    void rejectsHugeExponentsFast() {
+        assertTimeoutPreemptively(Duration.ofSeconds(2), () -> {
+            assertThatThrownBy(() -> ValueNode.parse("1e100000000")).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageStartingWith("Invalid ValueOnly JSON").hasMessageContaining("exponent");
+            assertThatThrownBy(() -> ValueNode.parse("{\"a\":[-2.5e-100000000]}"))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> ValueNode.parse("1e1001")).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> ValueNode.number(new BigDecimal("1e100000000")))
+                    .isInstanceOf(IllegalArgumentException.class);
+        });
+    }
+
+    @Test
+    void roundTripsLargeExponents() {
+        for (var json : List.of("1e999", "-1.5e-990", "1e1000", "1e-1000", "1e50", "123456789e-120")) {
+            var node = ValueNode.parse(json);
+            assertThat(ValueNode.parse(node.toJson())).as(json).isEqualTo(node);
+        }
+        assertThat(ValueNode.parse("1e999").toJson()).isEqualTo("1E+999");
+        assertThat(ValueNode.parse("1e50").toJson()).isEqualTo("1" + "0".repeat(50));
+    }
+
+    @Test
+    void toStringWorksForLargeScales() {
+        assertThat(ValueNode.number(new BigDecimal("1e1000")).toString()).isEqualTo("1E+1000");
+        assertThat(ValueNode.number(new BigDecimal("1e-1000")).toString()).isEqualTo("1E-1000");
+        assertThat(ValueNode.parse("{\"a\":1e999}").toString()).isEqualTo("{\"a\":1E+999}");
+    }
+
+    @Test
+    void rejectsDeeplyNestedDocuments() {
+        var deep = "[".repeat(5000) + "]".repeat(5000);
+
+        assertThatThrownBy(() -> ValueNode.parse(deep)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageStartingWith("Invalid ValueOnly JSON").hasMessageContaining("nesting depth");
+    }
+
+    @Test
+    void rejectsOverlongNumbers() {
+        assertThat(ValueNode.parse("1".repeat(1000)).asBigInteger()).hasToString("1".repeat(1000));
+        assertThatThrownBy(() -> ValueNode.parse("1".repeat(1001))).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageStartingWith("Invalid ValueOnly JSON").hasMessageContaining("Number value length");
     }
 }

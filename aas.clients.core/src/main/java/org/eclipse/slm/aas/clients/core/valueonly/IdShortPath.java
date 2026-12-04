@@ -55,7 +55,7 @@ record IdShortPath(List<Segment> segments) {
                     throw invalid(path, "missing ']'");
                 }
                 var digits = path.substring(i + 1, close);
-                if (digits.isEmpty() || !digits.chars().allMatch(Character::isDigit)) {
+                if (digits.isEmpty() || !digits.chars().allMatch(c -> c >= '0' && c <= '9')) {
                     throw invalid(path, "index must be a non-negative number");
                 }
                 try {

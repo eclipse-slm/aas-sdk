@@ -57,8 +57,24 @@ class ValueOnlyTest {
                 .hasMessageContaining("'Nope.x'");
     }
 
+    @Test
+    void missingPathNamesTheFailingSegmentAndTheReason() {
+        var values = ValueOnly.parse("{\"a\":{\"b\":[1,2]},\"s\":5}");
+
+        assertThatThrownBy(() -> values.get("a.x.y")).isInstanceOf(NoSuchElementException.class)
+                .hasMessage("No value at idShort path 'a.x.y': segment 'x' does not exist (no member 'x' in the object at 'a')");
+        assertThatThrownBy(() -> values.get("s.t")).isInstanceOf(NoSuchElementException.class)
+                .hasMessage("No value at idShort path 's.t': segment 't' does not exist ('s' is a number, not an object)");
+        assertThatThrownBy(() -> values.get("a.b[2]")).isInstanceOf(NoSuchElementException.class)
+                .hasMessage("No value at idShort path 'a.b[2]': segment '[2]' does not exist (index out of range, the list at 'a.b' has 2 items)");
+        assertThatThrownBy(() -> values.get("a[0]")).isInstanceOf(NoSuchElementException.class)
+                .hasMessage("No value at idShort path 'a[0]': segment '[0]' does not exist ('a' is an object, not a list)");
+        assertThatThrownBy(() -> values.get("[0]")).isInstanceOf(NoSuchElementException.class)
+                .hasMessage("No value at idShort path '[0]': segment '[0]' does not exist (the root is an object, not a list)");
+    }
+
     @ParameterizedTest
-    @ValueSource(strings = {"a..b", "a.", ".a", "a[", "a[x]", "a[-1]", "a[0]b", "a]"})
+    @ValueSource(strings = {"a..b", "a.", ".a", "a[", "a[x]", "a[-1]", "a[0]b", "a]", "a[\u0663]", "a[1\u0663]"})
     void rejectsMalformedPaths(String path) {
         var values = ValueOnly.parse("{}");
 

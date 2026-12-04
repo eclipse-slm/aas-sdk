@@ -173,7 +173,9 @@ public sealed interface ValueNode
     /**
      * Exact decimal value of a number, or of a text that is a decimal number.
      *
-     * @throws IllegalStateException if this node is neither
+     * @throws IllegalStateException    if this node is neither
+     * @throws IllegalArgumentException if the text is longer than 1000 characters or its decimal exponent is
+     *                                  beyond ±1000 (the limits of {@link NumberValue})
      */
     default BigDecimal asDecimal() {
         if (this instanceof NumberValue number) {
@@ -181,7 +183,7 @@ public sealed interface ValueNode
         }
         if (this instanceof TextValue text) {
             try {
-                return new BigDecimal(text.value().trim());
+                return ValueJson.parseBoundedDecimal(text.value().trim());
             } catch (NumberFormatException e) {
                 throw new IllegalStateException("Not a number: " + abbreviated(), e);
             }
@@ -207,7 +209,10 @@ public sealed interface ValueNode
         }
     }
 
-    /** @throws IllegalStateException if this node is no integral number */
+    /**
+     * @throws IllegalStateException    if this node is no integral number
+     * @throws IllegalArgumentException for a text number beyond the limits of {@link #asDecimal()}
+     */
     default BigInteger asBigInteger() {
         try {
             return asDecimal().toBigIntegerExact();
@@ -294,10 +299,19 @@ public sealed interface ValueNode
         }
     }
 
-    /** JSON number with its exact decimal value; {@code 1.0} equals {@code 1.00}. */
+    /**
+     * JSON number with its exact decimal value; {@code 1.0} equals {@code 1.00}. The decimal exponent is limited
+     * to ±1000 ({@code abs(value.scale()) <= 1000}, e.g. {@code 1E+1000} or {@code 1E-1000}), so that
+     * conversions such as {@link #asBigInteger()} stay fast for hostile input.
+     *
+     * @throws IllegalArgumentException if the exponent is out of range
+     */
     record NumberValue(BigDecimal value) implements ScalarValue {
         public NumberValue {
             Objects.requireNonNull(value, "value");
+            if (!ValueJson.hasBoundedScale(value)) {
+                throw new IllegalArgumentException("Invalid number: " + ValueJson.scaleProblem(value));
+            }
         }
 
         @Override

@@ -7,10 +7,12 @@ import java.math.BigInteger;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.time.Duration;
 import java.util.NoSuchElementException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 class ValueNodeTest {
 
@@ -115,5 +117,18 @@ class ValueNodeTest {
                 .hasSameHashCodeAs(ValueNode.parse("{\"b\":[true],\"a\":1.00}"));
         assertThat(ValueNode.parse("1")).isNotEqualTo(ValueNode.parse("\"1\""));
         assertThat(ValueNode.parse("[1,2]")).isNotEqualTo(ValueNode.parse("[2,1]"));
+    }
+
+    @Test
+    void rejectsTextNumbersWithHugeExponentsFast() {
+        assertTimeoutPreemptively(Duration.ofSeconds(2), () -> {
+            assertThatThrownBy(() -> ValueNode.text("1e100000000").asBigInteger())
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("exponent");
+            assertThatThrownBy(() -> ValueNode.text("1e100000000").asDecimal())
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> ValueNode.text("1".repeat(100_000)).asDecimal())
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("too long");
+        });
+        assertThat(ValueNode.text("1e999").asDecimal()).isEqualByComparingTo("1e999");
     }
 }
