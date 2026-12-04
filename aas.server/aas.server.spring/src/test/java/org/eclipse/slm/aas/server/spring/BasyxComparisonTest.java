@@ -58,7 +58,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  * their filters. Known deviations, asserted in {@link #knownDeviationsFromBasyx()} so that a BaSyx upgrade shows
  * them:
  * <ul>
- *   <li>{@code GET /shells/{id}/$reference}: BaSyx 404, the SDK the reference (SSP-002).</li>
+ *   <li>{@code GET /shells/{id}/$reference}: BaSyx 404, the SDK the reference (SSP-002); the list
+ *       {@code GET /shells/$reference}: BaSyx 400 (it reads {@code $reference} as an id), so only the unfiltered
+ *       {@code /shells} list is compared, with the {@code result} sorted by id (the order is open in the
+ *       specification) and the other two shells of the V3.0 endpoint uploaded to BaSyx too, the fixture shell with
+ *       the reference that the SDK's submodel provider contributes.</li>
  *   <li>Superpaths {@code /shells/{id}/submodels/{smId}}: BaSyx (aas-environment) 404, the SDK the submodel.</li>
  *   <li>{@code GET /serialization} without ids: BaSyx 400, the SDK everything (the specification makes the ids
  *       optional); BaSyx never includes concept descriptions, the SDK does unless
@@ -86,8 +90,13 @@ class BasyxComparisonTest {
     static void uploadFixture() {
         SubmodelRepositoryClient.builder(BASYX.getExternalUrl()).apiVersion(ApiVersion.V3_0).allowAllOperations()
                 .build().postSubmodel(FixtureProvider.comparable());
-        AasRepositoryClient.builder(BASYX.getExternalUrl()).apiVersion(ApiVersion.V3_0).allowAllOperations()
-                .build().postShell(FixtureShellProvider.comparable());
+        var shells = AasRepositoryClient.builder(BASYX.getExternalUrl()).apiVersion(ApiVersion.V3_0)
+                .allowAllOperations().build();
+        shells.postShell(FixtureShellProvider.comparable());
+        // the other shells of the V3.0 endpoint, for the unfiltered lists; the fixture shell with the reference that
+        // the SDK's submodel provider contributes
+        shells.postShell(FixtureShellProvider.thumbnailShell());
+        shells.postShell(FixtureShellProvider.fixtureWithContributedReference());
         var conceptDescriptions = ConceptDescriptionRepositoryClient.builder(BASYX.getExternalUrl())
                 .apiVersion(ApiVersion.V3_0).allowAllOperations().build();
         FixtureConceptDescriptionProvider.all().forEach(conceptDescriptions::postConceptDescription);
@@ -148,6 +157,12 @@ class BasyxComparisonTest {
     }
 
     @Test
+    void unfilteredShellListsMatch() throws Exception {
+        // BaSyx lists the shells in no defined order: compared sorted by id
+        assertSameAsBasyx("/shells", false);
+    }
+
+    @Test
     void filteredShellListsMatch() throws Exception {
         var serial = new org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSpecificAssetId.Builder().name("serial")
                 .value("ComparableShell-sn").build();
@@ -180,6 +195,9 @@ class BasyxComparisonTest {
             assertThat(status(ours, path)).as(path).isEqualTo(200);
             assertThat(status(basyx, path)).as(path).isEqualTo(404);
         }
+        // BaSyx m15 reads "$reference" as a shell id (400); the SDK lists the references (SSP-002)
+        assertThat(status(ours, "/shells/$reference")).isEqualTo(200);
+        assertThat(status(basyx, "/shells/$reference")).isEqualTo(400);
         assertThat(status(ours, "/serialization")).isEqualTo(200);
         assertThat(status(basyx, "/serialization")).isEqualTo(400);
         var withConceptDescriptions = "/serialization?aasIds=" + SHELL + "&includeConceptDescriptions=true";
@@ -188,10 +206,22 @@ class BasyxComparisonTest {
     }
 
     static JsonNode normalise(JsonNode node, boolean valueOnly, String path) {
-        return normalise(node, valueOnly, path.endsWith("/submodel-elements"), false);
+        return normalise(node, valueOnly, resultOrder(path), false);
     }
 
-    private static JsonNode normalise(JsonNode node, boolean valueOnly, boolean sortResult, boolean sortThis) {
+    /** How the top-level {@code result} of a list is ordered before comparing, or {@code null} to keep the order. */
+    private static Comparator<JsonNode> resultOrder(String path) {
+        if (path.endsWith("/submodel-elements")) {
+            return Comparator.comparing(item -> item.get("idShort").asText());
+        }
+        if (path.equals("/shells")) {
+            return Comparator.comparing(item -> item.get("id").asText());
+        }
+        return null;
+    }
+
+    private static JsonNode normalise(JsonNode node, boolean valueOnly, Comparator<JsonNode> sortResult,
+                                      boolean sortThis) {
         if (node.isObject()) {
             var copy = JsonNodeFactory.instance.objectNode();
             node.properties().forEach(entry -> {
@@ -203,16 +233,16 @@ class BasyxComparisonTest {
                     copy.set("cursor", JsonNodeFactory.instance.textNode("<cursor>"));
                     return;
                 }
-                copy.set(entry.getKey(), normalise(value, valueOnly, false,
-                        sortResult && entry.getKey().equals("result")));
+                var order = entry.getKey().equals("result") ? sortResult : null;
+                copy.set(entry.getKey(), normalise(value, valueOnly, order, order != null));
             });
             return copy;
         }
         if (node.isArray()) {
             var items = new ArrayList<JsonNode>();
-            node.forEach(item -> items.add(normalise(item, valueOnly, false, false)));
+            node.forEach(item -> items.add(normalise(item, valueOnly, null, false)));
             if (sortThis) {
-                items.sort(Comparator.comparing(item -> item.get("idShort").asText()));
+                items.sort(sortResult);
             }
             ArrayNode array = JsonNodeFactory.instance.arrayNode();
             items.forEach(array::add);

@@ -40,6 +40,11 @@ public class FixtureShellProvider implements ShellProvider {
             thumbnailShell(),
             comparable());
 
+    /** The shell of {@link #FIXTURE_SHELL_ID} as the SDK serves it: with the reference contributed by the provider. */
+    public static AssetAdministrationShell fixtureWithContributedReference() {
+        return shell(FIXTURE_SHELL_ID, "FixtureShell", FixtureProvider.FIXTURE_ID, FixtureProvider.SECOND_ID);
+    }
+
     /** The shell uploaded to BaSyx for {@code BasyxComparisonTest}. */
     public static AssetAdministrationShell comparable() {
         return shell(COMPARABLE_SHELL_ID, "ComparableShell", FixtureProvider.COMPARABLE_ID);
@@ -63,7 +68,8 @@ public class FixtureShellProvider implements ShellProvider {
                 .build();
     }
 
-    private static AssetAdministrationShell thumbnailShell() {
+    /** The shell with a default thumbnail; uploaded to BaSyx for {@code BasyxComparisonTest}. */
+    public static AssetAdministrationShell thumbnailShell() {
         var shell = shell(THUMBNAIL_SHELL_ID, "ThumbnailShell");
         shell.getAssetInformation().setDefaultThumbnail(new DefaultResource.Builder().path("thumbnail.png")
                 .contentType("image/png").build());
