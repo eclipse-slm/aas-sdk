@@ -1,7 +1,7 @@
 # AAS Server Redesign — Design
 
 **Date:** 2026-12-04
-**Status:** Approved design, not yet implemented
+**Status:** Approved design; phase 1 implemented (`aas.core`, `aas.bom`; final list in §2.1)
 
 ## 1. Goal
 
@@ -82,21 +82,28 @@ aas.bom/                       one BOM for core, clients, server and model (repl
 
 `aas.core` holds what clients and server both need.
 It is extracted from `aas.clients.core` into the new package `org.eclipse.slm.aas.core.*` and does not depend on Feign or HttpClient.
-These are candidates; the phase 1 plan fixes the exact list, and everything that touches Feign stays in `aas.clients.core`:
+Phase 1 fixed the list (`docs/superpowers/plans/2026-12-04-server-phase1-aas-core.md`).
+A class from `org.eclipse.slm.aas.clients.core.<pkg>` keeps its sub-package (`org.eclipse.slm.aas.core.<pkg>`); the profile and operation enums of the services move from their client packages to `org.eclipse.slm.aas.core.profile`.
+Everything that touches Feign, HttpClient or the client builders stays in `aas.clients.core`.
+`aas.core` declares one dependency, `aas4j-dataformat-json` (which brings the aas4j model and Jackson).
 
-| Topic | Classes today (`org.eclipse.slm.aas.clients.core.*`) |
+| Topic | Classes in `aas.core` (`org.eclipse.slm.aas.core.*`) |
 |---|---|
-| ValueOnly | `valueonly.*` (`ValueNode`, `ValueJson`, `ValueOnly`, `ValueOnlyMapper`, `ValueOnlyApplier`, `ValueOnlyJsonModule`, `XsdValues`, `IdShortPath`, …) |
+| ValueOnly | `valueonly.*` (`IdShortPath`, `ValueJson`, `ValueNode`, `ValueOnly`, `ValueOnlyApplier`, `ValueOnlyJackson`, `ValueOnlyJsonModule`, `ValueOnlyMapper`, `ValueOnlyMappingException`, `ValueOnlySerializer`, `XsdValues`) |
 | AAS JSON | `http.AasJson` (AAS4J `JsonMapperFactory` with `SimpleAbstractTypeResolverFactory`) |
 | Identifiers | `http.IdEncoder` |
-| Modifiers | `modifier.Modifiers`, and the validation rules from `http.ModifierChecks` |
-| Versions | `version.*` (`ApiVersion`) |
-| Profiles | `profile.ProfileUri`, `ServiceOperation`, and the per-service profile enums the server must announce, which today live in the client modules |
-| Paging | `Page`, `PageRequest`, `PagingMetadata`, the paged result DTO |
+| Modifiers | `modifier.Modifiers`, `http.ModifierChecks` (the whole class: it holds only the validation rules) |
+| Versions | `version.ApiVersion` |
+| Profiles | `profile.ProfileUri`, `ServiceProfile`, `ServiceOperation`, and the profile and operation enums of all nine services (`SubmodelService…`, `AasService…`, `SubmodelRepository…`, `AasRepository…`, `ConceptDescriptionRepository…`, `SubmodelRegistry…`, `AasRegistry…`, `AasDiscovery…`, `AasxFile…` `Profile`/`Operation`), with `SubmodelSuperpathProfile` and `AasSuperpathProfile` |
+| Paging | `paging.Page`, `PageRequest`, `PagingMetadata`, `PagedResultDto`, `Pages` |
 | Results | `error.Result`, `error.Message` (the specification's error body) |
-| Operations | `OperationRequestValueOnly`, `OperationResultValueOnly`, `async.ExecutionState`, `BaseOperationResult` |
+| Operations | `operation.OperationRequestValueOnly`, `OperationResultValueOnly`, `async.ExecutionState`, `async.BaseOperationResult` |
 | Attachments | `attachment.Attachment`, `AttachmentInfo` |
-| Query | the query model (`AasQuery`), if it has no Feign dependency |
+| Query | `query.AasQuery`, `QueryPage`, `QueryResultDto` |
+| Description | `description.ServiceDescription` (body of `GET /description`) |
+| Serialization | `serialization.SerializationFormat` (formats and AASX media type per API version) |
+
+Client-side and therefore not moved: `async.AsyncResponses`, `AsyncHandle`, `AsyncStatus`, `AsyncTimeoutException`, `BulkResult`; `profile.ActiveProfiles`, `ProfileSelection`, `DetectionFallback`, `ProfileResolver`, `ProfileDetectionException`, `OperationNotSupportedByProfileException`; `description.DescriptionApi`, `DescriptionClient`; `serialization.SerializationApi`; the Feign and HttpClient classes of `http`; `auth`, `client`, `spring`.
 
 The client exceptions (`AasClientException` and its subclasses) stay client-side.
 The server has its own exceptions (§3.6).
@@ -323,7 +330,7 @@ Every phase is planned, implemented with reviews, merged into `main` with `--no-
 
 | Phase | Content |
 |---|---|
-| 1 | Extract `aas.core` from `aas.clients.core`, switch the clients over, replace `aas.clients.bom` with `aas.bom`. No behaviour change; all client tests stay green. Update `docs/clients/*` (imports, BOM) in the same merge, because SLM is migrating against the snapshot. |
+| 1 | Extract `aas.core` from `aas.clients.core`, switch the clients over, replace `aas.clients.bom` with `aas.bom`. No behaviour change; all client tests stay green. Update `docs/clients/*` (imports, BOM) in the same merge, because SLM is migrating against the snapshot. **Done** (§2.1). |
 | 2 | `aas.server.core` + `aas.server.spring` (foundation): providers, `TypedSubmodelProvider`, `AasEndpoint`, read access to the Submodel Repository (elements, `$value`, `$metadata`, `$reference`, `$path`, `level`/`extent`, paging), errors, `/description`, base-path variables, AAS4J mapper, `RequestContext`, URL building. |
 | 3 | Shells and concept descriptions, read access: AAS Repository with superpaths, `submodelIdsOf`, `TypedShellProvider`, AAS Service form, Concept Description Repository, `/serialization`. |
 | 4 | Optional capabilities: writing, operations (sync and SDK-provided async), attachments, thumbnails. |
