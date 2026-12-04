@@ -4,7 +4,7 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
-    <!-- A consumer as the README describes it: aas.clients.bom first, then the Spring Boot and Spring Cloud BOMs. -->
+    <!-- A consumer as the README describes it: aas.bom first, then the Spring Boot and Spring Cloud BOMs. -->
     <groupId>org.eclipse.slm.it</groupId>
     <artifactId>spring-cloud-consumer</artifactId>
     <version>1</version>
@@ -14,7 +14,7 @@
         <dependencies>
             <dependency>
                 <groupId>org.eclipse.slm</groupId>
-                <artifactId>aas.clients.bom</artifactId>
+                <artifactId>aas.bom</artifactId>
                 <version>@project.version@</version>
                 <type>pom</type>
                 <scope>import</scope>
@@ -40,11 +40,23 @@
     <dependencies>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
+            <artifactId>aas.core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
             <artifactId>aas.clients.submodel-repository</artifactId>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>aas.clients.concept-description-repository</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
+            <artifactId>aas.model</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
+            <artifactId>aas.repositories</artifactId>
         </dependency>
         <dependency>
             <groupId>io.github.openfeign</groupId>

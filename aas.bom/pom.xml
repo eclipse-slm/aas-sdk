@@ -6,16 +6,16 @@
 
     <!--
         Deliberately no <parent>: importing a BOM also imports the dependency management of its parent, and the
-        root POM imports the Spring Boot and Spring Cloud BOMs. It is aggregated by aas.clients/pom.xml but does not
+        root POM imports the Spring Boot and Spring Cloud BOMs. It is aggregated by the root pom.xml but does not
         inherit from it. Keep the version in step with the root pom.xml (mvn versions:set -DprocessAllModules=true).
     -->
     <groupId>org.eclipse.slm</groupId>
-    <artifactId>aas.clients.bom</artifactId>
+    <artifactId>aas.bom</artifactId>
     <version>1.1.0-SNAPSHOT</version>
     <packaging>pom</packaging>
 
-    <name>Eclipse SLM AAS SDK Clients - BOM</name>
-    <description>Bill of materials for the AAS SDK client modules, including the Feign and HttpClient 5 versions they need.</description>
+    <name>Eclipse SLM AAS SDK - BOM</name>
+    <description>Bill of materials for the AAS SDK modules (core, clients, model, repositories), including the Feign, HttpClient 5 and AAS4J versions they need.</description>
     <url>https://github.com/eclipse-slm/aas-sdk</url>
 
     <licenses>
@@ -60,6 +60,12 @@
 
     <dependencyManagement>
         <dependencies>
+            <!-- AAS SDK: specification layer -->
+            <dependency>
+                <groupId>org.eclipse.slm</groupId>
+                <artifactId>aas.core</artifactId>
+                <version>${project.version}</version>
+            </dependency>
             <!-- AAS SDK clients -->
             <dependency>
                 <groupId>org.eclipse.slm</groupId>
@@ -111,6 +117,17 @@
                 <artifactId>aas.clients.concept-description-repository</artifactId>
                 <version>${project.version}</version>
             </dependency>
+            <!-- AAS SDK: model and (until the server modules replace it) repositories -->
+            <dependency>
+                <groupId>org.eclipse.slm</groupId>
+                <artifactId>aas.model</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.slm</groupId>
+                <artifactId>aas.repositories</artifactId>
+                <version>${project.version}</version>
+            </dependency>
             <!-- Feign: spring-cloud-dependencies manages an older Feign (feign-bom) -->
             <dependency>
                 <groupId>io.github.openfeign</groupId>
@@ -153,7 +170,7 @@
                 <artifactId>httpcore5-h2</artifactId>
                 <version>${httpcore5.version}</version>
             </dependency>
-            <!-- aas4j: the clients' model types -->
+            <!-- aas4j: the model types of core and clients -->
             <dependency>
                 <groupId>org.eclipse.digitaltwin.aas4j</groupId>
                 <artifactId>aas4j-model</artifactId>
