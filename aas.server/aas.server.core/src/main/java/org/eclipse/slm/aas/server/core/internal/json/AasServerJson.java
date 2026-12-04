@@ -94,6 +94,21 @@ public final class AasServerJson {
     }
 
     /**
+     * Reads AAS JSON from a request body.
+     *
+     * @throws IllegalArgumentException if the bytes are not valid JSON of that type
+     */
+    public <T> T read(byte[] json, Class<T> type) {
+        try {
+            return mapper.readerFor(type).readValue(json);
+        } catch (IOException e) {
+            throw new IllegalArgumentException("Not a valid " + type.getSimpleName() + " in AAS JSON: "
+                    + (e instanceof com.fasterxml.jackson.core.JsonProcessingException j ? j.getOriginalMessage()
+                    : e.getMessage()), e);
+        }
+    }
+
+    /**
      * Reads a JSON array of AAS objects.
      *
      * @throws IllegalArgumentException if the text is not a valid JSON array of that type

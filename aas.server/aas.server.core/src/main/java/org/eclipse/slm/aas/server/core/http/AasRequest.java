@@ -32,6 +32,8 @@ import java.util.TreeMap;
  *   <li>{@link #principal()}: the authenticated caller, if any</li>
  *   <li>{@link #bearerToken()}: the caller's bearer token, if the adapter knows it</li>
  *   <li>{@link #body()}: opens the request body; read at most once (unused by the read endpoints)</li>
+ *   <li>{@link #formParts()}: the parts of a {@code multipart/form-data} body if the adapter's framework has
+ *   already parsed it (and thereby consumed the body); empty otherwise, and the core parses {@link #body()}</li>
  * </ul>
  */
 public final class AasRequest {
@@ -55,6 +57,7 @@ public final class AasRequest {
     private final Optional<Principal> principal;
     private final Optional<String> bearerToken;
     private final Body body;
+    private final Optional<List<FormPart>> formParts;
 
     private AasRequest(Builder builder) {
         this.method = Objects.requireNonNull(builder.method, "method").toUpperCase(Locale.ROOT);
@@ -70,6 +73,7 @@ public final class AasRequest {
         this.principal = Optional.ofNullable(builder.principal);
         this.bearerToken = Optional.ofNullable(builder.bearerToken);
         this.body = builder.body == null ? Body.EMPTY : builder.body;
+        this.formParts = Optional.ofNullable(builder.formParts).map(List::copyOf);
     }
 
     public static Builder builder() {
@@ -121,6 +125,11 @@ public final class AasRequest {
         return body;
     }
 
+    /** The parsed parts of a {@code multipart/form-data} body, if the adapter supplied them. */
+    public Optional<List<FormPart>> formParts() {
+        return formParts;
+    }
+
     /** All values of a header; empty if absent. */
     public List<String> header(String name) {
         return headers.getOrDefault(name, List.of());
@@ -142,7 +151,8 @@ public final class AasRequest {
     /** A builder initialised with this request. */
     public Builder toBuilder() {
         var builder = new Builder().method(method).rawPath(rawPath).rawQuery(rawQuery).baseUrl(baseUrl)
-                .principal(principal.orElse(null)).bearerToken(bearerToken.orElse(null)).body(body);
+                .principal(principal.orElse(null)).bearerToken(bearerToken.orElse(null)).body(body)
+                .formParts(formParts.orElse(null));
         headers.forEach((name, values) -> values.forEach(value -> builder.header(name, value)));
         return builder;
     }
@@ -152,12 +162,13 @@ public final class AasRequest {
         return o instanceof AasRequest other && method.equals(other.method) && rawPath.equals(other.rawPath)
                 && Objects.equals(rawQuery, other.rawQuery) && headers.equals(other.headers)
                 && baseUrl.equals(other.baseUrl) && principal.equals(other.principal)
-                && bearerToken.equals(other.bearerToken) && body.equals(other.body);
+                && bearerToken.equals(other.bearerToken) && body.equals(other.body)
+                && formParts.equals(other.formParts);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(method, rawPath, rawQuery, headers, baseUrl, principal, bearerToken, body);
+        return Objects.hash(method, rawPath, rawQuery, headers, baseUrl, principal, bearerToken, body, formParts);
     }
 
     @Override
@@ -179,6 +190,7 @@ public final class AasRequest {
         private Principal principal;
         private String bearerToken;
         private Body body;
+        private List<FormPart> formParts;
 
         private Builder() {
         }
@@ -233,6 +245,15 @@ public final class AasRequest {
         /** Default: an empty body. */
         public Builder body(Body body) {
             this.body = body;
+            return this;
+        }
+
+        /**
+         * The parts of a {@code multipart/form-data} body that the adapter's framework has already parsed;
+         * {@code null} (default) lets the core parse {@link #body(Body)}.
+         */
+        public Builder formParts(List<FormPart> formParts) {
+            this.formParts = formParts;
             return this;
         }
 
