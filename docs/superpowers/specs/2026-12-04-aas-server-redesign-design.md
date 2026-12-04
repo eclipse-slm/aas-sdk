@@ -70,6 +70,8 @@ aas.core/                      shared specification layer, no HTTP stack
 aas.clients/                   unchanged layout; aas.clients.core depends on aas.core
 aas.server/                    parent POM aas.server.parent (aggregator and parent)
 ├── aas.server.core            plain Java core: providers, endpoint, request handling, URL building
+│                              public: provider, endpoint, error, http, handler.AasEndpointHandler (AasEndpointHandler.of);
+│                              everything below `internal` (routing, model, description, json, handler, error) is not API
 ├── aas.server.spring          Spring MVC adapter, auto-configuration, OpenAPI groups
 └── aas.server.remote          RemoteSubmodelProvider, RegistrySynchronizer (uses the clients)
 aas.model/                     + SubmodelUtils (moved from aas.repositories)
@@ -117,9 +119,11 @@ They contain no BaSyx types; the model types are AAS4J.
 **One provider serves one submodel type** (for example "DeviceInfo of any resource"), not one submodel instance: it derives the entity from the requested id and generates the submodel.
 
 ```java
-record RequestContext(ApiVersion apiVersion, URI externalBaseUrl,
-                      Map<String, String> pathVariables,
-                      Optional<Principal> principal, Optional<String> bearerToken) {}
+// Phase 2: a final class with a builder (RequestContext.builder(), of(ApiVersion)), so that fields can be added later;
+// SubmodelFilter, AasRequest and AasResponse follow the same pattern. The bearer token is hidden from toString().
+final class RequestContext { ApiVersion apiVersion(); URI externalBaseUrl();
+                             Map<String, String> pathVariables();
+                             Optional<Principal> principal(); Optional<String> bearerToken(); }
 
 interface ShellProvider {
     boolean handles(String shellId);
@@ -196,7 +200,7 @@ Without the capability, the endpoint answers 501 with a `Result` body.
   - the superpath check.
 - **Superpaths.** For `/shells/{aasId}/submodels/{smId}/…` the shell must exist and reference `smId`; otherwise the answer is 404, as the specification requires. The submodel is then resolved through the submodel providers.
 - **Lists** merge all providers. The cursor is opaque: Base64URL of "provider index + inner cursor".
-  Phase 2: `1:<index>:<B|N|S>:<inner>` (B: start the provider, N: its native cursor, S: SDK paging after the last id); element lists page over the top-level elements with `e:<offset>`; foreign cursors answer 400; without `limit` the whole list is returned.
+  Phase 2: `2:<index>:<fingerprint>:<B|N|S>:<inner>` (B: start the provider, N: its native cursor, S: SDK paging after the last id). The fingerprint is 8 hex digits of the SHA-256 of the provider's class name, so a cursor of another provider list answers 400; so does an `IllegalArgumentException` or `BadRequestException` that a provider throws for a native cursor. Submodels without id are skipped with a warning. Element lists page over the top-level elements with `e:<offset>`. Without `limit` the whole list is returned; `/serialization` follows the cursors until the end (a repeated cursor is a provider bug and fails with 500).
 - **Inner cursors.**
   - A provider without native paging returns all entries; the SDK pages them itself, sorted by id.
   - A provider with native paging gets the `PageRequest` and returns its own cursor.
@@ -207,7 +211,8 @@ Without the capability, the endpoint answers 501 with a `Result` body.
 Example: `GET /resources/shells/{aasId}/submodels/{smId}/submodel-elements/{path}/$value?level=core`.
 
 1. The adapter builds the `RequestContext` and hands the request to the core.
-2. The core decodes the ids from Base64URL. Malformed ids, invalid idShort paths and invalid modifiers are answered with 400.
+2. The core checks the method first (405/501 before any id is parsed), then decodes the ids from Base64URL (strict UTF-8; invalid text is 400). Malformed idShort paths and invalid modifiers are answered with 400.
+   Phase 2: idShort paths are read leniently (a key is any text without `.`, `[`, `]`, so `3abc` and `Name With Space` work and `$path` lists them); writes will use `IdShortPath.parseStrict` (spec regex). idShorts that cannot be written as a path (containing `.`, `[`, `]`) are left out of `$path`.
 3. The shell is looked up; without the reference the answer is 404.
 4. The `SubmodelProvider` for `smId` returns the element, either itself or derived from the whole submodel.
 5. The core applies `level` and `extent` and serialises the response (§3.4).
@@ -217,6 +222,13 @@ Modifiers and endpoints follow the client spec (`2026-12-03-aas-clients-redesign
 - `level` (deep or core) and `extent` (`withBlobValue` or `withoutBlobValue`);
 - the combinations of modifiers that each version allows;
 - `/attachment` with `Content-Disposition`.
+
+Phase 2 decisions:
+- **`level=core`** means "the addressed resource and its direct children". The submodel and its element list are the same content, so core gives the top-level elements without their own children in every representation (normal, `$value`, `$path`); an element gives itself and its direct children.
+- **Blob attachment.** `GET …/attachment` serves `Blob.value` with the Blob's content type (`application/octet-stream` if none) and a `Content-Disposition`; a Blob without value is 404, a File stays 501 until the attachment provider of phase 4, any other element 405. The specification names only File; serving Blobs is an addition that avoids a base64 round trip.
+- **HEAD** is answered like GET without a body and appears in `Allow`.
+- **Trailing slash.** A trailing slash on an API path is not claimed; the request falls through to Spring (404 by default).
+- **V3.2 change tracking.** `createdFrom`/`updatedFrom` on `/submodels` and `/submodels/$recent-changes` answer 501 on V3.2 endpoints (older versions ignore unknown parameters). SSP-002 is still announced, because the profile tables follow the IDTA YAML (see the client spec: the GitHub YAML, not SwaggerHub, is the source for the Submodel Repository and Submodel Service profiles).
 
 ### 3.4 Serialisation (AAS4J)
 
@@ -253,23 +265,24 @@ AasEndpoint.builder("/services/offerings/{offeringId}/versions")
 ### 3.6 Errors
 
 - **Not found.** Providers return `Optional.empty()`, and the core answers 404.
-- **Domain errors.** Providers throw `AasServerException` subclasses: `BadRequestException`, `ForbiddenException`, `ConflictException`, `NotFoundException`, `NotImplementedException`.
-- **Everything else** becomes 500 with a `Result` that carries a correlation id and no internals. The exception is logged with that id.
+- **Domain errors.** Providers throw `AasServerException` subclasses: `BadRequestException`, `UnauthorizedException`, `ForbiddenException`, `ConflictException`, `NotFoundException`, `NotImplementedException`. The constructor validates the status (400, 401, 403, 404, 405, 409, 501), so a subclass cannot produce an invalid HTTP status.
+- **Everything else** (any `Exception`, checked ones included) becomes 500 with a `Result` that carries a correlation id and no internals. The exception is logged with that id.
 - **Errors in lists**, per endpoint:
   - `FAIL` (default): the whole list fails.
   - `SKIP_AND_LOG`: the failing provider is left out and a warning is logged. This matches what SLM gets today by filtering `null`.
 - **Error body.** Every error answer is the specification's `Result` with `messages` (`messageType`, `text`, `code`, `correlationId`, `timestamp`).
-- **Methods.** A method the specification defines for a path but the server does not serve answers 501; any other method 405 with `Allow` (`MethodNotAllowedException`). Routes of a later API version are unknown (404) on older endpoints. The Spring adapter never claims `OPTIONS` requests, so CORS pre-flight handling stays with Spring MVC and the application's CORS configuration.
+- **Methods.** A method the specification defines for a path but the server does not serve answers 501; any other method 405 with `Allow` (`MethodNotAllowedException`; GET routes list HEAD). Routes of a later API version are unknown (404) on older endpoints. The Spring adapter never claims `OPTIONS` requests, so CORS pre-flight handling stays with Spring MVC and the application's CORS configuration.
 
 ### 3.7 Spring adapter (`aas.server.spring`)
 
 - **Routes.** Every `AasEndpoint` bean becomes routes through a dedicated `RouterFunction`/`HandlerMapping`. No controller subclasses, no `@RequestMapping` copies.
 - **RequestContext.**
   - `principal` comes from the `SecurityContext`, and `bearerToken` from `JwtAuthenticationToken`; Spring Security is optional.
-    Phase 2: `principal` is `ServerRequest.principal()`; `bearerToken` is read from any `AbstractOAuth2TokenAuthenticationToken` (JWT and opaque tokens) when `spring-security-oauth2-resource-server` is present.
+    Phase 2: `principal` is `ServerRequest.principal()`; `bearerToken` is read from any `AbstractOAuth2TokenAuthenticationToken` (JWT and opaque tokens) when `spring-security-oauth2-resource-server` is present, else from an `Authorization: Bearer` header (scheme case-insensitive); the authenticated token wins.
   - Securing the endpoints stays with the application's security configuration.
 - **Auto-configuration** is active when the module is on the classpath. A component scan of `org.eclipse.slm.aas` is no longer needed.
   Phase 2: `AasServerAutoConfiguration` registers one `RouterFunction` bean `aasRouterFunction` for all `AasEndpoint` beans of a servlet web application. Router functions take precedence over controllers, so a route matches only the API roots (`submodels`, `description`, `serialization`, `query`) below an endpoint's base path. Responses are written by the core with its own mapper, bypassing Spring's message converters.
+  Endpoints that could receive the same request fail at startup (`IllegalStateException` naming both base paths): identical base paths, or one a prefix of the other on segment boundaries where the longer path continues with an API root or a variable. A pure prefix such as `/resources` and `/resources/types` is allowed, since the API roots decide. Claims are version-aware (`query` is claimed from V3.1 only). A request the adapter cannot read (`IllegalArgumentException` from building it) is answered with a 400 `Result`, any other failure with 500.
 - **OpenAPI.** If springdoc is present, there is one group per endpoint with the paths, parameters and schemas actually served:
   - endpoints of missing capabilities are left out;
   - base-path variables are documented as path parameters.
