@@ -39,6 +39,21 @@ public final class ElementTree {
                 : children.stream().filter(Objects::nonNull).<SubmodelElement>map(c -> c).toList();
     }
 
+    /**
+     * The child list of a container itself (not a copy), for edits on a copy: the {@code value} of collections and
+     * lists, the {@code statements} of entities, the {@code annotations} of annotated relationships; {@code null}
+     * for other elements or if the list is not set.
+     */
+    public static List<? extends SubmodelElement> childrenList(SubmodelElement element) {
+        return switch (element) {
+            case SubmodelElementCollection collection -> collection.getValue();
+            case SubmodelElementList list -> list.getValue();
+            case Entity entity -> entity.getStatements();
+            case AnnotatedRelationshipElement relationship -> relationship.getAnnotations();
+            default -> null;
+        };
+    }
+
     /** Removes all children of an element (in place; call it on a copy). */
     public static void removeChildren(SubmodelElement element) {
         switch (element) {
