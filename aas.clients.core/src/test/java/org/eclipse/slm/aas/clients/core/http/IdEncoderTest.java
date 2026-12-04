@@ -98,4 +98,32 @@ class IdEncoderTest {
                 new DefaultSpecificAssetId.Builder().name("n").value(" ").build()))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("value");
     }
+
+    @Test
+    void encodesReferenceAsBase64UrlJson() throws Exception {
+        var reference = new DefaultReference.Builder()
+                .type(ReferenceTypes.EXTERNAL_REFERENCE)
+                .keys(new DefaultKey.Builder().type(KeyTypes.GLOBAL_REFERENCE).value("0173-1#02-AAA123#001").build())
+                .build();
+
+        var encoded = IdEncoder.encodeReference(reference);
+
+        assertThat(encoded).doesNotContain("=", "+", "/");
+        var json = AasJson.mapper().readTree(Base64.getUrlDecoder().decode(encoded));
+        assertThat(json.get("type").asText()).isEqualTo("ExternalReference");
+        assertThat(json.at("/keys/0/type").asText()).isEqualTo("GlobalReference");
+        assertThat(json.at("/keys/0/value").asText()).isEqualTo("0173-1#02-AAA123#001");
+    }
+
+    @Test
+    void rejectsReferenceWithoutTypeOrKeys() {
+        assertThatThrownBy(() -> IdEncoder.encodeReference(null))
+                .isInstanceOf(NullPointerException.class).hasMessage("reference");
+        assertThatThrownBy(() -> IdEncoder.encodeReference(new DefaultReference.Builder().type(null)
+                .keys(new DefaultKey.Builder().type(KeyTypes.GLOBAL_REFERENCE).value("x").build()).build()))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("type");
+        assertThatThrownBy(() -> IdEncoder.encodeReference(
+                new DefaultReference.Builder().type(ReferenceTypes.EXTERNAL_REFERENCE).build()))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("key");
+    }
 }
