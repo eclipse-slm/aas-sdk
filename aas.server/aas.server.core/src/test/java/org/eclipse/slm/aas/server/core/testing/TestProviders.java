@@ -75,14 +75,28 @@ public final class TestProviders {
         }
     }
 
-    /** Pages natively over the given submodels: the cursor is the index of the next submodel as text. */
+    /**
+     * Pages natively over the given submodels: the cursor is the index of the next submodel as text. Without a
+     * limit it returns everything, or, with {@link #sized}, one page of its default page size.
+     */
     public static class Paging implements SubmodelProvider {
 
         private final List<Submodel> submodels;
+        private final Integer defaultPageSize;
         public final List<PageRequest> listRequests = new CopyOnWriteArrayList<>();
 
         public Paging(Submodel... submodels) {
+            this(null, submodels);
+        }
+
+        private Paging(Integer defaultPageSize, Submodel... submodels) {
             this.submodels = List.of(submodels);
+            this.defaultPageSize = defaultPageSize;
+        }
+
+        /** A provider that returns at most {@code defaultPageSize} submodels per page even if no limit is given. */
+        public static Paging sized(int defaultPageSize, Submodel... submodels) {
+            return new Paging(defaultPageSize, submodels);
         }
 
         @Override
@@ -99,7 +113,8 @@ public final class TestProviders {
         public Page<Submodel> listSubmodels(SubmodelFilter filter, PageRequest page, RequestContext ctx) {
             listRequests.add(page);
             var start = page.cursor() == null ? 0 : Integer.parseInt(page.cursor());
-            var end = page.limit() == null ? submodels.size() : Math.min(submodels.size(), start + page.limit());
+            var limit = page.limit() != null ? page.limit() : defaultPageSize;
+            var end = limit == null ? submodels.size() : Math.min(submodels.size(), start + limit);
             return new Page<>(submodels.subList(start, end),
                     end < submodels.size() ? Optional.of(String.valueOf(end)) : Optional.empty());
         }

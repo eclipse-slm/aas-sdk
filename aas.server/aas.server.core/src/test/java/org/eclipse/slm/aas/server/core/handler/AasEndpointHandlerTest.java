@@ -211,6 +211,39 @@ class AasEndpointHandlerTest {
     }
 
     @Test
+    void serializationWithoutIdsFollowsTheCursorsOfNativelyPagingProviders() {
+        var paging = TestProviders.Paging.sized(2, TestSubmodels.plain("urn:p:1", "P1", null),
+                TestSubmodels.plain("urn:p:2", "P2", null), TestSubmodels.plain("urn:p:3", "P3", null));
+        var both = handler(ApiVersion.V3_2, provider, paging);
+
+        var response = both.handle(AasRequest.of("GET", "/api/t1/serialization"));
+
+        assertThat(response.status()).isEqualTo(200);
+        var ids = new java.util.ArrayList<String>();
+        json(response).get("submodels").forEach(s -> ids.add(s.get("id").asText()));
+        assertThat(ids).containsExactlyInAnyOrder("urn:test:sm:nameplate", "urn:test:sm:other", "urn:p:1", "urn:p:2",
+                "urn:p:3");
+        assertThat(paging.listRequests).hasSize(2);
+    }
+
+    @Test
+    void serializationDoesNotLoopOverAProviderThatRepeatsItsCursor() {
+        var stuck = new TestProviders.Fixed(TestSubmodels.plain("urn:s:1", "S1", null)) {
+            @Override
+            public org.eclipse.slm.aas.core.paging.Page<Submodel> listSubmodels(
+                    org.eclipse.slm.aas.server.core.provider.SubmodelFilter filter,
+                    org.eclipse.slm.aas.core.paging.PageRequest page,
+                    org.eclipse.slm.aas.server.core.provider.RequestContext ctx) {
+                return new org.eclipse.slm.aas.core.paging.Page<>(List.of(TestSubmodels.plain("urn:s:1", "S1", null)),
+                        java.util.Optional.of("same"));
+            }
+        };
+
+        assertThat(handler(ApiVersion.V3_2, stuck).handle(AasRequest.of("GET", "/api/t1/serialization")).status())
+                .isEqualTo(500);
+    }
+
+    @Test
     void base64UrlIdsWithInvalidUtf8AreBadRequests() {
         var invalid = java.util.Base64.getUrlEncoder().withoutPadding()
                 .encodeToString(new byte[] {'u', (byte) 0xC3, (byte) 0x28});

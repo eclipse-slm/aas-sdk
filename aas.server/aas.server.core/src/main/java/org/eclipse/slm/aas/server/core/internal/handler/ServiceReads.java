@@ -19,6 +19,7 @@ import org.eclipse.slm.aas.server.core.internal.routing.SubmodelLister;
 import org.eclipse.slm.aas.server.core.internal.routing.SubmodelResolver;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -45,7 +46,7 @@ public final class ServiceReads {
     /**
      * The JSON environment of the requested submodels. Phase 2 serves {@code application/json} only (XML and AASX
      * answer 501) and has no shells and concept descriptions: any {@code aasIds} is not found, and
-     * {@code includeConceptDescriptions} adds nothing. Without ids, all listable submodels are included.
+     * {@code includeConceptDescriptions} adds nothing. Without ids, all listable submodels are included (all pages of all providers).
      */
     public AasResponse serialization(Map<String, List<String>> query, List<String> accept, RequestContext ctx) {
         if (!acceptsJson(accept)) {
@@ -63,7 +64,7 @@ public final class ServiceReads {
         var submodelIds = decodeAll(query.getOrDefault("submodelIds", List.of()), "submodelIds");
         var submodels = new ArrayList<Submodel>();
         if (submodelIds.isEmpty()) {
-            submodels.addAll(lister.list(SubmodelFilter.none(), PageRequest.unpaged(), ctx).items());
+            submodels.addAll(allSubmodels(ctx));
         } else {
             for (var id : submodelIds) {
                 submodels.add(resolver.submodel(id, ctx)
@@ -72,6 +73,29 @@ public final class ServiceReads {
         }
         Environment environment = new DefaultEnvironment.Builder().submodels(submodels).build();
         return AasResponse.json(200, json.write(environment, Environment.class));
+    }
+
+    /**
+     * Every listable submodel of every provider. A provider may page even if no limit is given, so this follows the
+     * cursors until there is none; a cursor that comes back means a provider that never ends.
+     */
+    private List<Submodel> allSubmodels(RequestContext ctx) {
+        var all = new ArrayList<Submodel>();
+        var seen = new HashSet<String>();
+        var request = PageRequest.unpaged();
+        while (true) {
+            var page = lister.list(SubmodelFilter.none(), request, ctx);
+            all.addAll(page.items());
+            if (page.nextCursor().isEmpty()) {
+                return all;
+            }
+            var cursor = page.nextCursor().get();
+            if (!seen.add(cursor)) {
+                throw new IllegalStateException("A submodel provider returned the cursor '" + cursor
+                        + "' twice while listing all submodels");
+            }
+            request = new PageRequest(null, cursor);
+        }
     }
 
     private static boolean acceptsJson(List<String> accept) {

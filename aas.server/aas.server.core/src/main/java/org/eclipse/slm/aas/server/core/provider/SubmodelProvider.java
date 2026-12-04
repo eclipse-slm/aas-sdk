@@ -51,6 +51,19 @@ public interface SubmodelProvider {
      * {@code page.limit()} submodels and the cursor of its next page; the SDK passes that cursor back unchanged and
      * never pages such a page again. {@code page.limit()} is {@code null} when the client asked for everything.
      *
+     * <p><b>Unpaged requests.</b> A request without limit ({@code page.limit() == null}) means "everything", but a
+     * provider is free to answer it with a page of its own default size and a cursor, for example to bound its
+     * memory. The SDK follows such cursors wherever it needs everything ({@code GET /serialization} without ids);
+     * for {@code GET /submodels} without {@code limit} it returns the provider's page with the composite cursor, as
+     * the specification allows a server to page. A provider that returns a cursor must make progress: it must not
+     * return the same cursor again. A provider that does not return a cursor is complete, whatever the limit.
+     *
+     * <p><b>Cursors.</b> A cursor from the provider's own page is passed back unchanged and unparsed by the SDK. A
+     * provider that finds a cursor invalid (for example because it expired) throws {@code BadRequestException}; an
+     * {@code IllegalArgumentException} from parsing it is also answered with 400.
+     *
+     * <p><b>Ids.</b> Every submodel needs an id; submodels without one are left out of lists (and logged).
+     *
      * <p><b>Filters.</b> {@code filter} carries all filters of the request; the SDK applies those that are not in
      * {@link #supportedFilters()} to the returned submodels.
      */
