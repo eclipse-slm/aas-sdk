@@ -89,10 +89,11 @@ final class XsdValues {
     /**
      * Lexical value for a JSON value; {@link ValueNode.NullValue} gives {@code null}. Numbers become their
      * decimal form ({@code 5000}, {@code 100000.00}; {@code xs:double} and {@code xs:float} may use an
-     * exponent such as {@code 1E+300}). Integer types accept only JSON numbers without fractional digits
-     * ({@code 5000} and {@code 5E+3}, not {@code 5000.0}) within the range of the type. Text is accepted for
-     * every type (servers such as BaSyx send every value as a string); for numeric and boolean types it must
-     * be a valid lexical value and is returned trimmed.
+     * exponent such as {@code 1E+300}). For integer types JSON numbers are accepted if integral
+     * ({@code 5000}, {@code 5E+3} and {@code 5000.0} give {@code 5000}; {@code 5000.5} is rejected) and within
+     * the range of the type. Text is accepted for every type (servers such as BaSyx send every value as a
+     * string); for numeric and boolean types it must use the {@code xs:} lexical form (so {@code "5000.0"} is
+     * not a valid {@code xs:int}) and is returned trimmed.
      *
      * @throws ValueOnlyMappingException if the JSON type or the value does not fit {@code type}
      */
@@ -118,7 +119,8 @@ final class XsdValues {
                 }
                 var value = number.value();
                 if (INTEGERS.contains(type)) {
-                    if (value.scale() > 0) {
+                    // the scale is bounded (NumberValue), so stripTrailingZeros and toBigIntegerExact stay cheap
+                    if (value.stripTrailingZeros().scale() > 0) {
                         throw new ValueOnlyMappingException(path.toString(),
                                 what + " " + value + " is not an integer, but valueType is " + name(type));
                     }
