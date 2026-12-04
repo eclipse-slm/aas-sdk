@@ -1,0 +1,66 @@
+package org.eclipse.slm.aas.server.core.model;
+
+import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
+import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElement;
+import org.eclipse.slm.aas.core.modifier.Modifiers.Level;
+import org.eclipse.slm.aas.server.core.provider.IdShortPath;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The {@code $path} representation: the idShort paths of a submodel's or an element's tree, in model order (an
+ * element before its children). {@code level=deep} (default) lists all descendants, {@code core} only the direct
+ * children. Children without idShort outside of lists are skipped; list items use their index.
+ *
+ * <p><b>Internal:</b> used by the server core; not part of the public API and may change without notice.
+ */
+public final class IdShortPaths {
+
+    private IdShortPaths() {
+    }
+
+    /** The paths of all elements of a submodel ({@code core}: only the top-level elements). */
+    public static List<String> of(Submodel submodel, Level level) {
+        var paths = new ArrayList<String>();
+        var elements = submodel.getSubmodelElements() == null ? List.<SubmodelElement>of()
+                : submodel.getSubmodelElements();
+        for (var element : elements) {
+            if (element != null && element.getIdShort() != null) {
+                var path = new IdShortPath(List.of(new IdShortPath.Key(element.getIdShort())));
+                paths.add(path.toString());
+                if (level != Level.CORE) {
+                    addDescendants(element, path, true, paths);
+                }
+            }
+        }
+        return paths;
+    }
+
+    /** The path of an element followed by those of its children ({@code core}) or all descendants. */
+    public static List<String> of(SubmodelElement element, IdShortPath path, Level level) {
+        var paths = new ArrayList<String>();
+        paths.add(path.toString());
+        addDescendants(element, path, level != Level.CORE, paths);
+        return paths;
+    }
+
+    private static void addDescendants(SubmodelElement element, IdShortPath path, boolean deep, List<String> paths) {
+        var children = ElementTree.children(element);
+        for (var i = 0; i < children.size(); i++) {
+            var child = children.get(i);
+            IdShortPath childPath;
+            if (ElementTree.isList(element)) {
+                childPath = path.item(i);
+            } else if (child.getIdShort() != null) {
+                childPath = path.child(child.getIdShort());
+            } else {
+                continue;
+            }
+            paths.add(childPath.toString());
+            if (deep) {
+                addDescendants(child, childPath, true, paths);
+            }
+        }
+    }
+}
