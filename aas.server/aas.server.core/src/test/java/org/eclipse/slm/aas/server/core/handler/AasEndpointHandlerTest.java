@@ -199,6 +199,29 @@ class AasEndpointHandlerTest {
     }
 
     @Test
+    void v32ChangeTrackingIsNotImplementedWhileOlderVersionsIgnoreTheUnknownParameters() {
+        for (var representation : List.of("", "/$metadata", "/$value", "/$reference", "/$path")) {
+            for (var parameter : List.of("createdFrom", "updatedFrom")) {
+                var path = "/submodels" + representation + "?" + parameter + "=2026-01-01T00:00:00Z";
+                var response = get(path);
+                assertThat(response.status()).as(path).isEqualTo(501);
+                assertThat(json(response).get("messages").get(0).get("text").asText()).contains(parameter)
+                        .contains("not implemented");
+                for (var older : List.of(ApiVersion.V3_0, ApiVersion.V3_1)) {
+                    assertThat(handler(older, provider).handle(AasRequest.of("GET", "/api/t1" + path)).status())
+                            .as(older + " " + path).isEqualTo(200);
+                }
+            }
+        }
+        assertThat(get("/submodels/$recent-changes").status()).isEqualTo(501);
+        assertThat(json(get("/submodels/$recent-changes")).get("messages").get(0).get("text").asText())
+                .isEqualTo("GET /submodels/$recent-changes is not implemented by this server");
+        assertThat(handler(ApiVersion.V3_1, provider).handle(AasRequest.of("GET", "/api/t1/submodels/$recent-changes"))
+                .status()).isEqualTo(404);
+        assertThat(get("/submodels?someOtherParameter=1").status()).isEqualTo(200);
+    }
+
+    @Test
     void theMethodIsCheckedBeforeIdsAndPathsAreParsed() {
         assertThat(handler.handle(AasRequest.of("PUT", "/api/t1/submodels/!!!")).status()).isEqualTo(501);
         assertThat(handler.handle(AasRequest.of("DELETE", "/api/t1/submodels/!!!/submodel-elements/a%5B0")).status())

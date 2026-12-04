@@ -35,7 +35,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/** The GETs of the Submodel Repository read profile. */
+/**
+ * The GETs of the Submodel Repository read profile.
+ *
+ * <p>Parameters. {@code level}, {@code extent}, {@code limit}, {@code cursor}, {@code semanticId} and
+ * {@code idShort} are read and validated. V3.2 parameters that name features this server does not have answer 501
+ * instead of being silently ignored, so that a client does not mistake an unfiltered answer for a filtered one:
+ * {@code date} (submodel history) on {@code GET /submodels/{id}} and {@code $value}, {@code createdFrom} and
+ * {@code updatedFrom} on {@code GET /submodels} and its {@code $metadata}, {@code $value}, {@code $reference} and
+ * {@code $path} variants. On V3.0 and V3.1 these are not defined and, like every other unknown parameter, ignored.
+ */
 public final class SubmodelReads {
 
     private final ApiVersion apiVersion;
@@ -58,6 +67,14 @@ public final class SubmodelReads {
                 && query.containsKey("date")) {
             throw new NotImplementedException("The 'date' parameter (submodel history) is not implemented by this"
                     + " server");
+        }
+        if (apiVersion.isAtLeast(ApiVersion.V3_2) && route.kind() == RouteKind.SUBMODELS) {
+            for (var parameter : List.of("createdFrom", "updatedFrom")) {
+                if (query.containsKey(parameter)) {
+                    throw new NotImplementedException("The '" + parameter + "' parameter (change tracking) is not"
+                            + " implemented by this server");
+                }
+            }
         }
         return switch (route.kind()) {
             case SUBMODELS -> submodels(route.representation(), modifiers, query, ctx);

@@ -15,6 +15,11 @@ import java.util.List;
  * Read Template profile (SSP-004) is a subset but describes a repository of submodel templates, so it is not
  * announced; Full (SSP-001) needs the write capabilities of phase 4.
  *
+ * <p>V3.2 deviation: the V3.2 Read profile (per the IDTA YAML on GitHub) also lists
+ * {@code GET /submodels/$recent-changes} and the parameters {@code createdFrom}, {@code updatedFrom} and
+ * {@code date}. A virtual repository has no change history, so these answer 501; the profile is announced anyway,
+ * because everything else of it is served and clients detect it by its URI.
+ *
  * <p><b>Internal:</b> used by the server core; not part of the public API and may change without notice.
  */
 public final class ServedProfiles {
