@@ -36,6 +36,20 @@ public final class RouteParser {
      * @throws BadRequestException if an id is not valid Base64URL or an idShort path is invalid
      */
     public Optional<Route> parse(List<String> s) {
+        return parse(s, true);
+    }
+
+    /**
+     * Only the shape of the path: kind and representation, without decoding ids and idShort paths (which stay
+     * {@code null}), so that the method can be checked before malformed ids are reported. Never throws.
+     *
+     * @param s the decoded segments below the base path
+     */
+    public Optional<Route> shape(List<String> s) {
+        return parse(s, false);
+    }
+
+    private Optional<Route> parse(List<String> s, boolean decode) {
         if (s.isEmpty()) {
             return Optional.empty();
         }
@@ -43,13 +57,13 @@ public final class RouteParser {
             case "description" -> s.size() == 1 ? route(RouteKind.DESCRIPTION, null) : null;
             case "serialization" -> s.size() == 1 ? route(RouteKind.SERIALIZATION, null) : null;
             case "query" -> s.size() == 2 && s.get(1).equals("submodels") ? route(RouteKind.QUERY_SUBMODELS, null) : null;
-            case "submodels" -> submodels(s);
+            case "submodels" -> submodels(s, decode);
             default -> null;
         };
         return Optional.ofNullable(route).filter(r -> apiVersion.isAtLeast(r.kind().since()));
     }
 
-    private Route submodels(List<String> s) {
+    private Route submodels(List<String> s, boolean decode) {
         if (s.size() == 1) {
             return route(RouteKind.SUBMODELS, null);
         }
@@ -61,7 +75,7 @@ public final class RouteParser {
         if (listRepresentation.isPresent()) {
             return s.size() == 2 ? new Route(RouteKind.SUBMODELS, listRepresentation.get(), null, null) : null;
         }
-        var id = decodeId(second);
+        var id = decode ? decodeId(second) : null;
         if (s.size() == 2) {
             return route(RouteKind.SUBMODEL, id);
         }
@@ -81,16 +95,16 @@ public final class RouteParser {
         if (!third.equals("submodel-elements")) {
             return null;
         }
-        return elements(id, s.subList(3, s.size()));
+        return elements(id, s.subList(3, s.size()), decode);
     }
 
-    private Route elements(String id, List<String> s) {
+    private Route elements(String id, List<String> s, boolean decode) {
         var first = s.getFirst();
         var listRepresentation = Representation.ofSegment(first);
         if (listRepresentation.isPresent()) {
             return s.size() == 1 ? new Route(RouteKind.ELEMENTS, listRepresentation.get(), id, null) : null;
         }
-        var path = parsePath(first);
+        var path = decode ? parsePath(first) : null;
         if (s.size() == 1) {
             return new Route(RouteKind.ELEMENT, Representation.NORMAL, id, path);
         }

@@ -183,7 +183,7 @@ class AasEndpointHandlerTest {
         assertThat(get("/submodels/" + NAMEPLATE + "?date=2026-01-01T00:00:00Z").status()).isEqualTo(501);
         var notAllowed = handler.handle(AasRequest.of("DELETE", "/api/t1/submodels"));
         assertThat(notAllowed.status()).isEqualTo(405);
-        assertThat(notAllowed.header("Allow")).contains("GET, POST");
+        assertThat(notAllowed.header("Allow")).contains("GET, HEAD, POST");
         assertThat(json(handler.handle(AasRequest.of("POST", "/api/t1/submodels"))).get("messages").get(0)
                 .get("text").asText()).isEqualTo("POST /submodels is not implemented by this server");
     }
@@ -196,6 +196,35 @@ class AasEndpointHandlerTest {
                 .isEqualTo(404);
         assertThat(v30.handle(AasRequest.of("GET", "/api/t1/submodels/" + NAMEPLATE + "?date=x")).status())
                 .isEqualTo(200);
+    }
+
+    @Test
+    void theMethodIsCheckedBeforeIdsAndPathsAreParsed() {
+        assertThat(handler.handle(AasRequest.of("PUT", "/api/t1/submodels/!!!")).status()).isEqualTo(501);
+        assertThat(handler.handle(AasRequest.of("DELETE", "/api/t1/submodels/!!!/submodel-elements/a%5B0")).status())
+                .isEqualTo(501);
+        var notAllowed = handler.handle(AasRequest.of("POST", "/api/t1/submodels/!!!"));
+        assertThat(notAllowed.status()).isEqualTo(405);
+        assertThat(notAllowed.header("Allow")).contains("GET, HEAD, PUT, PATCH, DELETE");
+        assertThat(handler.handle(AasRequest.of("GET", "/api/t1/submodels/!!!")).status()).isEqualTo(400);
+        assertThat(handler.handle(AasRequest.of("GET", "/api/t1/submodels/!!!/unknown")).status()).isEqualTo(404);
+    }
+
+    @Test
+    void headAnswersLikeGetWithoutBody() {
+        for (var path : List.of("/submodels", "/submodels/" + NAMEPLATE, "/submodels/" + NAMEPLATE + "/$value",
+                "/submodels/" + NAMEPLATE + "/submodel-elements/Temperature", "/description", "/serialization",
+                "/submodels/" + IdEncoder.encode("urn:missing"), "/submodels?limit=0")) {
+            var get = handler.handle(AasRequest.of("GET", "/api/t1" + path));
+            var head = handler.handle(AasRequest.of("HEAD", "/api/t1" + path));
+
+            assertThat(head.status()).as(path).isEqualTo(get.status());
+            assertThat(head.headers()).as(path).isEqualTo(get.headers());
+            assertThat(head.bodyBytes()).as(path).isEmpty();
+            assertThat(get.bodyBytes()).as(path).isNotEmpty();
+        }
+        assertThat(handler.handle(AasRequest.of("HEAD", "/api/t1/submodels/" + NAMEPLATE + "/submodel-elements/Temperature/invoke"))
+                .status()).isEqualTo(405);
     }
 
     @Test

@@ -70,21 +70,30 @@ public final class AasEndpointHandler {
                 && RouteParser.isApiRoot(segments.get().get(match.get().consumed()));
     }
 
-    /** Answers a request; never throws. */
+    /** Answers a request; never throws. {@code HEAD} is answered like {@code GET}, without the body. */
     public AasResponse handle(AasRequest request) {
+        var head = request.method().equals("HEAD");
+        var response = answer(request);
+        return head ? response.withoutBody() : response;
+    }
+
+    private AasResponse answer(AasRequest request) {
         try {
             var notFound = new NotFoundException("No AAS API resource at '" + request.rawPath() + "'");
             var segments = PathSegments.decode(request.rawPath()).orElseThrow(() -> notFound);
             var match = endpoint.basePath().match(segments).orElseThrow(() -> notFound);
-            var route = parser.parse(segments.subList(match.consumed(), segments.size()))
-                    .orElseThrow(() -> notFound);
-            switch (route.disposition(request.method())) {
-                case NOT_ALLOWED -> throw new MethodNotAllowedException(request.method(), route.methods());
-                case NOT_IMPLEMENTED -> throw new NotImplementedException(route.describe(request.method())
+            var below = segments.subList(match.consumed(), segments.size());
+            // the method is checked on the shape of the path, before ids and idShort paths are decoded, so that a
+            // method the server does not serve is answered 405/501 even if the ids in the path are malformed
+            var shape = parser.shape(below).orElseThrow(() -> notFound);
+            switch (shape.disposition(request.method())) {
+                case NOT_ALLOWED -> throw new MethodNotAllowedException(request.method(), shape.methods());
+                case NOT_IMPLEMENTED -> throw new NotImplementedException(shape.describe(request.method())
                         + " is not implemented by this server");
                 case SERVE -> {
                 }
             }
+            var route = parser.parse(below).orElseThrow(() -> notFound);
             var query = QueryParameters.parse(request.rawQuery());
             var ctx = RequestContext.builder().apiVersion(endpoint.apiVersion())
                     .externalBaseUrl(endpoint.externalBaseUrl().orElse(request.baseUrl()))

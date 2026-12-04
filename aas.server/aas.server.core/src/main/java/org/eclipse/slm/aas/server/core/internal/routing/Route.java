@@ -2,6 +2,7 @@ package org.eclipse.slm.aas.server.core.internal.routing;
 
 import org.eclipse.slm.aas.server.core.provider.IdShortPath;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
@@ -31,24 +32,36 @@ public record Route(RouteKind kind, Representation representation, String submod
     }
 
     /**
-     * The HTTP methods the specification defines for this path. Representations other than NORMAL have GET, and
-     * PATCH for {@code $metadata} and {@code $value} of submodels and elements.
+     * The HTTP methods the specification defines for this path, with {@code HEAD} after every {@code GET} (the
+     * server answers HEAD wherever it answers GET). Representations other than NORMAL have GET, and PATCH for
+     * {@code $metadata} and {@code $value} of submodels and elements.
      */
     public List<String> methods() {
+        List<String> defined;
         if (representation == Representation.NORMAL) {
-            return kind.methods();
+            defined = kind.methods();
+        } else {
+            var patchable = (kind == RouteKind.SUBMODEL || kind == RouteKind.ELEMENT)
+                    && (representation == Representation.METADATA || representation == Representation.VALUE);
+            defined = patchable ? List.of("GET", "PATCH") : List.of("GET");
         }
-        var patchable = (kind == RouteKind.SUBMODEL || kind == RouteKind.ELEMENT)
-                && (representation == Representation.METADATA || representation == Representation.VALUE);
-        return patchable ? List.of("GET", "PATCH") : List.of("GET");
+        var result = new ArrayList<String>();
+        for (var method : defined) {
+            result.add(method);
+            if (method.equals("GET")) {
+                result.add("HEAD");
+            }
+        }
+        return List.copyOf(result);
     }
 
-    /** How the server answers {@code method} on this route. */
+    /** How the server answers {@code method} on this route; {@code HEAD} like {@code GET}. */
     public Disposition disposition(String method) {
         if (!methods().contains(method)) {
             return Disposition.NOT_ALLOWED;
         }
-        return kind.served().contains(method) ? Disposition.SERVE : Disposition.NOT_IMPLEMENTED;
+        var effective = method.equals("HEAD") ? "GET" : method;
+        return kind.served().contains(effective) ? Disposition.SERVE : Disposition.NOT_IMPLEMENTED;
     }
 
     /** Whether the route is a paged list ({@code limit} and {@code cursor} apply). */

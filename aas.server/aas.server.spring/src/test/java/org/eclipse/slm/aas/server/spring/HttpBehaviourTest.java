@@ -68,7 +68,20 @@ class HttpBehaviourTest {
                 .isEqualTo(501);
         var delete = send("DELETE", "/v32/submodels");
         assertThat(delete.statusCode()).isEqualTo(405);
-        assertThat(delete.headers().firstValue("Allow")).contains("GET, POST");
+        assertThat(delete.headers().firstValue("Allow")).contains("GET, HEAD, POST");
+    }
+
+    @Test
+    void headIsAnsweredLikeGetWithoutBodyAndMethodsAreCheckedBeforeIds() throws Exception {
+        var get = send("GET", "/v32/submodels/" + FIXTURE);
+        var head = send("HEAD", "/v32/submodels/" + FIXTURE);
+
+        assertThat(head.statusCode()).isEqualTo(200);
+        assertThat(head.headers().firstValue("Content-Type")).isEqualTo(get.headers().firstValue("Content-Type"));
+        assertThat(head.body()).isEmpty();
+        assertThat(send("HEAD", "/v32/submodels/" + IdEncoder.encode("urn:missing")).statusCode()).isEqualTo(404);
+        assertThat(send("PUT", "/v32/submodels/!!!").statusCode()).isEqualTo(501);
+        assertThat(send("GET", "/v32/submodels/!!!").statusCode()).isEqualTo(400);
     }
 
     @Test

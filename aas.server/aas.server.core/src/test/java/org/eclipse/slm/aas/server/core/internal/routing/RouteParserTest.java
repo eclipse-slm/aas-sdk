@@ -91,4 +91,28 @@ class RouteParserTest {
         assertThat(parse(v30, "submodels/" + ID + "/submodel-elements/F/attachment").disposition("GET"))
                 .isEqualTo(Route.Disposition.NOT_IMPLEMENTED);
     }
+
+    @Test
+    void shapeDoesNotDecodeIdsOrPaths() {
+        var element = v30.shape(path("submodels/!!!/submodel-elements/a[0")).orElseThrow();
+
+        assertThat(element.kind()).isEqualTo(RouteKind.ELEMENT);
+        assertThat(element.submodelId()).isNull();
+        assertThat(element.idShortPath()).isNull();
+        assertThat(v30.shape(path("submodels/!!!")).orElseThrow().kind()).isEqualTo(RouteKind.SUBMODEL);
+        assertThat(v30.shape(path("submodels/!!!/unknown"))).isEmpty();
+        assertThat(v30.shape(path("query/submodels"))).isEmpty();
+    }
+
+    @Test
+    void headIsServedWhereGetIsServedAndListedAsAllowed() {
+        var submodels = parse(v30, "submodels");
+        assertThat(submodels.disposition("HEAD")).isEqualTo(Route.Disposition.SERVE);
+        assertThat(submodels.methods()).containsExactly("GET", "HEAD", "POST");
+        assertThat(parse(v30, "submodels/" + ID + "/submodel-elements/F/invoke").disposition("HEAD"))
+                .isEqualTo(Route.Disposition.NOT_ALLOWED);
+        assertThat(parse(v32, "submodels/$recent-changes").disposition("HEAD"))
+                .isEqualTo(Route.Disposition.NOT_IMPLEMENTED);
+        assertThat(parse(v30, "submodels/" + ID + "/$value").methods()).containsExactly("GET", "HEAD", "PATCH");
+    }
 }
