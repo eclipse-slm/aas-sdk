@@ -1,0 +1,265 @@
+package org.eclipse.slm.aas.server.core.handler;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import org.eclipse.digitaltwin.aas4j.v3.model.Environment;
+import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
+import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElement;
+import org.eclipse.slm.aas.core.id.IdEncoder;
+import org.eclipse.slm.aas.core.json.AasJson;
+import org.eclipse.slm.aas.core.version.ApiVersion;
+import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
+import org.eclipse.slm.aas.server.core.error.ErrorResponses;
+import org.eclipse.slm.aas.server.core.http.AasRequest;
+import org.eclipse.slm.aas.server.core.http.AasResponse;
+import org.eclipse.slm.aas.server.core.testing.TestProviders;
+import org.eclipse.slm.aas.server.core.testing.TestSubmodels;
+import org.junit.jupiter.api.Test;
+
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.security.Principal;
+import java.time.Clock;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class AasEndpointHandlerTest {
+
+    private static final String NAMEPLATE = IdEncoder.encode("urn:test:sm:nameplate");
+
+    private final TestProviders.Fixed provider = new TestProviders.Fixed(TestSubmodels.nameplate(),
+            TestSubmodels.plain("urn:test:sm:other", "Other", "urn:test:sem:other"));
+    private final AasEndpointHandler handler = handler(ApiVersion.V3_2, provider);
+
+    private static AasEndpointHandler handler(ApiVersion version, org.eclipse.slm.aas.server.core.provider.SubmodelProvider... providers) {
+        var endpoint = AasEndpoint.builder("/api/{tenant}").apiVersion(version).submodels(providers).build();
+        return new AasEndpointHandler(endpoint, new ErrorResponses(Clock.systemUTC(), () -> "corr-42"));
+    }
+
+    private AasResponse get(String pathAndQuery) {
+        return handler.handle(AasRequest.of("GET", "/api/t1" + pathAndQuery));
+    }
+
+    private static JsonNode json(AasResponse response) {
+        try {
+            return AasJson.mapper().readTree(response.bodyBytes());
+        } catch (java.io.IOException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    private static String text(AasResponse response) {
+        return new String(response.bodyBytes(), StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void matchesOnlyTheApiRootsBelowTheBasePath() {
+        assertThat(handler.matches("/api/t1/submodels")).isTrue();
+        assertThat(handler.matches("/api/t1/submodels/" + NAMEPLATE + "/submodel-elements/A%5B0%5D")).isTrue();
+        assertThat(handler.matches("/api/t1/description")).isTrue();
+        assertThat(handler.matches("/api/t1/serialization")).isTrue();
+        assertThat(handler.matches("/api/t1/shells")).isFalse();
+        assertThat(handler.matches("/api/t1/health")).isFalse();
+        assertThat(handler.matches("/api/t1")).isFalse();
+        assertThat(handler.matches("/other/submodels")).isFalse();
+        assertThat(handler.matches("/api/t1//submodels")).isFalse();
+    }
+
+    @Test
+    void descriptionAnnouncesTheReadProfile() {
+        var response = get("/description");
+
+        assertThat(response.status()).isEqualTo(200);
+        assertThat(response.header("Content-Type")).contains("application/json");
+        assertThat(text(response)).isEqualTo("{\"profiles\":"
+                + "[\"https://admin-shell.io/aas/API/3/2/SubmodelRepositoryServiceSpecification/SSP-002\"]}");
+    }
+
+    @Test
+    void servesTheSubmodelInAllRepresentations() throws Exception {
+        var full = AasJson.mapper().readValue(get("/submodels/" + NAMEPLATE + "?extent=withBlobValue").bodyBytes(),
+                Submodel.class);
+        assertThat(full).isEqualTo(TestSubmodels.nameplate());
+
+        assertThat(json(get("/submodels/" + NAMEPLATE)).get("modelType").asText()).isEqualTo("Submodel");
+        assertThat(json(get("/submodels/" + NAMEPLATE + "/$metadata")).has("submodelElements")).isFalse();
+        var value = json(get("/submodels/" + NAMEPLATE + "/$value"));
+        assertThat(value.get("Temperature").decimalValue()).isEqualByComparingTo("21.5");
+        assertThat(value.get("Nameplate").get("Address").get("City").asText()).isEqualTo("Berlin");
+        assertThat(value.has("Reset")).isFalse();
+        assertThat(value.get("Image").has("value")).isFalse();
+        assertThat(text(get("/submodels/" + NAMEPLATE + "/$reference")))
+                .isEqualTo("{\"type\":\"ModelReference\",\"keys\":[{\"type\":\"Submodel\","
+                        + "\"value\":\"urn:test:sm:nameplate\"}]}");
+        assertThat(text(get("/submodels/" + NAMEPLATE + "/$path?level=core")))
+                .isEqualTo("[\"Temperature\",\"Name\",\"Limits\",\"Nameplate\",\"Readings\",\"Device\",\"Image\","
+                        + "\"Reset\"]");
+        var core = json(get("/submodels/" + NAMEPLATE + "?level=core"));
+        assertThat(core.get("submodelElements").get(3).has("value")).isFalse();
+    }
+
+    @Test
+    void listsSubmodelsWithFiltersAndPaging() {
+        var first = json(get("/submodels?limit=1"));
+        assertThat(first.get("result")).hasSize(1);
+        assertThat(first.get("result").get(0).get("modelType").asText()).isEqualTo("Submodel");
+        var cursor = first.get("paging_metadata").get("cursor").asText();
+        var second = json(get("/submodels?limit=1&cursor=" + cursor));
+        assertThat(second.get("result").get(0).get("id").asText()).isEqualTo("urn:test:sm:other");
+        assertThat(second.get("paging_metadata").has("cursor")).isFalse();
+
+        var filtered = json(get("/submodels/$reference?semanticId=" + IdEncoder.encode("urn:test:sem:other")));
+        assertThat(filtered.get("result")).hasSize(1);
+        assertThat(filtered.get("result").get(0).get("keys").get(0).get("value").asText())
+                .isEqualTo("urn:test:sm:other");
+        assertThat(json(get("/submodels/$metadata?idShort=Nameplate")).get("result").get(0).has("submodelElements"))
+                .isFalse();
+        assertThat(json(get("/submodels/$value")).get("result").isArray()).isTrue();
+        assertThat(json(get("/submodels/$path?idShort=Nameplate&level=core")).get("result")).hasSize(8);
+    }
+
+    @Test
+    void listsElementsWithOffsetPagingInAllRepresentations() {
+        var base = "/submodels/" + NAMEPLATE + "/submodel-elements";
+        var first = json(get(base + "?limit=3"));
+        assertThat(first.get("result")).extracting(n -> n.get("idShort").asText())
+                .containsExactly("Temperature", "Name", "Limits");
+        assertThat(first.get("result").get(0).get("modelType").asText()).isEqualTo("Property");
+        var next = json(get(base + "?limit=3&cursor=" + first.get("paging_metadata").get("cursor").asText()));
+        assertThat(next.get("result")).extracting(n -> n.get("idShort").asText())
+                .containsExactly("Nameplate", "Readings", "Device");
+
+        var values = json(get(base + "/$value?limit=2"));
+        assertThat(values.get("result").get("Name").isArray()).isTrue();
+        assertThat(values.get("paging_metadata").get("cursor").asText()).isNotBlank();
+        assertThat(json(get(base + "/$metadata")).get("result").get(0).has("value")).isFalse();
+        assertThat(json(get(base + "/$reference?limit=1")).get("result").get(0).get("keys")).hasSize(2);
+        assertThat(json(get(base + "/$path?limit=4&level=core")).get("result")).extracting(JsonNode::asText)
+                .containsExactly("Temperature", "Name", "Limits", "Nameplate", "Nameplate.Serial",
+                        "Nameplate.Address");
+    }
+
+    @Test
+    void servesElementsByPathInAllRepresentations() throws Exception {
+        var base = "/submodels/" + NAMEPLATE + "/submodel-elements/";
+        var city = AasJson.mapper().readValue(get(base + "Nameplate.Address.City").bodyBytes(), SubmodelElement.class);
+        assertThat(city.getIdShort()).isEqualTo("City");
+        assertThat(text(get(base + "Readings%5B1%5D/$value"))).isEqualTo("2");
+        assertThat(text(get(base + "Nameplate/$value"))).isEqualTo("{\"Serial\":\"SN-1\",\"Address\":{\"City\":\"Berlin\"}}");
+        assertThat(json(get(base + "Temperature/$metadata")).has("value")).isFalse();
+        assertThat(json(get(base + "Readings%5B1%5D/$reference")).get("keys")).hasSize(3);
+        assertThat(text(get(base + "Nameplate/$path?level=core")))
+                .isEqualTo("[\"Nameplate\",\"Nameplate.Serial\",\"Nameplate.Address\"]");
+        assertThat(json(get(base + "Nameplate?level=core")).get("value").get(1).has("value")).isFalse();
+    }
+
+    @Test
+    void answersErrorsWithResultBodies() {
+        assertThat(get("/submodels/" + IdEncoder.encode("urn:missing")).status()).isEqualTo(404);
+        assertThat(get("/submodels/" + NAMEPLATE + "/submodel-elements/Missing").status()).isEqualTo(404);
+        assertThat(get("/submodels/not+base64").status()).isEqualTo(400);
+        assertThat(get("/submodels/" + NAMEPLATE + "/submodel-elements/a%20b").status()).isEqualTo(400);
+        assertThat(get("/submodels/" + NAMEPLATE + "/$metadata?level=core").status()).isEqualTo(400);
+        assertThat(get("/submodels/" + NAMEPLATE + "/$reference?level=core").status()).isEqualTo(400);
+        assertThat(get("/submodels?limit=0").status()).isEqualTo(400);
+        assertThat(get("/submodels?cursor=nonsense").status()).isEqualTo(400);
+        assertThat(get("/submodels/" + NAMEPLATE + "/submodel-elements/Reset/$value").status()).isEqualTo(400);
+        assertThat(get("/submodels/" + NAMEPLATE + "/other").status()).isEqualTo(404);
+        var notFound = json(get("/submodels/" + IdEncoder.encode("urn:missing")));
+        assertThat(notFound.get("messages").get(0).get("text").asText()).isEqualTo("Submodel 'urn:missing' not found");
+        assertThat(notFound.get("messages").get(0).get("code").asText()).isEqualTo("404");
+    }
+
+    @Test
+    void writesInvocationAndAttachmentsAreNotImplementedAndOtherMethodsNotAllowed() {
+        var element = "/api/t1/submodels/" + NAMEPLATE + "/submodel-elements/Reset";
+        assertThat(handler.handle(AasRequest.of("POST", "/api/t1/submodels")).status()).isEqualTo(501);
+        assertThat(handler.handle(AasRequest.of("PUT", "/api/t1/submodels/" + NAMEPLATE)).status()).isEqualTo(501);
+        assertThat(handler.handle(AasRequest.of("PATCH", element + "/$value")).status()).isEqualTo(501);
+        assertThat(handler.handle(AasRequest.of("POST", element + "/invoke")).status()).isEqualTo(501);
+        assertThat(handler.handle(AasRequest.of("GET", element + "/attachment")).status()).isEqualTo(501);
+        assertThat(get("/submodels/" + IdEncoder.encode("urn:x") + "/$history").status()).isEqualTo(501);
+        assertThat(get("/submodels/" + NAMEPLATE + "?date=2026-01-01T00:00:00Z").status()).isEqualTo(501);
+        var notAllowed = handler.handle(AasRequest.of("DELETE", "/api/t1/submodels"));
+        assertThat(notAllowed.status()).isEqualTo(405);
+        assertThat(notAllowed.header("Allow")).contains("GET, POST");
+        assertThat(json(handler.handle(AasRequest.of("POST", "/api/t1/submodels"))).get("messages").get(0)
+                .get("text").asText()).isEqualTo("POST /submodels is not implemented by this server");
+    }
+
+    @Test
+    void laterVersionRoutesAreUnknownOnV30() {
+        var v30 = handler(ApiVersion.V3_0, provider);
+
+        assertThat(v30.handle(AasRequest.of("GET", "/api/t1/submodels/" + NAMEPLATE + "/$history")).status())
+                .isEqualTo(404);
+        assertThat(v30.handle(AasRequest.of("GET", "/api/t1/submodels/" + NAMEPLATE + "?date=x")).status())
+                .isEqualTo(200);
+    }
+
+    @Test
+    void providerFailuresBecome500WithCorrelationId() {
+        var failing = handler(ApiVersion.V3_2, new TestProviders.Failing(new IllegalStateException("secret")));
+
+        var response = failing.handle(AasRequest.of("GET", "/api/t1/submodels/" + IdEncoder.encode("urn:test:failing:1")));
+
+        assertThat(response.status()).isEqualTo(500);
+        assertThat(json(response).get("messages").get(0).get("correlationId").asText()).isEqualTo("corr-42");
+        assertThat(text(response)).doesNotContain("secret");
+    }
+
+    @Test
+    void providersGetPathVariablesCallerAndExternalBaseUrl() {
+        Principal alice = () -> "alice";
+        var request = AasRequest.of("GET", "/api/t%C3%BC1/submodels/" + NAMEPLATE)
+                .withBaseUrl(URI.create("https://example.com/app"))
+                .withCaller(alice, "token-1");
+
+        assertThat(handler.handle(request).status()).isEqualTo(200);
+
+        var ctx = provider.contexts.getLast();
+        assertThat(ctx.apiVersion()).isEqualTo(ApiVersion.V3_2);
+        assertThat(ctx.pathVariables()).isEqualTo(Map.of("tenant", "tü1"));
+        assertThat(ctx.principal()).contains(alice);
+        assertThat(ctx.bearerToken()).contains("token-1");
+        assertThat(ctx.externalBaseUrl()).isEqualTo(URI.create("https://example.com/app"));
+    }
+
+    @Test
+    void configuredExternalBaseUrlWinsOverTheRequest() {
+        var endpoint = AasEndpoint.builder("/api/{tenant}").submodels(provider)
+                .externalBaseUrl(URI.create("https://public.example.com/slm")).build();
+
+        new AasEndpointHandler(endpoint).handle(AasRequest.of("GET", "/api/t1/submodels/" + NAMEPLATE)
+                .withBaseUrl(URI.create("http://internal:8080")));
+
+        assertThat(provider.contexts.getLast().externalBaseUrl()).isEqualTo(URI.create("https://public.example.com/slm"));
+    }
+
+    @Test
+    void serializationReturnsTheJsonEnvironmentOfTheRequestedSubmodels() throws Exception {
+        var response = get("/serialization?submodelIds=" + NAMEPLATE + "&includeConceptDescriptions=false");
+
+        assertThat(response.status()).isEqualTo(200);
+        var environment = AasJson.mapper().readValue(response.bodyBytes(), Environment.class);
+        assertThat(environment.getSubmodels()).extracting(Submodel::getId).containsExactly("urn:test:sm:nameplate");
+        assertThat(AasJson.mapper().readValue(get("/serialization").bodyBytes(), Environment.class).getSubmodels())
+                .hasSize(2);
+        assertThat(get("/serialization?aasIds=" + IdEncoder.encode("urn:shell")).status()).isEqualTo(404);
+        assertThat(handler.handle(AasRequest.of("GET", "/api/t1/serialization")
+                .withHeader("Accept", "application/asset-administration-shell-package+xml")).status()).isEqualTo(501);
+        assertThat(handler.handle(AasRequest.of("GET", "/api/t1/serialization")
+                .withHeader("Accept", "application/json, text/plain")).status()).isEqualTo(200);
+        assertThat(get("/serialization?includeConceptDescriptions=yes").status()).isEqualTo(400);
+    }
+
+    @Test
+    void responsesNeverExposeProviderObjectsForModification() {
+        get("/submodels/" + NAMEPLATE + "?level=core");
+        get("/submodels/" + NAMEPLATE + "/$metadata");
+
+        assertThat(provider.getSubmodel("urn:test:sm:nameplate", null).orElseThrow())
+                .isEqualTo(TestSubmodels.nameplate());
+    }
+}

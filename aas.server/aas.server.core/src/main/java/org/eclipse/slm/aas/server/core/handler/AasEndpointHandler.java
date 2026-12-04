@@ -1,0 +1,98 @@
+package org.eclipse.slm.aas.server.core.handler;
+
+import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
+import org.eclipse.slm.aas.server.core.error.AasServerException;
+import org.eclipse.slm.aas.server.core.error.ErrorResponses;
+import org.eclipse.slm.aas.server.core.error.MethodNotAllowedException;
+import org.eclipse.slm.aas.server.core.error.NotFoundException;
+import org.eclipse.slm.aas.server.core.error.NotImplementedException;
+import org.eclipse.slm.aas.server.core.http.AasRequest;
+import org.eclipse.slm.aas.server.core.http.AasResponse;
+import org.eclipse.slm.aas.server.core.provider.RequestContext;
+import org.eclipse.slm.aas.server.core.routing.RouteParser;
+import org.eclipse.slm.aas.server.core.routing.SubmodelLister;
+import org.eclipse.slm.aas.server.core.routing.SubmodelResolver;
+
+import java.util.Objects;
+
+/**
+ * Serves one {@link AasEndpoint} for any adapter: {@link #matches(String)} tells the adapter which requests belong
+ * to the endpoint, {@link #handle(AasRequest)} answers them. Never throws: every error becomes a response with a
+ * specification {@code Result} body (400, 404, 405, 501, or 500 with a correlation id). Thread-safe.
+ */
+public final class AasEndpointHandler {
+
+    private final AasEndpoint endpoint;
+    private final RouteParser parser;
+    private final SubmodelReads submodelReads;
+    private final ServiceReads serviceReads;
+    private final ErrorResponses errors;
+
+    /** A handler with the system clock and random correlation ids for 500 responses. */
+    public AasEndpointHandler(AasEndpoint endpoint) {
+        this(endpoint, new ErrorResponses());
+    }
+
+    /** For tests: with a fixed clock and correlation ids. */
+    public AasEndpointHandler(AasEndpoint endpoint, ErrorResponses errors) {
+        this.endpoint = Objects.requireNonNull(endpoint, "endpoint");
+        this.errors = Objects.requireNonNull(errors, "errors");
+        this.parser = new RouteParser(endpoint.apiVersion());
+        var resolver = new SubmodelResolver(endpoint.submodelProviders());
+        var lister = new SubmodelLister(endpoint.submodelProviders(), endpoint.listErrorPolicy());
+        this.submodelReads = new SubmodelReads(endpoint.apiVersion(), resolver, lister);
+        this.serviceReads = new ServiceReads(endpoint, resolver, lister);
+    }
+
+    /** The endpoint this handler serves. */
+    public AasEndpoint endpoint() {
+        return endpoint;
+    }
+
+    /**
+     * Whether a request path belongs to this endpoint: it starts with the base path, followed by one of the API
+     * roots this endpoint serves ({@code submodels}, {@code description}, {@code serialization}, {@code query}).
+     * Other paths, including other paths below the base path, are left to the application.
+     *
+     * @param rawPath the percent-encoded path within the application
+     */
+    public boolean matches(String rawPath) {
+        var segments = PathSegments.decode(rawPath);
+        if (segments.isEmpty()) {
+            return false;
+        }
+        var match = endpoint.basePath().match(segments.get());
+        return match.isPresent() && segments.get().size() > match.get().consumed()
+                && RouteParser.isApiRoot(segments.get().get(match.get().consumed()));
+    }
+
+    /** Answers a request; never throws. */
+    public AasResponse handle(AasRequest request) {
+        try {
+            var notFound = new NotFoundException("No AAS API resource at '" + request.rawPath() + "'");
+            var segments = PathSegments.decode(request.rawPath()).orElseThrow(() -> notFound);
+            var match = endpoint.basePath().match(segments).orElseThrow(() -> notFound);
+            var route = parser.parse(segments.subList(match.consumed(), segments.size()))
+                    .orElseThrow(() -> notFound);
+            switch (route.disposition(request.method())) {
+                case NOT_ALLOWED -> throw new MethodNotAllowedException(request.method(), route.methods());
+                case NOT_IMPLEMENTED -> throw new NotImplementedException(route.describe(request.method())
+                        + " is not implemented by this server");
+                case SERVE -> {
+                }
+            }
+            var query = QueryParameters.parse(request.rawQuery());
+            var ctx = new RequestContext(endpoint.apiVersion(), endpoint.externalBaseUrl().orElse(request.baseUrl()),
+                    match.variables(), request.principal(), request.bearerToken());
+            return switch (route.kind()) {
+                case DESCRIPTION -> serviceReads.description();
+                case SERIALIZATION -> serviceReads.serialization(query, request.header("Accept"), ctx);
+                default -> submodelReads.read(route, query, ctx);
+            };
+        } catch (AasServerException e) {
+            return errors.of(e);
+        } catch (RuntimeException e) {
+            return errors.internalError(e);
+        }
+    }
+}
