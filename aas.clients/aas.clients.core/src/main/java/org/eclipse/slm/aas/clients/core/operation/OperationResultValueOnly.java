@@ -2,8 +2,8 @@ package org.eclipse.slm.aas.clients.core.operation;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import org.eclipse.slm.aas.clients.core.async.ExecutionState;
-import org.eclipse.slm.aas.clients.core.error.Message;
+import org.eclipse.slm.aas.core.async.ExecutionState;
+import org.eclipse.slm.aas.core.error.Message;
 import org.eclipse.slm.aas.clients.core.valueonly.ValueOnly;
 import org.eclipse.slm.aas.clients.core.valueonly.ValueOnlyMapper;
 

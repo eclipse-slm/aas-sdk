@@ -1,7 +1,7 @@
 package org.eclipse.slm.aas.clients.shellservice;
 
-import org.eclipse.slm.aas.clients.core.profile.ProfileUri;
-import org.eclipse.slm.aas.clients.core.version.ApiVersion;
+import org.eclipse.slm.aas.core.profile.ProfileUri;
+import org.eclipse.slm.aas.core.version.ApiVersion;
 import org.eclipse.slm.aas.clients.submodelservice.SubmodelServiceProfile;
 import org.junit.jupiter.api.Test;
 

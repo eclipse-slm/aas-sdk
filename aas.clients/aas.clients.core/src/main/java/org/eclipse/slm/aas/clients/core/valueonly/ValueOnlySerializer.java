@@ -20,7 +20,7 @@ import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElement;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElementCollection;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElementList;
 import org.eclipse.slm.aas.clients.core.http.AasJson;
-import org.eclipse.slm.aas.clients.core.version.ApiVersion;
+import org.eclipse.slm.aas.core.version.ApiVersion;
 
 import java.util.ArrayList;
 import java.util.Base64;

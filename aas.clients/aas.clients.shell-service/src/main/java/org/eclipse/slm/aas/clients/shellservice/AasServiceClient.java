@@ -3,7 +3,7 @@ package org.eclipse.slm.aas.clients.shellservice;
 import org.eclipse.digitaltwin.aas4j.v3.model.AssetAdministrationShell;
 import org.eclipse.digitaltwin.aas4j.v3.model.AssetInformation;
 import org.eclipse.digitaltwin.aas4j.v3.model.Reference;
-import org.eclipse.slm.aas.clients.core.attachment.Attachment;
+import org.eclipse.slm.aas.core.attachment.Attachment;
 import org.eclipse.slm.aas.clients.core.client.AbstractAasClient;
 import org.eclipse.slm.aas.clients.core.client.AbstractAasClientBuilder;
 import org.eclipse.slm.aas.clients.core.error.AasClientException;
@@ -19,7 +19,7 @@ import org.eclipse.slm.aas.clients.core.paging.Pages;
 import org.eclipse.slm.aas.clients.core.profile.ActiveProfiles;
 import org.eclipse.slm.aas.clients.core.profile.OperationNotSupportedByProfileException;
 import org.eclipse.slm.aas.clients.core.serialization.SerializationApi;
-import org.eclipse.slm.aas.clients.core.serialization.SerializationFormat;
+import org.eclipse.slm.aas.core.serialization.SerializationFormat;
 import org.eclipse.slm.aas.clients.submodelservice.SubmodelServiceClient;
 
 import java.util.List;

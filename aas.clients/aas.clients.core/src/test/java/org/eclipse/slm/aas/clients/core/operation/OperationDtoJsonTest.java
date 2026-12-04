@@ -7,7 +7,7 @@ import org.eclipse.digitaltwin.aas4j.v3.model.Property;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultOperationRequest;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultOperationVariable;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultProperty;
-import org.eclipse.slm.aas.clients.core.async.ExecutionState;
+import org.eclipse.slm.aas.core.async.ExecutionState;
 import org.eclipse.slm.aas.clients.core.http.AasJson;
 import org.eclipse.slm.aas.clients.core.valueonly.ValueNode;
 import org.eclipse.slm.aas.clients.core.valueonly.ValueOnly;

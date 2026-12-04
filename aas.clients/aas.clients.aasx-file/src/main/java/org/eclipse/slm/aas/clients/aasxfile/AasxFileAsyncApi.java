@@ -3,7 +3,7 @@ package org.eclipse.slm.aas.clients.aasxfile;
 import feign.Param;
 import feign.RequestLine;
 import feign.Response;
-import org.eclipse.slm.aas.clients.core.async.BaseOperationResult;
+import org.eclipse.slm.aas.core.async.BaseOperationResult;
 
 /**
  * Status and result of asynchronous uploads (V3.2, SSP-002). Created with redirects disabled, because the status

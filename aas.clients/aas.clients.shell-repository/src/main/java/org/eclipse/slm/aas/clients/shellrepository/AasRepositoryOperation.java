@@ -1,7 +1,7 @@
 package org.eclipse.slm.aas.clients.shellrepository;
 
-import org.eclipse.slm.aas.clients.core.profile.ServiceOperation;
-import org.eclipse.slm.aas.clients.core.version.ApiVersion;
+import org.eclipse.slm.aas.core.profile.ServiceOperation;
+import org.eclipse.slm.aas.core.version.ApiVersion;
 import org.eclipse.slm.aas.clients.shellservice.AasServiceOperation;
 import org.eclipse.slm.aas.clients.submodelservice.SubmodelServiceOperation;
 

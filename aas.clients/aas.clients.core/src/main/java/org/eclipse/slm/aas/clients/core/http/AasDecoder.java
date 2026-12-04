@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import feign.Response;
 import feign.codec.Decoder;
 import feign.jackson.JacksonDecoder;
-import org.eclipse.slm.aas.clients.core.attachment.Attachment;
+import org.eclipse.slm.aas.core.attachment.Attachment;
 import org.eclipse.slm.aas.clients.core.valueonly.ValueOnly;
 import org.eclipse.slm.aas.clients.core.valueonly.ValueOnlyJackson;
 

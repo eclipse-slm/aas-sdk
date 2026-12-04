@@ -1,5 +1,7 @@
 package org.eclipse.slm.aas.clients.core.async;
 
+import org.eclipse.slm.aas.core.async.BaseOperationResult;
+import org.eclipse.slm.aas.core.async.ExecutionState;
 import org.eclipse.slm.aas.clients.core.error.BadRequestException;
 import org.eclipse.slm.aas.clients.core.error.NotFoundException;
 import org.junit.jupiter.api.Test;

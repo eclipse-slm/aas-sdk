@@ -5,7 +5,7 @@ import org.eclipse.slm.aas.clients.core.paging.PageRequest;
 import org.eclipse.slm.aas.clients.core.profile.OperationNotSupportedByProfileException;
 import org.eclipse.slm.aas.clients.core.query.AasQuery;
 import org.eclipse.slm.aas.clients.core.valueonly.ValueOnly;
-import org.eclipse.slm.aas.clients.core.version.ApiVersion;
+import org.eclipse.slm.aas.core.version.ApiVersion;
 import org.eclipse.slm.aas.clients.submodelservice.SubmodelServiceOperation;
 import org.eclipse.slm.aas.clients.submodelservice.SubmodelServiceProfile;
 import org.eclipse.slm.aas.clients.submodelservice.SubmodelSuperpathProfile;

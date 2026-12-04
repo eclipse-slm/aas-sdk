@@ -1,13 +1,13 @@
 package org.eclipse.slm.aas.clients.core.client;
 
 import org.eclipse.slm.aas.clients.core.description.DescriptionClient;
-import org.eclipse.slm.aas.clients.core.description.ServiceDescription;
+import org.eclipse.slm.aas.core.description.ServiceDescription;
 import org.eclipse.slm.aas.clients.core.http.AasClientConfig;
 import org.eclipse.slm.aas.clients.core.profile.ActiveProfiles;
 import org.eclipse.slm.aas.clients.core.profile.ProfileResolver;
-import org.eclipse.slm.aas.clients.core.profile.ServiceOperation;
-import org.eclipse.slm.aas.clients.core.profile.ServiceProfile;
-import org.eclipse.slm.aas.clients.core.version.ApiVersion;
+import org.eclipse.slm.aas.core.profile.ServiceOperation;
+import org.eclipse.slm.aas.core.profile.ServiceProfile;
+import org.eclipse.slm.aas.core.version.ApiVersion;
 
 import java.util.List;
 import java.util.Objects;

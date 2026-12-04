@@ -1,5 +1,7 @@
 package org.eclipse.slm.aas.clients.core.error;
 
+import org.eclipse.slm.aas.core.error.Result;
+import org.eclipse.slm.aas.core.error.Message;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import feign.Response;
 import feign.codec.ErrorDecoder;

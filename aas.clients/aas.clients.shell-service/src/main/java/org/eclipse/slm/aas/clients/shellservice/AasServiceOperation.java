@@ -1,6 +1,6 @@
 package org.eclipse.slm.aas.clients.shellservice;
 
-import org.eclipse.slm.aas.clients.core.profile.ServiceOperation;
+import org.eclipse.slm.aas.core.profile.ServiceOperation;
 
 import java.util.Collections;
 import java.util.EnumSet;

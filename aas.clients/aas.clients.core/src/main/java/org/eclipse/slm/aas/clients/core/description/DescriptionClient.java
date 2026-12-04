@@ -1,5 +1,6 @@
 package org.eclipse.slm.aas.clients.core.description;
 
+import org.eclipse.slm.aas.core.description.ServiceDescription;
 import org.eclipse.slm.aas.clients.core.http.AasClientConfig;
 import org.eclipse.slm.aas.clients.core.http.AasFeignClientFactory;
 

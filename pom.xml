@@ -53,6 +53,7 @@
     </ciManagement>
 
     <modules>
+        <module>aas.core</module>
         <module>aas.clients</module>
         <module>aas.model</module>
         <module>aas.repositories</module>

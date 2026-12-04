@@ -1,6 +1,7 @@
 package org.eclipse.slm.aas.clients.core.profile;
 
-import org.eclipse.slm.aas.clients.core.version.ApiVersion;
+import org.eclipse.slm.aas.core.profile.ServiceOperation;
+import org.eclipse.slm.aas.core.version.ApiVersion;
 
 public enum TestOperation implements ServiceOperation {
     READ(ApiVersion.V3_0),

@@ -1,7 +1,7 @@
 package org.eclipse.slm.aas.clients.shellrepository;
 
-import org.eclipse.slm.aas.clients.core.profile.ServiceProfile;
-import org.eclipse.slm.aas.clients.core.version.ApiVersion;
+import org.eclipse.slm.aas.core.profile.ServiceProfile;
+import org.eclipse.slm.aas.core.version.ApiVersion;
 import org.eclipse.slm.aas.clients.shellservice.AasServiceOperation;
 import org.eclipse.slm.aas.clients.shellservice.AasServiceProfile;
 import org.eclipse.slm.aas.clients.shellservice.AasSuperpathProfile;

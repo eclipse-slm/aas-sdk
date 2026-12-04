@@ -2,7 +2,7 @@ package org.eclipse.slm.aas.clients.core.http;
 
 import org.eclipse.slm.aas.clients.core.auth.AuthRequestInterceptor;
 import org.eclipse.slm.aas.clients.core.profile.ProfileSelection;
-import org.eclipse.slm.aas.clients.core.version.ApiVersion;
+import org.eclipse.slm.aas.core.version.ApiVersion;
 
 import java.time.Duration;
 

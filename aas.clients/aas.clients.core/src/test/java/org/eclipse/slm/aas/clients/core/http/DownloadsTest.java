@@ -6,7 +6,7 @@ import feign.Client;
 import feign.Request;
 import feign.Response;
 import org.apache.hc.core5.util.Timeout;
-import org.eclipse.slm.aas.clients.core.attachment.AttachmentInfo;
+import org.eclipse.slm.aas.core.attachment.AttachmentInfo;
 import org.eclipse.slm.aas.clients.core.error.NotFoundException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;

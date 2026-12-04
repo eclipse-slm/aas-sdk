@@ -1,11 +1,11 @@
 package org.eclipse.slm.aas.clients.shellrepository;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
-import org.eclipse.slm.aas.clients.core.attachment.Attachment;
+import org.eclipse.slm.aas.core.attachment.Attachment;
 import org.eclipse.slm.aas.clients.core.paging.PageRequest;
 import org.eclipse.slm.aas.clients.core.profile.OperationNotSupportedByProfileException;
 import org.eclipse.slm.aas.clients.core.valueonly.ValueOnly;
-import org.eclipse.slm.aas.clients.core.version.ApiVersion;
+import org.eclipse.slm.aas.core.version.ApiVersion;
 import org.eclipse.slm.aas.clients.shellservice.AasServiceOperation;
 import org.eclipse.slm.aas.clients.shellservice.AasServiceProfile;
 import org.eclipse.slm.aas.clients.submodelservice.SubmodelServiceOperation;

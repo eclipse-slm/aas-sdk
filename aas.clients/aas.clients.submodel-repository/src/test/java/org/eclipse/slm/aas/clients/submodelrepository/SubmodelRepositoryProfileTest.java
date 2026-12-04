@@ -1,6 +1,6 @@
 package org.eclipse.slm.aas.clients.submodelrepository;
 
-import org.eclipse.slm.aas.clients.core.version.ApiVersion;
+import org.eclipse.slm.aas.core.version.ApiVersion;
 import org.eclipse.slm.aas.clients.submodelservice.SubmodelServiceOperation;
 import org.eclipse.slm.aas.clients.submodelservice.SubmodelServiceProfile;
 import org.eclipse.slm.aas.clients.submodelservice.SubmodelSuperpathProfile;

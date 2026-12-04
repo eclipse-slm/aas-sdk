@@ -1,6 +1,7 @@
 package org.eclipse.slm.aas.clients.core.profile;
 
-import org.eclipse.slm.aas.clients.core.version.ApiVersion;
+import org.eclipse.slm.aas.core.profile.ServiceProfile;
+import org.eclipse.slm.aas.core.version.ApiVersion;
 
 import java.util.Set;
 

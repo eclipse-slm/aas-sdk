@@ -10,7 +10,7 @@ import org.eclipse.slm.aas.clients.core.profile.ProfileDetectionException;
 import org.eclipse.slm.aas.clients.core.profile.ProfileSelection;
 import org.eclipse.slm.aas.clients.core.profile.TestOperation;
 import org.eclipse.slm.aas.clients.core.profile.TestProfile;
-import org.eclipse.slm.aas.clients.core.version.ApiVersion;
+import org.eclipse.slm.aas.core.version.ApiVersion;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 

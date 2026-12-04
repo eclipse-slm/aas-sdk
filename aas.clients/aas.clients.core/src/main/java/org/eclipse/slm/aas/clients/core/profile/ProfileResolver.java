@@ -1,7 +1,9 @@
 package org.eclipse.slm.aas.clients.core.profile;
 
-import org.eclipse.slm.aas.clients.core.description.ServiceDescription;
-import org.eclipse.slm.aas.clients.core.version.ApiVersion;
+import org.eclipse.slm.aas.core.profile.ServiceProfile;
+import org.eclipse.slm.aas.core.profile.ProfileUri;
+import org.eclipse.slm.aas.core.description.ServiceDescription;
+import org.eclipse.slm.aas.core.version.ApiVersion;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

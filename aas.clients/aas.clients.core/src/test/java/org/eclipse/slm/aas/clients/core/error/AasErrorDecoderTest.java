@@ -1,5 +1,6 @@
 package org.eclipse.slm.aas.clients.core.error;
 
+import org.eclipse.slm.aas.core.error.Message;
 import org.eclipse.slm.aas.clients.core.http.AasJson;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;

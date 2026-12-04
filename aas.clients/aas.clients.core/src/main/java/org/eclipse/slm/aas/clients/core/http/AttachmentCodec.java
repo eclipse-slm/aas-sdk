@@ -4,7 +4,7 @@ import feign.Response;
 import feign.codec.Encoder;
 import feign.form.FormData;
 import feign.form.FormEncoder;
-import org.eclipse.slm.aas.clients.core.attachment.Attachment;
+import org.eclipse.slm.aas.core.attachment.Attachment;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;

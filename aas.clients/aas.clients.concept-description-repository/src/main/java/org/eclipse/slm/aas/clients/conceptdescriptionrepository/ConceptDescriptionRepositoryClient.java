@@ -2,7 +2,7 @@ package org.eclipse.slm.aas.clients.conceptdescriptionrepository;
 
 import org.eclipse.digitaltwin.aas4j.v3.model.ConceptDescription;
 import org.eclipse.digitaltwin.aas4j.v3.model.Reference;
-import org.eclipse.slm.aas.clients.core.attachment.Attachment;
+import org.eclipse.slm.aas.core.attachment.Attachment;
 import org.eclipse.slm.aas.clients.core.client.AbstractAasClient;
 import org.eclipse.slm.aas.clients.core.client.AbstractAasClientBuilder;
 import org.eclipse.slm.aas.clients.core.error.AasClientException;
@@ -18,7 +18,7 @@ import org.eclipse.slm.aas.clients.core.profile.OperationNotSupportedByProfileEx
 import org.eclipse.slm.aas.clients.core.query.AasQuery;
 import org.eclipse.slm.aas.clients.core.query.QueryPage;
 import org.eclipse.slm.aas.clients.core.serialization.SerializationApi;
-import org.eclipse.slm.aas.clients.core.serialization.SerializationFormat;
+import org.eclipse.slm.aas.core.serialization.SerializationFormat;
 
 import java.time.Instant;
 import java.util.List;
