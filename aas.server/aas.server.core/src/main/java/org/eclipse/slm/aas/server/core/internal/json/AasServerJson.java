@@ -80,6 +80,33 @@ public final class AasServerJson {
         return value.toJson().getBytes(java.nio.charset.StandardCharsets.UTF_8);
     }
 
+    /**
+     * Reads AAS JSON, e.g. a {@code SpecificAssetId} or {@code Reference} from a query parameter.
+     *
+     * @throws IllegalArgumentException if the text is not valid JSON of that type
+     */
+    public <T> T read(String json, Class<T> type) {
+        try {
+            return mapper.readerFor(type).readValue(json);
+        } catch (IOException e) {
+            throw new IllegalArgumentException("Not a valid " + type.getSimpleName() + " in AAS JSON", e);
+        }
+    }
+
+    /**
+     * Reads a JSON array of AAS objects.
+     *
+     * @throws IllegalArgumentException if the text is not a valid JSON array of that type
+     */
+    public <T> List<T> readList(String json, Class<T> itemType) {
+        try {
+            return mapper.readerFor(mapper.getTypeFactory().constructCollectionType(List.class, itemType))
+                    .readValue(json);
+        } catch (IOException e) {
+            throw new IllegalArgumentException("Not a valid list of " + itemType.getSimpleName() + " in AAS JSON", e);
+        }
+    }
+
     /** A deep copy of an AAS model object, so that the server never modifies what a provider returned. */
     public <T> T copy(T value, Class<T> declaredType) {
         try {

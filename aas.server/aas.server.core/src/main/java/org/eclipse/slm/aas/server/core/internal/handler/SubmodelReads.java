@@ -47,6 +47,9 @@ import java.util.Optional;
  * {@code date} (submodel history) on {@code GET /submodels/{id}} and {@code $value}, {@code createdFrom} and
  * {@code updatedFrom} on {@code GET /submodels} and its {@code $metadata}, {@code $value}, {@code $reference} and
  * {@code $path} variants. On V3.0 and V3.1 these are not defined and, like every other unknown parameter, ignored.
+ *
+ * <p>The same reads serve the superpaths {@code /shells/{aasId}/submodels/{smId}/…} and {@code /aas/submodels/{smId}/…}
+ * (the caller checks the shell first, see {@code ShellReads.requireReference}); there {@code date} is not defined.
  */
 public final class SubmodelReads {
 
@@ -65,19 +68,15 @@ public final class SubmodelReads {
 
     public AasResponse read(Route route, Map<String, List<String>> query, RequestContext ctx) {
         var modifiers = ModifierRules.parse(route, query, "GET");
-        if (apiVersion.isAtLeast(ApiVersion.V3_2) && route.kind() == RouteKind.SUBMODEL
+        var topLevel = route.scope() == Route.Scope.REPOSITORY;
+        if (apiVersion.isAtLeast(ApiVersion.V3_2) && topLevel && route.kind() == RouteKind.SUBMODEL
                 && (route.representation() == Representation.NORMAL || route.representation() == Representation.VALUE)
                 && query.containsKey("date")) {
             throw new NotImplementedException("The 'date' parameter (submodel history) is not implemented by this"
                     + " server");
         }
-        if (apiVersion.isAtLeast(ApiVersion.V3_2) && route.kind() == RouteKind.SUBMODELS) {
-            for (var parameter : List.of("createdFrom", "updatedFrom")) {
-                if (query.containsKey(parameter)) {
-                    throw new NotImplementedException("The '" + parameter + "' parameter (change tracking) is not"
-                            + " implemented by this server");
-                }
-            }
+        if (route.kind() == RouteKind.SUBMODELS) {
+            QueryFilters.rejectChangeTracking(apiVersion, query);
         }
         return switch (route.kind()) {
             case SUBMODELS -> submodels(route.representation(), modifiers, query, ctx);
@@ -266,7 +265,7 @@ public final class SubmodelReads {
         return new PageRequest(parsed, single(query, "cursor"));
     }
 
-    private static String single(Map<String, List<String>> query, String name) {
+    static String single(Map<String, List<String>> query, String name) {
         var values = query.getOrDefault(name, List.of());
         if (values.size() > 1) {
             throw new BadRequestException("Query parameter '" + name + "' must not be repeated");

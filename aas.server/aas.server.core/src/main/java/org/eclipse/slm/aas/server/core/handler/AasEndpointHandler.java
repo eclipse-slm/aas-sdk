@@ -8,14 +8,22 @@ import org.eclipse.slm.aas.server.core.error.NotImplementedException;
 import org.eclipse.slm.aas.server.core.http.AasRequest;
 import org.eclipse.slm.aas.server.core.http.AasResponse;
 import org.eclipse.slm.aas.server.core.internal.error.ErrorResponses;
+import org.eclipse.slm.aas.server.core.internal.handler.ConceptDescriptionReads;
 import org.eclipse.slm.aas.server.core.internal.handler.PathSegments;
 import org.eclipse.slm.aas.server.core.internal.handler.QueryParameters;
 import org.eclipse.slm.aas.server.core.internal.handler.ServiceReads;
+import org.eclipse.slm.aas.server.core.internal.handler.ShellReads;
 import org.eclipse.slm.aas.server.core.internal.handler.SubmodelReads;
 import org.eclipse.slm.aas.server.core.provider.RequestContext;
+import org.eclipse.slm.aas.server.core.internal.routing.ConceptDescriptionLister;
+import org.eclipse.slm.aas.server.core.internal.routing.ConceptDescriptionResolver;
+import org.eclipse.slm.aas.server.core.internal.routing.ModifierRules;
 import org.eclipse.slm.aas.server.core.internal.routing.Route;
 import org.eclipse.slm.aas.server.core.internal.routing.RouteParser;
+import org.eclipse.slm.aas.server.core.internal.routing.ShellLister;
+import org.eclipse.slm.aas.server.core.internal.routing.ShellResolver;
 import org.eclipse.slm.aas.server.core.internal.routing.SubmodelLister;
+import org.eclipse.slm.aas.server.core.internal.routing.SubmodelReferences;
 import org.eclipse.slm.aas.server.core.internal.routing.SubmodelResolver;
 
 import java.util.HashSet;
@@ -32,6 +40,8 @@ public final class AasEndpointHandler {
     private final AasEndpoint endpoint;
     private final RouteParser parser;
     private final SubmodelReads submodelReads;
+    private final ShellReads shellReads;
+    private final ConceptDescriptionReads conceptDescriptionReads;
     private final ServiceReads serviceReads;
     private final ErrorResponses errors;
 
@@ -45,10 +55,18 @@ public final class AasEndpointHandler {
         this.endpoint = Objects.requireNonNull(endpoint, "endpoint");
         this.errors = Objects.requireNonNull(errors, "errors");
         this.parser = new RouteParser(endpoint.apiVersion(), apis(endpoint));
+        var policy = endpoint.listErrorPolicy();
         var resolver = new SubmodelResolver(endpoint.submodelProviders());
-        var lister = new SubmodelLister(endpoint.submodelProviders(), endpoint.listErrorPolicy());
+        var lister = new SubmodelLister(endpoint.submodelProviders(), policy);
+        var shellLister = new ShellLister(endpoint.shellProviders(), policy);
+        var conceptDescriptionLister = new ConceptDescriptionLister(endpoint.conceptDescriptionProviders(), policy);
         this.submodelReads = new SubmodelReads(endpoint.apiVersion(), resolver, lister);
-        this.serviceReads = new ServiceReads(endpoint, resolver, lister);
+        this.shellReads = new ShellReads(endpoint, new ShellResolver(endpoint.shellProviders()), shellLister,
+                new SubmodelReferences(endpoint.submodelProviders(), policy));
+        this.conceptDescriptionReads = new ConceptDescriptionReads(endpoint.apiVersion(),
+                new ConceptDescriptionResolver(endpoint.conceptDescriptionProviders()), conceptDescriptionLister);
+        this.serviceReads = new ServiceReads(endpoint, shellReads, shellLister, resolver, lister,
+                conceptDescriptionLister);
     }
 
     /** The APIs of the endpoint: those it has providers (or the AAS Service form) for. */
@@ -125,10 +143,14 @@ public final class AasEndpointHandler {
             return switch (route.kind()) {
                 case DESCRIPTION -> serviceReads.description();
                 case SERIALIZATION -> serviceReads.serialization(query, request.header("Accept"), ctx);
+                case SHELLS, SHELL, ASSET_INFORMATION, THUMBNAIL, SUBMODEL_REFS -> shellReads.read(route, query, ctx);
+                case CONCEPT_DESCRIPTIONS, CONCEPT_DESCRIPTION -> conceptDescriptionReads.read(route, query, ctx);
                 default -> {
-                    if (!route.kind().isSubmodelResource() || route.scope() != Route.Scope.REPOSITORY) {
-                        throw new NotImplementedException(route.describe(request.method())
-                                + " is not implemented by this server yet");
+                    if (route.scope() != Route.Scope.REPOSITORY) {
+                        // superpath: invalid modifiers are 400 before the shell is asked, then 404 unless the shell
+                        // exists and references the submodel
+                        ModifierRules.parse(route, query, "GET");
+                        shellReads.requireReference(route, ctx);
                     }
                     yield submodelReads.read(route, query, ctx);
                 }
