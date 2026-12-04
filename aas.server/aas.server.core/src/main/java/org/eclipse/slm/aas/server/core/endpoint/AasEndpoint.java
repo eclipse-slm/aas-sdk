@@ -396,7 +396,8 @@ public final class AasEndpoint {
          * {@code /description}, and {@code shellUrl} and {@code superpathSubmodelUrl} throw
          * {@code IllegalStateException}. The shell providers are still used to resolve the shell of the AAS Service
          * form, so {@code false} requires {@link #aasService}. Submodel providers are unaffected: {@code /submodels}
-         * stays served if any are registered, and {@code /serialization} still lists the shells of the providers.
+         * stays served if any are registered. {@code /serialization} contains only the AAS Service shell of the request
+         * (any other {@code aasIds} value is a 404), plus the listable submodels and concept descriptions as usual.
          */
         public Builder shellRepository(boolean shellRepository) {
             this.shellRepository = shellRepository;

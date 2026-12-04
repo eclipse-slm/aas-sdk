@@ -28,7 +28,8 @@ class AasServiceOnlyEndpointTest {
 
     private final AasEndpointHandler aasOnly = new AasEndpointHandler(
             AasEndpoint.builder("/resources/{resourceId}")
-                    .shells(new TestProviders.FixedShells(TestShells.shell(ROBOT_ID, "Robot", "urn:test:sm:nameplate")))
+                    .shells(new TestProviders.FixedShells(TestShells.shell(ROBOT_ID, "Robot", "urn:test:sm:nameplate"),
+                            TestShells.shell("urn:test:aas:other", "Other", "urn:test:sm:other")))
                     .submodels(new TestProviders.Contributing(Map.of(ROBOT_ID, List.of("urn:test:sm:other")),
                             TestSubmodels.nameplate(),
                             TestSubmodels.plain("urn:test:sm:other", "Other", "urn:test:sem:other")))
@@ -53,5 +54,24 @@ class AasServiceOnlyEndpointTest {
         assertThat(AasJson.mapper().readTree(get("/description").bodyBytes()).get("profiles")).extracting(JsonNode::asText).containsExactly(
                 "https://admin-shell.io/aas/API/3/2/AssetAdministrationShellServiceSpecification/SSP-002",
                 "https://admin-shell.io/aas/API/3/2/SubmodelRepositoryServiceSpecification/SSP-002");
+    }
+
+    @Test
+    void serializationContainsOnlyTheAasServiceShell() throws Exception {
+        var response = get("/serialization");
+
+        assertThat(response.status()).isEqualTo(200);
+        var shells = AasJson.mapper().readTree(response.bodyBytes()).get("assetAdministrationShells");
+        assertThat(shells).extracting(n -> n.get("id").asText()).containsExactly(ROBOT_ID);
+    }
+
+    @Test
+    void serializationAnswersOnlyTheIdOfTheAasServiceShell() throws Exception {
+        var own = get("/serialization?aasIds=" + ROBOT);
+        assertThat(own.status()).isEqualTo(200);
+        assertThat(AasJson.mapper().readTree(own.bodyBytes()).get("assetAdministrationShells")).hasSize(1);
+        assertThat(get("/serialization?aasIds=" + IdEncoder.encode("urn:test:aas:other")).status()).isEqualTo(404);
+        assertThat(get("/serialization?aasIds=" + ROBOT + "&aasIds=" + IdEncoder.encode("urn:test:aas:other"))
+                .status()).isEqualTo(404);
     }
 }

@@ -72,6 +72,10 @@ public final class ServiceReads {
      *   <li>{@code includeConceptDescriptions} (default {@code true}): every listable concept description.</li>
      * </ul>
      *
+     * Without the AAS Repository ({@code shellRepository(false)}) the only shell of the environment is the AAS
+     * Service shell of the request: it is the only one listed, and any other {@code aasIds} value is a 404. Submodels
+     * and concept descriptions are unaffected.
+     *
      * Shells carry their merged submodel references, as in {@code GET /shells/{id}}: a failing
      * {@code submodelIdsOf} fails requests for given ids and follows the list error policy for everything.
      */
@@ -87,14 +91,29 @@ public final class ServiceReads {
         var aasIds = decodeAll(query.getOrDefault("aasIds", List.of()), "aasIds");
         var submodelIds = decodeAll(query.getOrDefault("submodelIds", List.of()), "submodelIds");
         var everything = aasIds.isEmpty() && submodelIds.isEmpty();
+        // Without the AAS Repository only the AAS Service shell of this request is visible: no other shell is listed
+        // or answered, so /resources/A/serialization does not expose the shell of resource B.
+        var serviceShellOnly = !endpoint.servesShellRepository();
+        var serviceShellId = serviceShellOnly ? endpoint.aasServiceShellId(ctx).orElse(null) : null;
         var environmentShells = new ArrayList<AssetAdministrationShell>();
         var submodels = new ArrayList<Submodel>();
         if (everything) {
-            all(request -> shellLister.list(ShellFilter.none(), request, ctx), "shell").forEach(shell ->
-                    environmentShells.add(shells.listedView(shell, ctx)));
+            if (!serviceShellOnly) {
+                all(request -> shellLister.list(ShellFilter.none(), request, ctx), "shell").forEach(shell ->
+                        environmentShells.add(shells.listedView(shell, ctx)));
+            } else if (serviceShellId != null) {
+                try {
+                    environmentShells.add(shells.listedView(shells.shell(serviceShellId, ctx), ctx));
+                } catch (NotFoundException e) {
+                    // the shell of this request does not exist: the environment has no shell
+                }
+            }
             submodels.addAll(all(request -> lister.list(SubmodelFilter.none(), request, ctx), "submodel"));
         } else {
             for (var id : new LinkedHashSet<>(aasIds)) {
+                if (serviceShellOnly && !id.equals(serviceShellId)) {
+                    throw new NotFoundException("Asset Administration Shell '" + id + "' not found");
+                }
                 environmentShells.add(shells.view(shells.shell(id, ctx), ctx));
             }
             for (var id : new LinkedHashSet<>(submodelIds)) {

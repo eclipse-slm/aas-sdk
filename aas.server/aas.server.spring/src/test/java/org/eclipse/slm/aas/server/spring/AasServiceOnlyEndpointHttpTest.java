@@ -60,4 +60,14 @@ class AasServiceOnlyEndpointHttpTest {
                 "https://admin-shell.io/aas/API/3/2/AssetAdministrationShellServiceSpecification/SSP-002",
                 "https://admin-shell.io/aas/API/3/2/SubmodelRepositoryServiceSpecification/SSP-002");
     }
+
+    @Test
+    void serializationDoesNotExposeTheShellOfAnotherResource() throws Exception {
+        var all = AasJson.mapper().readTree(get("/resources/A/serialization").body());
+        assertThat(all.get("assetAdministrationShells")).extracting(n -> n.get("id").asText())
+                .containsExactly("Resource_A");
+
+        var other = org.eclipse.slm.aas.core.id.IdEncoder.encode("Resource_B");
+        assertThat(get("/resources/A/serialization?aasIds=" + other).statusCode()).isEqualTo(404);
+    }
 }
