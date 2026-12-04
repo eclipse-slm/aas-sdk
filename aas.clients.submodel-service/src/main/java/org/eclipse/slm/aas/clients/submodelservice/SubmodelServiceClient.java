@@ -704,6 +704,253 @@ public class SubmodelServiceClient extends AbstractAasClient {
         return onElement(path, () -> api.getSubmodelElementPath(path, modifiers.levelParameter()));
     }
 
+    // --- Attachments ------------------------------------------------------------------------------
+
+    /**
+     * Downloads the file of the File element at {@code idShortPath}. The content is held in memory. Requires
+     * SSP-001 or SSP-002.
+     *
+     * @param idShortPath idShort path of a File element
+     * @return the content with the server's {@code Content-Type} and the file name from
+     *         {@code Content-Disposition}, if sent
+     * @throws SubmodelElementNotFoundException        on 404 (also when the element has no file)
+     * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
+     * @throws AasClientException                      on other HTTP or transport errors (405 or, with BaSyx, 412
+     *                                                 if the element is not a File)
+     */
+    public Attachment getAttachment(String idShortPath) {
+        var path = checkPath(idShortPath);
+        require(GET_FILE_BY_PATH);
+        return onElement(path, () -> api.getFile(path));
+    }
+
+    /**
+     * Uploads the file of the File element at {@code idShortPath} as {@code multipart/form-data} (fields
+     * {@code fileName} and {@code file}). Requires SSP-001.
+     *
+     * @param idShortPath idShort path of a File element
+     * @param attachment  content, content type and file name; the file name is required
+     * @throws IllegalArgumentException                if the attachment has no file name
+     * @throws SubmodelElementNotFoundException        on 404
+     * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
+     * @throws AasClientException                      on other HTTP or transport errors
+     */
+    public void putAttachment(String idShortPath, Attachment attachment) {
+        var path = checkPath(idShortPath);
+        var file = AttachmentCodec.toFormData(Objects.requireNonNull(attachment, "attachment"));
+        require(PUT_FILE_BY_PATH);
+        onElement(path, () -> api.putFile(path, file.getFileName(), file));
+    }
+
+    /**
+     * Deletes the file of the File element at {@code idShortPath}. Requires SSP-001.
+     *
+     * @param idShortPath idShort path of a File element
+     * @throws SubmodelElementNotFoundException        on 404
+     * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
+     * @throws AasClientException                      on other HTTP or transport errors
+     */
+    public void deleteAttachment(String idShortPath) {
+        var path = checkPath(idShortPath);
+        require(DELETE_FILE_BY_PATH);
+        onElement(path, () -> api.deleteFile(path));
+    }
+
+    // --- Operations -------------------------------------------------------------------------------
+
+    /**
+     * Invokes the Operation at {@code idShortPath} synchronously. Requires SSP-001 or SSP-003.
+     *
+     * @param idShortPath idShort path of an Operation
+     * @param request     input and in-output variables (aas4j {@code DefaultOperationRequest.Builder})
+     * @return the result; a failed execution is reported in the result, not thrown
+     * @throws SubmodelElementNotFoundException        on 404
+     * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
+     * @throws AasClientException                      on other HTTP or transport errors
+     */
+    public OperationResult invokeOperation(String idShortPath, OperationRequest request) {
+        var path = checkPath(idShortPath);
+        Objects.requireNonNull(request, "request");
+        require(INVOKE_OPERATION);
+        return onElement(path, () -> api.invokeOperation(path, request));
+    }
+
+    /**
+     * Invokes the Operation at {@code idShortPath} synchronously with ValueOnly arguments. Requires SSP-001 or
+     * SSP-003.
+     *
+     * @param idShortPath idShort path of an Operation
+     * @param request     argument values keyed by idShort
+     * @throws SubmodelElementNotFoundException        on 404
+     * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
+     * @throws AasClientException                      on other HTTP or transport errors
+     */
+    public OperationResultValueOnly invokeOperationValueOnly(String idShortPath, OperationRequestValueOnly request) {
+        var path = checkPath(idShortPath);
+        Objects.requireNonNull(request, "request");
+        require(INVOKE_OPERATION_VALUE_ONLY);
+        return onElement(path, () -> api.invokeOperationValueOnly(path, request));
+    }
+
+    /**
+     * Starts the Operation at {@code idShortPath} asynchronously. Returns after the server's 202 response; track
+     * the execution with {@link #getOperationStatus} or {@link #awaitOperationResult}. V3.1.2+ servers require
+     * {@code clientTimeoutDuration}. Requires SSP-001.
+     *
+     * @param idShortPath idShort path of an Operation
+     * @param request     input and in-output variables
+     * @return the handle of the execution
+     * @throws SubmodelElementNotFoundException        on 404
+     * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
+     * @throws AasClientException                      on other HTTP errors or if the response carries no handle
+     */
+    public AsyncHandle invokeOperationAsync(String idShortPath, OperationRequest request) {
+        var path = checkPath(idShortPath);
+        Objects.requireNonNull(request, "request");
+        require(INVOKE_OPERATION_ASYNC);
+        return onElement(path, () -> AsyncResponses.toHandle("SubmodelService#invokeAsync",
+                asyncApi.invokeOperationAsync(path, request)));
+    }
+
+    /**
+     * Starts the Operation at {@code idShortPath} asynchronously with ValueOnly arguments. Requires SSP-001.
+     *
+     * @param idShortPath idShort path of an Operation
+     * @param request     argument values keyed by idShort
+     * @return the handle of the execution
+     * @throws SubmodelElementNotFoundException        on 404
+     * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
+     * @throws AasClientException                      on other HTTP errors or if the response carries no handle
+     */
+    public AsyncHandle invokeOperationAsyncValueOnly(String idShortPath, OperationRequestValueOnly request) {
+        var path = checkPath(idShortPath);
+        Objects.requireNonNull(request, "request");
+        require(INVOKE_OPERATION_ASYNC_VALUE_ONLY);
+        return onElement(path, () -> AsyncResponses.toHandle("SubmodelService#invokeAsyncValueOnly",
+                asyncApi.invokeOperationAsyncValueOnly(path, request)));
+    }
+
+    /**
+     * Returns the status of an asynchronous execution: running (with its {@code BaseOperationResult}) or finished.
+     * Requires SSP-001.
+     *
+     * @param idShortPath idShort path of the Operation
+     * @param handle      the handle returned by {@link #invokeOperationAsync}
+     * @throws SubmodelElementNotFoundException        on 404
+     * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
+     * @throws AasClientException                      on other HTTP or transport errors
+     */
+    public AsyncStatus getOperationStatus(String idShortPath, AsyncHandle handle) {
+        var path = checkPath(idShortPath);
+        Objects.requireNonNull(handle, "handle");
+        require(GET_OPERATION_ASYNC_STATUS);
+        return onElement(path, () -> AsyncResponses.toStatus("SubmodelService#operationStatus",
+                asyncApi.getOperationStatus(path, handle.handleId())));
+    }
+
+    /**
+     * Returns the result of a finished asynchronous execution. Requires SSP-001.
+     *
+     * @param idShortPath idShort path of the Operation
+     * @param handle      the handle returned by {@link #invokeOperationAsync}
+     * @throws SubmodelElementNotFoundException        on 404
+     * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
+     * @throws AasClientException                      on other HTTP or transport errors
+     */
+    public OperationResult getOperationResult(String idShortPath, AsyncHandle handle) {
+        var path = checkPath(idShortPath);
+        Objects.requireNonNull(handle, "handle");
+        require(GET_OPERATION_ASYNC_RESULT);
+        return onElement(path, () -> api.getOperationResult(path, handle.handleId()));
+    }
+
+    /**
+     * Returns the result of a finished asynchronous execution with ValueOnly arguments. Requires SSP-001.
+     *
+     * @param idShortPath idShort path of the Operation
+     * @param handle      the handle returned by {@link #invokeOperationAsyncValueOnly}
+     * @throws SubmodelElementNotFoundException        on 404
+     * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
+     * @throws AasClientException                      on other HTTP or transport errors
+     */
+    public OperationResultValueOnly getOperationResultValueOnly(String idShortPath, AsyncHandle handle) {
+        var path = checkPath(idShortPath);
+        Objects.requireNonNull(handle, "handle");
+        require(GET_OPERATION_ASYNC_RESULT_VALUE_ONLY);
+        return onElement(path, () -> api.getOperationResultValueOnly(path, handle.handleId()));
+    }
+
+    /**
+     * Polls the status until the execution has finished (302, or a final {@code executionState}), then returns
+     * the result. Requires SSP-001; the profile is checked before the first request.
+     *
+     * @param idShortPath  idShort path of the Operation
+     * @param handle       the handle returned by {@link #invokeOperationAsync}
+     * @param timeout      maximum time to wait
+     * @param pollInterval time between status requests
+     * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
+     * @throws AsyncTimeoutException                   if the execution has not finished within {@code timeout}
+     * @throws AasClientException                      on HTTP or transport errors
+     */
+    public OperationResult awaitOperationResult(String idShortPath, AsyncHandle handle, Duration timeout,
+                                                Duration pollInterval) {
+        checkPath(idShortPath);
+        Objects.requireNonNull(handle, "handle");
+        require(GET_OPERATION_ASYNC_STATUS);
+        require(GET_OPERATION_ASYNC_RESULT);
+        return AsyncResponses.await(() -> getOperationStatus(idShortPath, handle),
+                () -> getOperationResult(idShortPath, handle), timeout, pollInterval);
+    }
+
+    /**
+     * Like {@link #awaitOperationResult}, but fetches the ValueOnly result. Requires SSP-001.
+     *
+     * @param idShortPath  idShort path of the Operation
+     * @param handle       the handle returned by {@link #invokeOperationAsyncValueOnly}
+     * @param timeout      maximum time to wait
+     * @param pollInterval time between status requests
+     * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
+     * @throws AsyncTimeoutException                   if the execution has not finished within {@code timeout}
+     * @throws AasClientException                      on HTTP or transport errors
+     */
+    public OperationResultValueOnly awaitOperationResultValueOnly(String idShortPath, AsyncHandle handle,
+                                                                  Duration timeout, Duration pollInterval) {
+        checkPath(idShortPath);
+        Objects.requireNonNull(handle, "handle");
+        require(GET_OPERATION_ASYNC_STATUS);
+        require(GET_OPERATION_ASYNC_RESULT_VALUE_ONLY);
+        return AsyncResponses.await(() -> getOperationStatus(idShortPath, handle),
+                () -> getOperationResultValueOnly(idShortPath, handle), timeout, pollInterval);
+    }
+
+    // --- Serialization ----------------------------------------------------------------------------
+
+    /**
+     * {@code GET /serialization} at the service root: an environment with the given shells and submodels, as
+     * JSON, XML or AASX. Requires SSP-001 or SSP-002.
+     *
+     * @param aasIds                     raw identifiers of shells; empty for none
+     * @param submodelIds                raw identifiers of submodels; empty for none
+     * @param includeConceptDescriptions whether concept descriptions are included
+     * @param format                     the format; selects the {@code Accept} header for the active API version
+     * @return the serialization with the server's content type
+     * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
+     * @throws AasClientException                      on HTTP or transport errors
+     */
+    public Attachment generateSerialization(List<String> aasIds, List<String> submodelIds,
+                                            boolean includeConceptDescriptions, SerializationFormat format) {
+        var encodedAasIds = encodeAll(Objects.requireNonNull(aasIds, "aasIds"));
+        var encodedSubmodelIds = encodeAll(Objects.requireNonNull(submodelIds, "submodelIds"));
+        Objects.requireNonNull(format, "format");
+        require(GENERATE_SERIALIZATION_BY_IDS);
+        return serializationApi.generateSerialization(encodedAasIds, encodedSubmodelIds, includeConceptDescriptions,
+                format.mediaType(apiVersion()));
+    }
+
+    private static List<String> encodeAll(List<String> ids) {
+        return ids.isEmpty() ? null : ids.stream().map(IdEncoder::encode).toList();
+    }
+
     // --- Helpers ----------------------------------------------------------------------------------
 
     private static String checkPath(String idShortPath) {
