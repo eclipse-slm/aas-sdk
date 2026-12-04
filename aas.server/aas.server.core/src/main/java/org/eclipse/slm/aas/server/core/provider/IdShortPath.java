@@ -15,17 +15,25 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
- * A validated idShort path such as {@code Nameplate.Address.City} or {@code Readings[1]}: idShorts
- * ({@code [A-Za-z][A-Za-z0-9_-]*}) separated by {@code .}, each optionally followed by list indices {@code [n]}.
- * The first segment is always an idShort (an element of the submodel). The same rule as the SDK clients.
+ * A parsed idShort path such as {@code Nameplate.Address.City} or {@code Readings[1]}: keys separated by {@code .},
+ * each optionally followed by list indices {@code [n]}. The first segment is always a key (an element of the
+ * submodel).
+ *
+ * <p><b>Two rules.</b> {@link #parse(String)} is lenient and is what every read uses: AAS4J does not validate
+ * idShorts, and virtual providers may publish ones such as {@code 3abc} or {@code Name With Space}, so reads accept
+ * every path the server itself publishes. A key is any non-empty text without {@code .}, {@code [} and {@code ]};
+ * an index is {@code [n]} with {@code n} a number without leading zeros of at most nine digits. Empty segments and
+ * unbalanced brackets are rejected. {@link #parseStrict(String)} follows the specification's idShort rule
+ * ({@code [A-Za-z][A-Za-z0-9_-]*}), for writes, which phase 4 validates against the specification.
  *
  * @param segments the segments, at least one
  */
 public record IdShortPath(List<Segment> segments) {
 
-    private static final Pattern PATH = Pattern.compile(
+    private static final Pattern STRICT_PATH = Pattern.compile(
             "[A-Za-z][A-Za-z0-9_-]*(?:\\[(?:0|[1-9][0-9]{0,8})])*(?:\\.[A-Za-z][A-Za-z0-9_-]*(?:\\[(?:0|[1-9][0-9]{0,8})])*)*");
-    private static final Pattern SEGMENT = Pattern.compile("([A-Za-z][A-Za-z0-9_-]*)|\\[([0-9]+)]");
+    private static final Pattern STRICT_ID_SHORT = Pattern.compile("[A-Za-z][A-Za-z0-9_-]*");
+    private static final Pattern INDEX = Pattern.compile("0|[1-9][0-9]{0,8}");
 
     /** A path segment. */
     public sealed interface Segment permits Key, Index {
@@ -55,24 +63,82 @@ public record IdShortPath(List<Segment> segments) {
     }
 
     /**
-     * Parses a path.
+     * Parses a path leniently (see the class description); this is the rule of all reads.
      *
-     * @throws IllegalArgumentException if the path does not follow the rule above
+     * @throws IllegalArgumentException for an empty path or segment, a path that starts with an index, or
+     *                                  unbalanced or malformed brackets
      */
     public static IdShortPath parse(String path) {
         Objects.requireNonNull(path, "path");
-        if (!PATH.matcher(path).matches()) {
+        var segments = new ArrayList<Segment>();
+        var i = 0;
+        var n = path.length();
+        while (true) {
+            var start = i;
+            while (i < n && !isSeparator(path.charAt(i))) {
+                i++;
+            }
+            if (i == start) {
+                throw invalid(path, i < n && path.charAt(i) == '[' ? "a key must come before '['"
+                        : "empty segment");
+            }
+            segments.add(new Key(path.substring(start, i)));
+            while (i < n && path.charAt(i) == '[') {
+                var close = path.indexOf(']', i + 1);
+                if (close < 0) {
+                    throw invalid(path, "unbalanced '['");
+                }
+                var digits = path.substring(i + 1, close);
+                if (!INDEX.matcher(digits).matches()) {
+                    throw invalid(path, "'[" + digits + "]' is not a list index (a number without leading zeros)");
+                }
+                segments.add(new Index(Integer.parseInt(digits)));
+                i = close + 1;
+            }
+            if (i == n) {
+                return new IdShortPath(segments);
+            }
+            if (path.charAt(i) != '.') {
+                throw invalid(path, path.charAt(i) == ']' ? "unbalanced ']'" : "unexpected '" + path.charAt(i) + "'");
+            }
+            i++;
+        }
+    }
+
+    /**
+     * Parses a path with the specification's idShort rule ({@code [A-Za-z][A-Za-z0-9_-]*} per key), for writes.
+     *
+     * @throws IllegalArgumentException if the path does not follow the rule
+     */
+    public static IdShortPath parseStrict(String path) {
+        Objects.requireNonNull(path, "path");
+        if (!STRICT_PATH.matcher(path).matches()) {
             throw new IllegalArgumentException("Invalid idShort path '" + path
                     + "': expected idShorts ([A-Za-z][A-Za-z0-9_-]*) separated by '.', each optionally followed by"
                     + " list indices such as [0]");
         }
-        var segments = new ArrayList<Segment>();
-        var matcher = SEGMENT.matcher(path);
-        while (matcher.find()) {
-            segments.add(matcher.group(1) != null ? new Key(matcher.group(1))
-                    : new Index(Integer.parseInt(matcher.group(2))));
-        }
-        return new IdShortPath(segments);
+        return parse(path);
+    }
+
+    /** Whether the idShort follows the specification's rule {@code [A-Za-z][A-Za-z0-9_-]*}. */
+    public static boolean isStrictIdShort(String idShort) {
+        return idShort != null && STRICT_ID_SHORT.matcher(idShort).matches();
+    }
+
+    /**
+     * Whether the idShort can be a key of a path that {@link #parse(String)} reads back: not empty and without
+     * {@code .}, {@code [} and {@code ]}.
+     */
+    public static boolean isPathSafeIdShort(String idShort) {
+        return idShort != null && !idShort.isEmpty() && idShort.chars().noneMatch(c -> isSeparator((char) c));
+    }
+
+    private static boolean isSeparator(char c) {
+        return c == '.' || c == '[' || c == ']';
+    }
+
+    private static IllegalArgumentException invalid(String path, String reason) {
+        return new IllegalArgumentException("Invalid idShort path '" + path + "': " + reason);
     }
 
     /** The path of a direct child: {@code this.idShort}. */

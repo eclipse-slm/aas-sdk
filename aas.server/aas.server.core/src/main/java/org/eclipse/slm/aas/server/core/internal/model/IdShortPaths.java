@@ -11,7 +11,9 @@ import java.util.List;
 /**
  * The {@code $path} representation: the idShort paths of a submodel's or an element's tree, in model order (an
  * element before its children). {@code level=deep} (default) lists all descendants, {@code core} only the direct
- * children. Children without idShort outside of lists are skipped; list items use their index.
+ * children. Only paths that the read routes accept are listed: children without idShort outside of lists and
+ * elements whose idShort is empty or contains {@code .}, {@code [} or {@code ]} are skipped (with their
+ * descendants); list items use their index.
  *
  * <p><b>Internal:</b> used by the server core; not part of the public API and may change without notice.
  */
@@ -26,7 +28,7 @@ public final class IdShortPaths {
         var elements = submodel.getSubmodelElements() == null ? List.<SubmodelElement>of()
                 : submodel.getSubmodelElements();
         for (var element : elements) {
-            if (element != null && element.getIdShort() != null) {
+            if (element != null && IdShortPath.isPathSafeIdShort(element.getIdShort())) {
                 var path = new IdShortPath(List.of(new IdShortPath.Key(element.getIdShort())));
                 paths.add(path.toString());
                 if (level != Level.CORE) {
@@ -52,7 +54,7 @@ public final class IdShortPaths {
             IdShortPath childPath;
             if (ElementTree.isList(element)) {
                 childPath = path.item(i);
-            } else if (child.getIdShort() != null) {
+            } else if (IdShortPath.isPathSafeIdShort(child.getIdShort())) {
                 childPath = path.child(child.getIdShort());
             } else {
                 continue;

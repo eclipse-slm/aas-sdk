@@ -129,7 +129,7 @@ public final class SubmodelReads {
                     .map(e -> Views.withModifiers(e, level, extent)).toList()), next);
             case REFERENCE -> json.writePage(slice.stream().filter(e -> e.getIdShort() != null)
                     .map(e -> References.ofElement(id, topLevel(e), List.of(e))).toList(), next, Reference.class);
-            case PATH -> json.writePage(slice.stream().filter(e -> e.getIdShort() != null)
+            case PATH -> json.writePage(slice.stream().filter(e -> IdShortPath.isPathSafeIdShort(e.getIdShort()))
                     .flatMap(e -> IdShortPaths.of(e, topLevel(e), level).stream()).toList(), next, String.class);
         };
         return AasResponse.json(200, body);

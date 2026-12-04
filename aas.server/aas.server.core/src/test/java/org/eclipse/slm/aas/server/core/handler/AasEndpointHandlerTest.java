@@ -159,7 +159,7 @@ class AasEndpointHandlerTest {
         assertThat(get("/submodels/" + IdEncoder.encode("urn:missing")).status()).isEqualTo(404);
         assertThat(get("/submodels/" + NAMEPLATE + "/submodel-elements/Missing").status()).isEqualTo(404);
         assertThat(get("/submodels/not+base64").status()).isEqualTo(400);
-        assertThat(get("/submodels/" + NAMEPLATE + "/submodel-elements/a%20b").status()).isEqualTo(400);
+        assertThat(get("/submodels/" + NAMEPLATE + "/submodel-elements/a%5B0").status()).isEqualTo(400);
         assertThat(get("/submodels/" + NAMEPLATE + "/$metadata?level=core").status()).isEqualTo(400);
         assertThat(get("/submodels/" + NAMEPLATE + "/$reference?level=core").status()).isEqualTo(400);
         assertThat(get("/submodels?limit=0").status()).isEqualTo(400);
@@ -207,6 +207,34 @@ class AasEndpointHandlerTest {
         assertThat(response.status()).isEqualTo(500);
         assertThat(json(response).get("messages").get(0).get("correlationId").asText()).isEqualTo("corr-42");
         assertThat(text(response)).doesNotContain("secret");
+    }
+
+    @Test
+    void readsServeEveryPathTheServerPublishes() {
+        var lenient = handler(ApiVersion.V3_2, new TestProviders.Fixed(TestSubmodels.lenient()));
+        var base = "/api/t1/submodels/" + IdEncoder.encode("urn:test:sm:lenient");
+
+        var paths = json(lenient.handle(AasRequest.of("GET", base + "/$path")));
+        var published = new java.util.ArrayList<String>();
+        paths.forEach(p -> published.add(p.asText()));
+        // bad.dot and bad[x] cannot be addressed, so they are not published
+        assertThat(published).containsExactly("3abc", "Name With Space", "Group 1", "Group 1.Child 1");
+        assertThat(json(lenient.handle(AasRequest.of("GET", base + "/submodel-elements/$path"))).get("result"))
+                .extracting(JsonNode::asText).containsExactly("3abc", "Name With Space", "Group 1", "Group 1.Child 1");
+        for (var path : published) {
+            var response = lenient.handle(AasRequest.of("GET", base + "/submodel-elements/"
+                    + path.replace(" ", "%20")));
+            assertThat(response.status()).as(path).isEqualTo(200);
+        }
+        assertThat(json(lenient.handle(AasRequest.of("GET", base + "/submodel-elements/Name%20With%20Space/$value")))
+                .asText()).isEqualTo("space");
+        assertThat(json(lenient.handle(AasRequest.of("GET", base + "/submodel-elements/3abc"))).get("idShort")
+                .asText()).isEqualTo("3abc");
+        assertThat(lenient.handle(AasRequest.of("GET", base + "/submodel-elements/Group%201..x")).status())
+                .isEqualTo(400);
+        assertThat(lenient.handle(AasRequest.of("GET", base + "/submodel-elements/A%5B0")).status()).isEqualTo(400);
+        assertThat(lenient.handle(AasRequest.of("GET", base + "/submodel-elements/Missing%20One")).status())
+                .isEqualTo(404);
     }
 
     @Test

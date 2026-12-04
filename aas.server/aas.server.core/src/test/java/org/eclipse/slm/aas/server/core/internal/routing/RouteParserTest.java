@@ -74,7 +74,7 @@ class RouteParserTest {
     @Test
     void malformedIdsAndPathsAreBadRequests() {
         assertThatThrownBy(() -> v30.parse(path("submodels/not+base64"))).isInstanceOf(BadRequestException.class);
-        assertThatThrownBy(() -> v30.parse(path("submodels/" + ID + "/submodel-elements/a b")))
+        assertThatThrownBy(() -> v30.parse(path("submodels/" + ID + "/submodel-elements/a[0")))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("Invalid idShort path");
     }

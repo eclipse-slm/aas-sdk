@@ -23,10 +23,35 @@ class IdShortPathTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "[0]", "a.", ".a", "a..b", "1a", "a b", "a/b", "a%2Fb", "a[01]", "a[-1]", "a[x]",
-            "a]", "$value", "a[0]b"})
-    void rejectsInvalidPaths(String path) {
+    @ValueSource(strings = {"", "[0]", "a.", ".a", "a..b", "a]", "a[", "a[0", "a[]", "a[x]", "a[-1]", "a[01]", "a[0]b",
+            "a[0]]", "a[[0]]", "a.[0]", "a[1234567890]", "a.b]"})
+    void rejectsMalformedPaths(String path) {
         assertThatThrownBy(() -> IdShortPath.parse(path)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    /** AAS4J does not validate idShorts and virtual providers may publish any text, so reads accept it. */
+    @ParameterizedTest
+    @ValueSource(strings = {"3abc", "Name With Space", "a b", "a/b", "$value", "Straße", "-x", "a_b-c", "Üa"})
+    void readsAcceptAnyKeyWithoutSeparators(String key) {
+        assertThat(IdShortPath.parse(key).segments()).containsExactly(new IdShortPath.Key(key));
+        assertThat(IdShortPath.parse("Coll." + key + "[2]")).hasToString("Coll." + key + "[2]");
+    }
+
+    @Test
+    void strictParsingKeepsTheIdShortRuleOfTheSpecification() {
+        assertThat(IdShortPath.parseStrict("Coll.List[0][12].Inner_1-x")).isEqualTo(
+                IdShortPath.parse("Coll.List[0][12].Inner_1-x"));
+        for (var path : List.of("", "[0]", "a.", "1a", "a b", "a/b", "3abc", "Name With Space", "a[01]", "a[x]", "a]",
+                "$value", "a[0]b")) {
+            assertThatThrownBy(() -> IdShortPath.parseStrict(path)).as(path)
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThat(IdShortPath.isStrictIdShort("Valid_1")).isTrue();
+        assertThat(IdShortPath.isStrictIdShort("1abc")).isFalse();
+        assertThat(IdShortPath.isPathSafeIdShort("1abc")).isTrue();
+        assertThat(IdShortPath.isPathSafeIdShort("a.b")).isFalse();
+        assertThat(IdShortPath.isPathSafeIdShort("a[0]")).isFalse();
+        assertThat(IdShortPath.isPathSafeIdShort("")).isFalse();
     }
 
     @Test

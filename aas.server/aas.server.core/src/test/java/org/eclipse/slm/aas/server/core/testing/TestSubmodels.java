@@ -84,6 +84,22 @@ public final class TestSubmodels {
                 .build();
     }
 
+    /**
+     * {@code urn:test:sm:lenient} with idShorts the specification does not allow, which AAS4J accepts and a virtual
+     * provider may publish: {@code 3abc}, {@code Name With Space}, a collection {@code Group 1} with a child
+     * {@code Child 1}, and {@code bad.dot} and {@code bad[x]}, which no path can address.
+     */
+    public static Submodel lenient() {
+        return new DefaultSubmodel.Builder().id("urn:test:sm:lenient").idShort("Lenient")
+                .submodelElements(property("3abc", DataTypeDefXsd.STRING, "digit"))
+                .submodelElements(property("Name With Space", DataTypeDefXsd.STRING, "space"))
+                .submodelElements(new DefaultSubmodelElementCollection.Builder().idShort("Group 1")
+                        .value(property("Child 1", DataTypeDefXsd.STRING, "child")).build())
+                .submodelElements(property("bad.dot", DataTypeDefXsd.STRING, "dot"))
+                .submodelElements(property("bad[x]", DataTypeDefXsd.STRING, "bracket"))
+                .build();
+    }
+
     public static DefaultProperty property(String idShort, DataTypeDefXsd type, String value) {
         return new DefaultProperty.Builder().idShort(idShort).valueType(type).value(value).build();
     }
