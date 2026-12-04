@@ -21,8 +21,13 @@ public final class ShellResolver {
         this.providers = List.copyOf(providers);
     }
 
+    /** The provider of a shell id: the first that handles it. */
+    public Optional<ShellProvider> providerFor(String shellId) {
+        return providers.stream().filter(p -> p.handles(shellId)).findFirst();
+    }
+
     /** The shell as its provider returns it, or empty if no provider handles the id or it does not have it. */
     public Optional<AssetAdministrationShell> shell(String shellId, RequestContext ctx) {
-        return providers.stream().filter(p -> p.handles(shellId)).findFirst().flatMap(p -> p.getShell(shellId, ctx));
+        return providerFor(shellId).flatMap(p -> p.getShell(shellId, ctx));
     }
 }

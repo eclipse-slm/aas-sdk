@@ -1,5 +1,6 @@
 package org.eclipse.slm.aas.server.core.testing;
 
+import org.eclipse.digitaltwin.aas4j.v3.model.AssetAdministrationShell;
 import org.eclipse.digitaltwin.aas4j.v3.model.File;
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
 import org.eclipse.slm.aas.core.attachment.Attachment;
@@ -9,6 +10,9 @@ import org.eclipse.slm.aas.server.core.provider.AttachmentProvider;
 import org.eclipse.slm.aas.server.core.provider.IdShortPath;
 import org.eclipse.slm.aas.server.core.provider.PutResult;
 import org.eclipse.slm.aas.server.core.provider.RequestContext;
+import org.eclipse.slm.aas.server.core.provider.ShellFilter;
+import org.eclipse.slm.aas.server.core.provider.ThumbnailProvider;
+import org.eclipse.slm.aas.server.core.provider.WritableShellProvider;
 import org.eclipse.slm.aas.server.core.provider.SubmodelFilter;
 import org.eclipse.slm.aas.server.core.provider.WritableSubmodelProvider;
 
@@ -89,6 +93,61 @@ public final class MemoryProviders {
         @Override
         public boolean deleteAttachment(String submodelId, IdShortPath path, File file, RequestContext ctx) {
             return files.remove(submodelId + "/" + path) != null;
+        }
+    }
+
+    /** A writable shell provider with thumbnails for the ids that start with {@code prefix}. */
+    public static class Shells implements WritableShellProvider, ThumbnailProvider {
+
+        private final String prefix;
+        public final Map<String, AssetAdministrationShell> store = new ConcurrentSkipListMap<>();
+        public final Map<String, Attachment> thumbnails = new ConcurrentSkipListMap<>();
+
+        public Shells(String prefix, AssetAdministrationShell... shells) {
+            this.prefix = prefix;
+            for (var shell : shells) {
+                store.put(shell.getId(), shell);
+            }
+        }
+
+        @Override
+        public boolean handles(String shellId) {
+            return shellId.startsWith(prefix);
+        }
+
+        @Override
+        public Optional<AssetAdministrationShell> getShell(String shellId, RequestContext ctx) {
+            return Optional.ofNullable(store.get(shellId));
+        }
+
+        @Override
+        public Page<AssetAdministrationShell> listShells(ShellFilter filter, PageRequest page, RequestContext ctx) {
+            return new Page<>(List.copyOf(store.values()), Optional.empty());
+        }
+
+        @Override
+        public PutResult putShell(String shellId, AssetAdministrationShell shell, RequestContext ctx) {
+            return store.put(shellId, shell) == null ? PutResult.CREATED : PutResult.REPLACED;
+        }
+
+        @Override
+        public boolean deleteShell(String shellId, RequestContext ctx) {
+            return store.remove(shellId) != null;
+        }
+
+        @Override
+        public Optional<Attachment> getThumbnail(String shellId, RequestContext ctx) {
+            return Optional.ofNullable(thumbnails.get(shellId));
+        }
+
+        @Override
+        public void putThumbnail(String shellId, Attachment thumbnail, RequestContext ctx) {
+            thumbnails.put(shellId, thumbnail);
+        }
+
+        @Override
+        public boolean deleteThumbnail(String shellId, RequestContext ctx) {
+            return thumbnails.remove(shellId) != null;
         }
     }
 }

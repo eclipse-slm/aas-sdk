@@ -14,6 +14,7 @@ import org.eclipse.slm.aas.server.core.internal.handler.QueryParameters;
 import org.eclipse.slm.aas.server.core.internal.handler.ServiceReads;
 import org.eclipse.slm.aas.server.core.internal.handler.ShellReads;
 import org.eclipse.slm.aas.server.core.internal.handler.AttachmentWrites;
+import org.eclipse.slm.aas.server.core.internal.handler.ShellWrites;
 import org.eclipse.slm.aas.server.core.internal.handler.SubmodelReads;
 import org.eclipse.slm.aas.server.core.internal.handler.SubmodelWrites;
 import org.eclipse.slm.aas.server.core.provider.RequestContext;
@@ -24,6 +25,7 @@ import org.eclipse.slm.aas.server.core.internal.routing.ModifierRules;
 import org.eclipse.slm.aas.server.core.internal.routing.Route;
 import org.eclipse.slm.aas.server.core.internal.routing.RouteParser;
 import org.eclipse.slm.aas.server.core.internal.routing.ShellLister;
+import org.eclipse.slm.aas.server.core.internal.routing.RouteKind;
 import org.eclipse.slm.aas.server.core.internal.routing.ShellResolver;
 import org.eclipse.slm.aas.server.core.internal.routing.SubmodelLister;
 import org.eclipse.slm.aas.server.core.internal.routing.SubmodelReferences;
@@ -46,6 +48,7 @@ public final class AasEndpointHandler {
     private final SubmodelReads submodelReads;
     private final SubmodelWrites submodelWrites;
     private final AttachmentWrites attachmentWrites;
+    private final ShellWrites shellWrites;
     private final ShellReads shellReads;
     private final ConceptDescriptionReads conceptDescriptionReads;
     private final ServiceReads serviceReads;
@@ -70,8 +73,10 @@ public final class AasEndpointHandler {
         this.submodelReads = new SubmodelReads(endpoint.apiVersion(), resolver, lister);
         this.submodelWrites = new SubmodelWrites(endpoint, resolver);
         this.attachmentWrites = new AttachmentWrites(resolver, submodelWrites);
-        this.shellReads = new ShellReads(endpoint, new ShellResolver(endpoint.shellProviders()), shellLister,
+        var shellResolver = new ShellResolver(endpoint.shellProviders());
+        this.shellReads = new ShellReads(endpoint, shellResolver, shellLister,
                 new SubmodelReferences(endpoint.submodelProviders(), policy));
+        this.shellWrites = new ShellWrites(endpoint, shellResolver, shellReads, submodelWrites);
         this.conceptDescriptionReads = new ConceptDescriptionReads(endpoint.apiVersion(),
                 new ConceptDescriptionResolver(endpoint.conceptDescriptionProviders()), conceptDescriptionLister);
         this.serviceReads = new ServiceReads(endpoint, shellReads, shellLister, resolver, lister,
@@ -184,7 +189,13 @@ public final class AasEndpointHandler {
     private AasResponse write(Route route, String method, java.util.Map<String, java.util.List<String>> query,
                               AasRequest request, RequestContext ctx) {
         ModifierRules.parse(route, query, method);
+        if (route.kind() == RouteKind.SUBMODEL && method.equals("DELETE")
+                && route.scope() != Route.Scope.REPOSITORY) {
+            return shellWrites.write(route, method, request, ctx);
+        }
         return switch (route.kind()) {
+            case SHELLS, SHELL, ASSET_INFORMATION, THUMBNAIL, SUBMODEL_REFS, SUBMODEL_REF ->
+                    shellWrites.write(route, method, request, ctx);
             case SUBMODELS, SUBMODEL, ELEMENTS, ELEMENT -> {
                 if (route.scope() != Route.Scope.REPOSITORY) {
                     shellReads.requireReference(route, ctx);
