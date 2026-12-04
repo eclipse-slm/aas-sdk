@@ -181,7 +181,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      * Returns the submodel. Requires SSP-001, SSP-002 or SSP-003.
      *
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Submodel getSubmodel() {
         return getSubmodel(Modifiers.defaults());
@@ -192,7 +193,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      *
      * @param modifiers level and extent; both are allowed
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Submodel getSubmodel(Modifiers modifiers) {
         ModifierChecks.check(modifiers, "GET /submodel", ALL_LEVELS, true);
@@ -205,7 +207,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      *
      * @param submodel the new submodel
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public void putSubmodel(Submodel submodel) {
         Objects.requireNonNull(submodel, "submodel");
@@ -218,7 +221,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      *
      * @param submodel the attributes and elements to change
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public void patchSubmodel(Submodel submodel) {
         Objects.requireNonNull(submodel, "submodel");
@@ -231,7 +235,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      * or SSP-002. The endpoint takes no modifiers.
      *
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Submodel getSubmodelMetadata() {
         require(GET_SUBMODEL_METADATA);
@@ -243,7 +248,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      *
      * @param metadata the attributes to change
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public void patchSubmodelMetadata(Submodel metadata) {
         Objects.requireNonNull(metadata, "metadata");
@@ -256,7 +262,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      * or SSP-003.
      *
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public ValueOnly getSubmodelValue() {
         return getSubmodelValue(Modifiers.defaults());
@@ -267,7 +274,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      *
      * @param modifiers level and extent; both are allowed
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public ValueOnly getSubmodelValue(Modifiers modifiers) {
         ModifierChecks.check(modifiers, "GET /submodel/$value", ALL_LEVELS, true);
@@ -280,7 +288,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      *
      * @param value the values to change, an object keyed by idShort
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public void patchSubmodelValue(ValueOnly value) {
         Objects.requireNonNull(value, "value");
@@ -292,7 +301,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      * Returns the model reference of the submodel. Requires SSP-001 or SSP-002.
      *
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Reference getSubmodelReference() {
         require(GET_SUBMODEL_REFERENCE);
@@ -303,7 +313,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      * Returns the idShort paths of all elements of the submodel. Requires SSP-001 or SSP-002.
      *
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public List<String> getSubmodelPath() {
         return getSubmodelPath(Modifiers.defaults());
@@ -316,7 +327,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      * @param modifiers only {@code level} is allowed
      * @throws IllegalArgumentException                if {@code extent} is set
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public List<String> getSubmodelPath(Modifiers modifiers) {
         ModifierChecks.check(modifiers, "GET /submodel/$path", ALL_LEVELS, false);
@@ -331,7 +343,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      *
      * @param pageRequest page size and cursor; use {@link PageRequest#unpaged()} for server defaults
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Page<SubmodelElement> getAllSubmodelElements(PageRequest pageRequest) {
         return getAllSubmodelElements(pageRequest, Modifiers.defaults());
@@ -343,7 +356,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      * @param pageRequest page size and cursor
      * @param modifiers   level and extent; both are allowed
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Page<SubmodelElement> getAllSubmodelElements(PageRequest pageRequest, Modifiers modifiers) {
         Objects.requireNonNull(pageRequest, "pageRequest");
@@ -358,7 +372,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      * SSP-002.
      *
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      (from the terminal operation) on HTTP or transport errors
+     * @throws AasClientException                      (from the terminal operation) on HTTP errors
+     * @throws feign.RetryableException                (from the terminal operation) on transport errors (connection refused, timeouts)
      */
     public Stream<SubmodelElement> streamAllSubmodelElements() {
         require(GET_ALL_SUBMODEL_ELEMENTS);
@@ -371,7 +386,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      *
      * @param pageSize number of elements requested per page
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      (from the terminal operation) on HTTP or transport errors
+     * @throws AasClientException                      (from the terminal operation) on HTTP errors
+     * @throws feign.RetryableException                (from the terminal operation) on transport errors (connection refused, timeouts)
      */
     public Stream<SubmodelElement> streamAllSubmodelElements(int pageSize) {
         var first = PageRequest.of(pageSize);
@@ -385,7 +401,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      *
      * @param pageRequest page size and cursor
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Page<SubmodelElement> getAllSubmodelElementsMetadata(PageRequest pageRequest) {
         Objects.requireNonNull(pageRequest, "pageRequest");
@@ -398,7 +415,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      *
      * @param pageRequest page size and cursor
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public SubmodelElementsValuePage getAllSubmodelElementsValue(PageRequest pageRequest) {
         return getAllSubmodelElementsValue(pageRequest, Modifiers.defaults());
@@ -411,7 +429,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      * @param pageRequest page size and cursor
      * @param modifiers   level and extent; both are allowed
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public SubmodelElementsValuePage getAllSubmodelElementsValue(PageRequest pageRequest, Modifiers modifiers) {
         Objects.requireNonNull(pageRequest, "pageRequest");
@@ -426,7 +445,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      *
      * @param pageRequest page size and cursor
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Page<Reference> getAllSubmodelElementsReference(PageRequest pageRequest) {
         Objects.requireNonNull(pageRequest, "pageRequest");
@@ -439,7 +459,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      *
      * @param pageRequest page size and cursor
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Page<String> getAllSubmodelElementsPath(PageRequest pageRequest) {
         return getAllSubmodelElementsPath(pageRequest, Modifiers.defaults());
@@ -453,7 +474,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      * @param modifiers   only {@code level} is allowed
      * @throws IllegalArgumentException                if {@code extent} is set
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Page<String> getAllSubmodelElementsPath(PageRequest pageRequest, Modifiers modifiers) {
         Objects.requireNonNull(pageRequest, "pageRequest");
@@ -471,7 +493,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      * @throws org.eclipse.slm.aas.clients.core.error.ConflictException if an element with this idShort exists
      * @throws OperationNotSupportedByProfileException                  if the active profile does not support this
      *                                                                  operation
-     * @throws AasClientException                                       on other HTTP or transport errors
+     * @throws AasClientException                                       on other HTTP errors
+     * @throws feign.RetryableException                                 on transport errors (connection refused, timeouts)
      */
     public SubmodelElement postSubmodelElement(SubmodelElement element) {
         Objects.requireNonNull(element, "element");
@@ -487,7 +510,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      * @param idShortPath e.g. {@code Coll.List[0].Prop}
      * @throws SubmodelElementNotFoundException        on 404
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public SubmodelElement getSubmodelElement(String idShortPath) {
         return getSubmodelElement(idShortPath, Modifiers.defaults());
@@ -500,7 +524,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      * @param modifiers   level and extent; both are allowed
      * @throws SubmodelElementNotFoundException        on 404
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public SubmodelElement getSubmodelElement(String idShortPath, Modifiers modifiers) {
         var path = checkPath(idShortPath);
@@ -516,7 +541,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      *
      * @param idShortPath e.g. {@code Coll.List[0].Prop}
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP errors other than 404, or transport errors
+     * @throws AasClientException                      on HTTP errors other than 404
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Optional<SubmodelElement> findSubmodelElement(String idShortPath) {
         try {
@@ -536,7 +562,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      * @throws org.eclipse.slm.aas.clients.core.error.ConflictException if an element with this idShort exists
      * @throws OperationNotSupportedByProfileException                  if the active profile does not support this
      *                                                                  operation
-     * @throws AasClientException                                       on other HTTP or transport errors
+     * @throws AasClientException                                       on other HTTP errors
+     * @throws feign.RetryableException                                 on transport errors (connection refused, timeouts)
      */
     public SubmodelElement postSubmodelElement(String parentPath, SubmodelElement element) {
         var path = checkPath(parentPath);
@@ -552,7 +579,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      * @param element     the new element
      * @throws SubmodelElementNotFoundException        on 404
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public void putSubmodelElement(String idShortPath, SubmodelElement element) {
         var path = checkPath(idShortPath);
@@ -569,7 +597,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      * @param element     the attributes to change
      * @throws SubmodelElementNotFoundException        on 404
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public void patchSubmodelElement(String idShortPath, SubmodelElement element) {
         var path = checkPath(idShortPath);
@@ -584,7 +613,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      * @param idShortPath e.g. {@code Coll.Prop}
      * @throws SubmodelElementNotFoundException        on 404
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public void deleteSubmodelElement(String idShortPath) {
         var path = checkPath(idShortPath);
@@ -599,7 +629,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      * @param idShortPath e.g. {@code Coll.Prop}
      * @throws SubmodelElementNotFoundException        on 404
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public SubmodelElement getSubmodelElementMetadata(String idShortPath) {
         var path = checkPath(idShortPath);
@@ -614,7 +645,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      * @param metadata    the attributes to change
      * @throws SubmodelElementNotFoundException        on 404
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public void patchSubmodelElementMetadata(String idShortPath, SubmodelElement metadata) {
         var path = checkPath(idShortPath);
@@ -630,7 +662,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      * @param idShortPath e.g. {@code Coll.Prop}
      * @throws SubmodelElementNotFoundException        on 404
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public ValueOnly getSubmodelElementValue(String idShortPath) {
         return getSubmodelElementValue(idShortPath, Modifiers.defaults());
@@ -644,7 +677,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      * @param modifiers   level and extent; both are allowed
      * @throws SubmodelElementNotFoundException        on 404
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public ValueOnly getSubmodelElementValue(String idShortPath, Modifiers modifiers) {
         var path = checkPath(idShortPath);
@@ -662,7 +696,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      * @param value       the bare value, e.g. {@code ValueOnly.parse("5000")}
      * @throws SubmodelElementNotFoundException        on 404
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public void patchSubmodelElementValue(String idShortPath, ValueOnly value) {
         var path = checkPath(idShortPath);
@@ -677,7 +712,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      * @param idShortPath e.g. {@code Coll.Prop}
      * @throws SubmodelElementNotFoundException        on 404
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Reference getSubmodelElementReference(String idShortPath) {
         var path = checkPath(idShortPath);
@@ -692,7 +728,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      * @param idShortPath e.g. {@code Coll}
      * @throws SubmodelElementNotFoundException        on 404
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public List<String> getSubmodelElementPath(String idShortPath) {
         return getSubmodelElementPath(idShortPath, Modifiers.defaults());
@@ -707,7 +744,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      * @throws IllegalArgumentException                if {@code extent} is set
      * @throws SubmodelElementNotFoundException        on 404
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public List<String> getSubmodelElementPath(String idShortPath, Modifiers modifiers) {
         var path = checkPath(idShortPath);
@@ -727,8 +765,9 @@ public class SubmodelServiceClient extends AbstractAasClient {
      *         {@code Content-Disposition}, if sent
      * @throws SubmodelElementNotFoundException        on 404 (also when the element has no file)
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors (405 or, with BaSyx, 412
+     * @throws AasClientException                      on other HTTP errors (405 or, with BaSyx, 412
      *                                                 if the element is not a File)
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Attachment getAttachment(String idShortPath) {
         var path = checkPath(idShortPath);
@@ -745,7 +784,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      * @throws IllegalArgumentException                if the attachment has no file name
      * @throws SubmodelElementNotFoundException        on 404
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public void putAttachment(String idShortPath, Attachment attachment) {
         var path = checkPath(idShortPath);
@@ -760,7 +800,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      * @param idShortPath idShort path of a File element
      * @throws SubmodelElementNotFoundException        on 404
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public void deleteAttachment(String idShortPath) {
         var path = checkPath(idShortPath);
@@ -778,7 +819,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      * @return the result; a failed execution is reported in the result, not thrown
      * @throws SubmodelElementNotFoundException        on 404
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public OperationResult invokeOperation(String idShortPath, OperationRequest request) {
         var path = checkPath(idShortPath);
@@ -795,7 +837,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      * @param request     argument values keyed by idShort
      * @throws SubmodelElementNotFoundException        on 404
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public OperationResultValueOnly invokeOperationValueOnly(String idShortPath, OperationRequestValueOnly request) {
         var path = checkPath(idShortPath);
@@ -817,7 +860,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
      * @throws IllegalStateException                   if the server answers 2xx other than 202 or sends no
      *                                                 {@code Location}
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public AsyncHandle invokeOperationAsync(String idShortPath, OperationRequest request) {
         var path = checkPath(idShortPath);
@@ -839,7 +883,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
      * @throws IllegalStateException                   if the server answers 2xx other than 202 or sends no
      *                                                 {@code Location}
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public AsyncHandle invokeOperationAsyncValueOnly(String idShortPath, OperationRequestValueOnly request) {
         var path = checkPath(idShortPath);
@@ -860,7 +905,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      *                                                 told apart, so this is not a
      *                                                 {@link SubmodelElementNotFoundException})
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public AsyncStatus getOperationStatus(String idShortPath, AsyncHandle handle) {
         var path = checkPath(idShortPath);
@@ -880,7 +926,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      *                                                 told apart, so this is not a
      *                                                 {@link SubmodelElementNotFoundException})
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public OperationResult getOperationResult(String idShortPath, AsyncHandle handle) {
         var path = checkPath(idShortPath);
@@ -899,7 +946,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      *                                                 told apart, so this is not a
      *                                                 {@link SubmodelElementNotFoundException})
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public OperationResultValueOnly getOperationResultValueOnly(String idShortPath, AsyncHandle handle) {
         var path = checkPath(idShortPath);
@@ -919,7 +967,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
      * @throws AsyncTimeoutException                   if the execution has not finished within {@code timeout}
      * @throws NotFoundException                       on 404 (see {@link #getOperationStatus})
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public OperationResult awaitOperationResult(String idShortPath, AsyncHandle handle, Duration timeout,
                                                 Duration pollInterval) {
@@ -941,7 +990,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
      * @throws AsyncTimeoutException                   if the execution has not finished within {@code timeout}
      * @throws NotFoundException                       on 404 (see {@link #getOperationStatus})
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public OperationResultValueOnly awaitOperationResultValueOnly(String idShortPath, AsyncHandle handle,
                                                                   Duration timeout, Duration pollInterval) {
@@ -965,7 +1015,8 @@ public class SubmodelServiceClient extends AbstractAasClient {
      * @param format                     the format; selects the {@code Accept} header for the active API version
      * @return the serialization with the server's content type
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Attachment generateSerialization(List<String> aasIds, List<String> submodelIds,
                                             boolean includeConceptDescriptions, SerializationFormat format) {

@@ -83,7 +83,8 @@ public class AasRegistryClient extends AbstractAasClient {
      * @param pageRequest page size and cursor; use {@link PageRequest#unpaged()} for server defaults
      * @return the page, including the cursor of the next page if there is one
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Page<AssetAdministrationShellDescriptor> getAllShellDescriptors(PageRequest pageRequest) {
         return getAllShellDescriptors(ShellDescriptorFilter.none(), pageRequest);
@@ -97,7 +98,8 @@ public class AasRegistryClient extends AbstractAasClient {
      * @param pageRequest page size and cursor; use {@link PageRequest#unpaged()} for server defaults
      * @return the page, including the cursor of the next page if there is one
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Page<AssetAdministrationShellDescriptor> getAllShellDescriptors(ShellDescriptorFilter filter,
                                                                            PageRequest pageRequest) {
@@ -115,7 +117,8 @@ public class AasRegistryClient extends AbstractAasClient {
      *
      * @return the stream of all descriptors
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      (from the terminal operation) on HTTP or transport errors
+     * @throws AasClientException                      (from the terminal operation) on HTTP errors
+     * @throws feign.RetryableException                (from the terminal operation) on transport errors (connection refused, timeouts)
      */
     public Stream<AssetAdministrationShellDescriptor> streamAllShellDescriptors() {
         require(GET_ALL_SHELL_DESCRIPTORS);
@@ -129,7 +132,8 @@ public class AasRegistryClient extends AbstractAasClient {
      * @param pageSize number of descriptors requested per page
      * @return the stream of all descriptors
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      (from the terminal operation) on HTTP or transport errors
+     * @throws AasClientException                      (from the terminal operation) on HTTP errors
+     * @throws feign.RetryableException                (from the terminal operation) on transport errors (connection refused, timeouts)
      */
     public Stream<AssetAdministrationShellDescriptor> streamAllShellDescriptors(int pageSize) {
         require(GET_ALL_SHELL_DESCRIPTORS);
@@ -144,7 +148,8 @@ public class AasRegistryClient extends AbstractAasClient {
      * @param filter asset kind and asset type to filter by
      * @return the stream of matching descriptors
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      (from the terminal operation) on HTTP or transport errors
+     * @throws AasClientException                      (from the terminal operation) on HTTP errors
+     * @throws feign.RetryableException                (from the terminal operation) on transport errors (connection refused, timeouts)
      */
     public Stream<AssetAdministrationShellDescriptor> streamAllShellDescriptors(ShellDescriptorFilter filter) {
         Objects.requireNonNull(filter, "filter");
@@ -161,7 +166,8 @@ public class AasRegistryClient extends AbstractAasClient {
      * @param pageSize number of descriptors requested per page
      * @return the stream of matching descriptors
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      (from the terminal operation) on HTTP or transport errors
+     * @throws AasClientException                      (from the terminal operation) on HTTP errors
+     * @throws feign.RetryableException                (from the terminal operation) on transport errors (connection refused, timeouts)
      */
     public Stream<AssetAdministrationShellDescriptor> streamAllShellDescriptors(ShellDescriptorFilter filter,
                                                                                int pageSize) {
@@ -178,7 +184,8 @@ public class AasRegistryClient extends AbstractAasClient {
      * @return the descriptor
      * @throws ShellDescriptorNotFoundException        if the registry has no descriptor with this id
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public AssetAdministrationShellDescriptor getShellDescriptor(String aasId) {
         Objects.requireNonNull(aasId, "aasId");
@@ -198,7 +205,8 @@ public class AasRegistryClient extends AbstractAasClient {
      * @param aasId raw (not encoded) id of the shell
      * @return the descriptor, or empty if the registry answered 404
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP errors other than 404, or transport errors
+     * @throws AasClientException                      on HTTP errors other than 404
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Optional<AssetAdministrationShellDescriptor> findShellDescriptor(String aasId) {
         Objects.requireNonNull(aasId, "aasId");
@@ -218,7 +226,8 @@ public class AasRegistryClient extends AbstractAasClient {
      * @return the descriptor as represented by the server
      * @throws ConflictException                       if a descriptor with this id already exists
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public AssetAdministrationShellDescriptor postShellDescriptor(AssetAdministrationShellDescriptor descriptor) {
         Objects.requireNonNull(descriptor, "descriptor");
@@ -234,7 +243,8 @@ public class AasRegistryClient extends AbstractAasClient {
      * @param descriptor the new descriptor; its id selects the descriptor to replace
      * @throws ShellDescriptorNotFoundException        on 404
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public void putShellDescriptor(AssetAdministrationShellDescriptor descriptor) {
         Objects.requireNonNull(descriptor, "descriptor");
@@ -260,7 +270,8 @@ public class AasRegistryClient extends AbstractAasClient {
      * @throws ShellDescriptorNotFoundException        if the PUT fallback answers 404, e.g. because the
      *                                                 descriptor was deleted concurrently
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public AssetAdministrationShellDescriptor upsertShellDescriptor(AssetAdministrationShellDescriptor descriptor) {
         Objects.requireNonNull(descriptor, "descriptor");
@@ -281,7 +292,8 @@ public class AasRegistryClient extends AbstractAasClient {
      * @param aasId raw (not encoded) id of the shell
      * @throws ShellDescriptorNotFoundException        on 404
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public void deleteShellDescriptor(String aasId) {
         Objects.requireNonNull(aasId, "aasId");
@@ -303,7 +315,8 @@ public class AasRegistryClient extends AbstractAasClient {
      * @return the page, including the cursor of the next page if there is one
      * @throws ShellDescriptorNotFoundException        if the registry has no descriptor for this shell
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Page<SubmodelDescriptor> getAllSubmodelDescriptors(String aasId, PageRequest pageRequest) {
         Objects.requireNonNull(aasId, "aasId");
@@ -325,7 +338,8 @@ public class AasRegistryClient extends AbstractAasClient {
      * @return the stream of the shell's submodel descriptors
      * @throws ShellDescriptorNotFoundException        (from the terminal operation) if the shell has no descriptor
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      (from the terminal operation) on HTTP or transport errors
+     * @throws AasClientException                      (from the terminal operation) on HTTP errors
+     * @throws feign.RetryableException                (from the terminal operation) on transport errors (connection refused, timeouts)
      */
     public Stream<SubmodelDescriptor> streamAllSubmodelDescriptors(String aasId) {
         Objects.requireNonNull(aasId, "aasId");
@@ -342,7 +356,8 @@ public class AasRegistryClient extends AbstractAasClient {
      * @return the stream of the shell's submodel descriptors
      * @throws ShellDescriptorNotFoundException        (from the terminal operation) if the shell has no descriptor
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      (from the terminal operation) on HTTP or transport errors
+     * @throws AasClientException                      (from the terminal operation) on HTTP errors
+     * @throws feign.RetryableException                (from the terminal operation) on transport errors (connection refused, timeouts)
      */
     public Stream<SubmodelDescriptor> streamAllSubmodelDescriptors(String aasId, int pageSize) {
         Objects.requireNonNull(aasId, "aasId");
@@ -358,7 +373,8 @@ public class AasRegistryClient extends AbstractAasClient {
      * @return the descriptor
      * @throws ShellSubmodelDescriptorNotFoundException if the shell or its submodel descriptor does not exist
      * @throws OperationNotSupportedByProfileException  if the active profile does not support this operation
-     * @throws AasClientException                       on other HTTP or transport errors
+     * @throws AasClientException                       on other HTTP errors
+     * @throws feign.RetryableException                 on transport errors (connection refused, timeouts)
      */
     public SubmodelDescriptor getSubmodelDescriptor(String aasId, String submodelId) {
         Objects.requireNonNull(aasId, "aasId");
@@ -379,7 +395,8 @@ public class AasRegistryClient extends AbstractAasClient {
      * @param submodelId raw (not encoded) id of the submodel
      * @return the descriptor, or empty if the registry answered 404
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP errors other than 404, or transport errors
+     * @throws AasClientException                      on HTTP errors other than 404
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Optional<SubmodelDescriptor> findSubmodelDescriptor(String aasId, String submodelId) {
         Objects.requireNonNull(aasId, "aasId");
@@ -402,7 +419,8 @@ public class AasRegistryClient extends AbstractAasClient {
      * @throws ShellDescriptorNotFoundException        if the registry has no descriptor for this shell
      * @throws ConflictException                       if the shell already has a submodel descriptor with this id
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public SubmodelDescriptor postSubmodelDescriptor(String aasId, SubmodelDescriptor descriptor) {
         Objects.requireNonNull(aasId, "aasId");
@@ -423,7 +441,8 @@ public class AasRegistryClient extends AbstractAasClient {
      * @param descriptor the new submodel descriptor; its id selects the descriptor to replace
      * @throws ShellSubmodelDescriptorNotFoundException on 404 (shell or submodel descriptor missing)
      * @throws OperationNotSupportedByProfileException  if the active profile does not support this operation
-     * @throws AasClientException                       on other HTTP or transport errors
+     * @throws AasClientException                       on other HTTP errors
+     * @throws feign.RetryableException                 on transport errors (connection refused, timeouts)
      */
     public void putSubmodelDescriptor(String aasId, SubmodelDescriptor descriptor) {
         Objects.requireNonNull(aasId, "aasId");
@@ -450,7 +469,8 @@ public class AasRegistryClient extends AbstractAasClient {
      * @throws ShellDescriptorNotFoundException         if the shell has no descriptor (POST answered 404)
      * @throws ShellSubmodelDescriptorNotFoundException if the PUT fallback answers 404, e.g. after a concurrent delete
      * @throws OperationNotSupportedByProfileException  if the active profile does not support this operation
-     * @throws AasClientException                       on other HTTP or transport errors
+     * @throws AasClientException                       on other HTTP errors
+     * @throws feign.RetryableException                 on transport errors (connection refused, timeouts)
      */
     public SubmodelDescriptor upsertSubmodelDescriptor(String aasId, SubmodelDescriptor descriptor) {
         Objects.requireNonNull(aasId, "aasId");
@@ -473,7 +493,8 @@ public class AasRegistryClient extends AbstractAasClient {
      * @param submodelId raw (not encoded) id of the submodel
      * @throws ShellSubmodelDescriptorNotFoundException on 404 (shell or submodel descriptor missing)
      * @throws OperationNotSupportedByProfileException  if the active profile does not support this operation
-     * @throws AasClientException                       on other HTTP or transport errors
+     * @throws AasClientException                       on other HTTP errors
+     * @throws feign.RetryableException                 on transport errors (connection refused, timeouts)
      */
     public void deleteSubmodelDescriptor(String aasId, String submodelId) {
         Objects.requireNonNull(aasId, "aasId");
@@ -496,7 +517,8 @@ public class AasRegistryClient extends AbstractAasClient {
      * @param pageRequest page size and cursor; use {@link PageRequest#unpaged()} for server defaults
      * @return the page, including the cursor of the next page if there is one
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Page<AssetAdministrationShellDescriptor> getRecentlyChangedShellDescriptors(RecentChangesFilter filter,
                                                                                        PageRequest pageRequest) {
@@ -516,7 +538,8 @@ public class AasRegistryClient extends AbstractAasClient {
      * @param filter asset kind, asset type, asset ids and time bounds
      * @return the stream of matching descriptors
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      (from the terminal operation) on HTTP or transport errors
+     * @throws AasClientException                      (from the terminal operation) on HTTP errors
+     * @throws feign.RetryableException                (from the terminal operation) on transport errors (connection refused, timeouts)
      */
     public Stream<AssetAdministrationShellDescriptor> streamAllRecentlyChangedShellDescriptors(
             RecentChangesFilter filter) {
@@ -533,7 +556,8 @@ public class AasRegistryClient extends AbstractAasClient {
      * @param pageSize number of descriptors requested per page
      * @return the stream of matching descriptors
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      (from the terminal operation) on HTTP or transport errors
+     * @throws AasClientException                      (from the terminal operation) on HTTP errors
+     * @throws feign.RetryableException                (from the terminal operation) on transport errors (connection refused, timeouts)
      */
     public Stream<AssetAdministrationShellDescriptor> streamAllRecentlyChangedShellDescriptors(
             RecentChangesFilter filter, int pageSize) {
@@ -551,7 +575,8 @@ public class AasRegistryClient extends AbstractAasClient {
      * @param pageRequest page size and cursor; use {@link PageRequest#unpaged()} for server defaults
      * @return one page of results, which may contain descriptors or only identifiers
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public QueryPage<AssetAdministrationShellDescriptor> queryShellDescriptors(AasQuery query, PageRequest pageRequest) {
         Objects.requireNonNull(query, "query");
@@ -572,7 +597,8 @@ public class AasRegistryClient extends AbstractAasClient {
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
      * @throws IllegalStateException                   if the server answers 2xx other than 202 or sends no
      *                                                 {@code Location}
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public AsyncHandle postShellDescriptorsBulk(List<AssetAdministrationShellDescriptor> descriptors) {
         Objects.requireNonNull(descriptors, "descriptors");
@@ -589,7 +615,8 @@ public class AasRegistryClient extends AbstractAasClient {
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
      * @throws IllegalStateException                   if the server answers 2xx other than 202 or sends no
      *                                                 {@code Location}
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public AsyncHandle putShellDescriptorsBulk(List<AssetAdministrationShellDescriptor> descriptors) {
         Objects.requireNonNull(descriptors, "descriptors");
@@ -606,7 +633,8 @@ public class AasRegistryClient extends AbstractAasClient {
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
      * @throws IllegalStateException                   if the server answers 2xx other than 202 or sends no
      *                                                 {@code Location}
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public AsyncHandle deleteShellDescriptorsBulk(List<String> aasIds) {
         Objects.requireNonNull(aasIds, "aasIds");
@@ -620,7 +648,8 @@ public class AasRegistryClient extends AbstractAasClient {
      * @param handle the handle returned by a bulk method
      * @return the current status (running or finished)
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public AsyncStatus getBulkStatus(AsyncHandle handle) {
         Objects.requireNonNull(handle, "handle");
@@ -634,7 +663,8 @@ public class AasRegistryClient extends AbstractAasClient {
      * @param handle the handle returned by a bulk method
      * @return the result; a failed bulk operation is reported in the result, not thrown
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public BulkResult getBulkResult(AsyncHandle handle) {
         Objects.requireNonNull(handle, "handle");
@@ -651,7 +681,8 @@ public class AasRegistryClient extends AbstractAasClient {
      * @param pollInterval time between status requests
      * @return the result of the finished operation
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      * @throws AsyncTimeoutException                   if the operation has not finished within {@code timeout}
      */
     public BulkResult awaitBulkResult(AsyncHandle handle, Duration timeout, Duration pollInterval) {

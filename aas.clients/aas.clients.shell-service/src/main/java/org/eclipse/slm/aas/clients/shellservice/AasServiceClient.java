@@ -136,7 +136,8 @@ public class AasServiceClient extends AbstractAasClient {
      * Returns the shell. Requires SSP-001 or SSP-002.
      *
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public AssetAdministrationShell getAssetAdministrationShell() {
         require(GET_ASSET_ADMINISTRATION_SHELL);
@@ -148,7 +149,8 @@ public class AasServiceClient extends AbstractAasClient {
      *
      * @param shell the new shell; its {@code id} must match the shell this client is bound to
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public void putAssetAdministrationShell(AssetAdministrationShell shell) {
         Objects.requireNonNull(shell, "shell");
@@ -160,7 +162,8 @@ public class AasServiceClient extends AbstractAasClient {
      * Returns a model reference to the shell. Requires SSP-001 or SSP-002.
      *
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Reference getAssetAdministrationShellReference() {
         require(GET_ASSET_ADMINISTRATION_SHELL_REFERENCE);
@@ -173,7 +176,8 @@ public class AasServiceClient extends AbstractAasClient {
      * Returns the asset information. Requires SSP-001 or SSP-002.
      *
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public AssetInformation getAssetInformation() {
         require(GET_ASSET_INFORMATION);
@@ -185,7 +189,8 @@ public class AasServiceClient extends AbstractAasClient {
      *
      * @param assetInformation the new asset information
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public void putAssetInformation(AssetInformation assetInformation) {
         Objects.requireNonNull(assetInformation, "assetInformation");
@@ -198,7 +203,8 @@ public class AasServiceClient extends AbstractAasClient {
      *
      * @throws NotFoundException                       if the shell has no thumbnail
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Attachment getThumbnail() {
         require(GET_THUMBNAIL);
@@ -209,7 +215,8 @@ public class AasServiceClient extends AbstractAasClient {
      * Downloads the thumbnail, or returns an empty result if there is none (404). Requires SSP-001 or SSP-002.
      *
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Optional<Attachment> findThumbnail() {
         try {
@@ -226,7 +233,8 @@ public class AasServiceClient extends AbstractAasClient {
      * @param thumbnail content, content type and file name; the file name is required
      * @throws IllegalArgumentException                if the attachment has no file name
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public void putThumbnail(Attachment thumbnail) {
         var file = AttachmentCodec.toFormData(Objects.requireNonNull(thumbnail, "thumbnail"));
@@ -238,7 +246,8 @@ public class AasServiceClient extends AbstractAasClient {
      * Deletes the thumbnail. Requires SSP-001.
      *
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public void deleteThumbnail() {
         require(DELETE_THUMBNAIL);
@@ -252,7 +261,8 @@ public class AasServiceClient extends AbstractAasClient {
      *
      * @param pageRequest page size and cursor; use {@link PageRequest#unpaged()} for server defaults
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Page<Reference> getAllSubmodelReferences(PageRequest pageRequest) {
         Objects.requireNonNull(pageRequest, "pageRequest");
@@ -287,8 +297,9 @@ public class AasServiceClient extends AbstractAasClient {
      * @param reference model reference to the submodel
      * @return the reference as stored by the server
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors ({@code ConflictException} if
+     * @throws AasClientException                      on HTTP errors ({@code ConflictException} if
      *                                                 the reference exists)
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Reference postSubmodelReference(Reference reference) {
         Objects.requireNonNull(reference, "reference");
@@ -302,7 +313,8 @@ public class AasServiceClient extends AbstractAasClient {
      * @param submodelId identifier of the submodel (not encoded)
      * @throws NotFoundException                       if the shell has no reference to this submodel
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public void deleteSubmodelReference(String submodelId) {
         var encoded = IdEncoder.encode(checkId(submodelId));
@@ -345,7 +357,8 @@ public class AasServiceClient extends AbstractAasClient {
      * @param submodelId identifier of the submodel (not encoded)
      * @throws NotFoundException                       if the submodel or the shell does not exist
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public void deleteSubmodel(String submodelId) {
         var encoded = IdEncoder.encode(checkId(submodelId));
@@ -365,7 +378,8 @@ public class AasServiceClient extends AbstractAasClient {
      * @param format                     JSON, XML or AASX; selects the {@code Accept} header for the API version
      * @return the serialization with the server's content type
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Attachment generateSerialization(List<String> aasIds, List<String> submodelIds,
                                             boolean includeConceptDescriptions, SerializationFormat format) {

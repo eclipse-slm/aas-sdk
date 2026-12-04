@@ -96,7 +96,7 @@ Declare them if your application relied on getting them through `aas.repositorie
 | `org.eclipse.slm.aas.model.discovery.AssetLink` | `org.eclipse.slm.aas.clients.discovery.AssetLink` (record: `AssetLink.of(name, value)`) |
 | `org.eclipse.slm.aas.model.shellregistry.exceptions.ShellDescriptorNotFoundException` | `org.eclipse.slm.aas.clients.shellregistry.ShellDescriptorNotFoundException` |
 | `org.eclipse.slm.aas.model.shellregistry.exceptions.SubmodelDescriptorNotFoundException` | `org.eclipse.slm.aas.clients.shellregistry.ShellSubmodelDescriptorNotFoundException` |
-| `org.eclipse.slm.aas.model.shellregistry.requests.GetAllShellDescriptorsFilter` | `ShellDescriptorFilter` (asset kind, asset type) plus `PageRequest` (limit, cursor) |
+| `org.eclipse.slm.aas.model.shellregistry.requests.GetAllShellDescriptorsFilter` | `org.eclipse.slm.aas.clients.shellregistry.ShellDescriptorFilter` (asset kind, asset type) plus `PageRequest` (limit, cursor) |
 | `org.eclipse.slm.aas.model.shellregistry.respones.GetAssetAdministrationShellDescriptorsResult` | `Page<AssetAdministrationShellDescriptor>` |
 | `org.eclipse.slm.aas.model.shellregistry.respones.GetSubmodelDescriptorsResult` | `Page<SubmodelDescriptor>` |
 | `org.eclipse.slm.aas.model.shellrepository.exceptions.SubmodelRuntimeException` | `AasClientException` |
@@ -186,7 +186,7 @@ Differences in URL resolution:
 - The property is optional. The old factories failed at startup without it; the new ones fail in `getClient()` (`IllegalStateException`) when neither the property nor a discovery instance gives a URL.
 - A discovered instance's URL is its `getUri()` (scheme from the instance, for example `https`), not `http://host:port`.
 - The metadata `path` gets a leading `/` if it has none.
-- A failing discovery client falls back to the property instead of failing.
+- A failing discovery client falls back to the property if it is set; without the property the discovery exception propagates (the old factories let it propagate in both cases).
 
 ## 5. Method mappings
 
@@ -339,7 +339,7 @@ try {
 ### Bound service clients
 
 `SubmodelServiceClient.boundTo(rootConfig, path, profiles)` is internal; prefer `SubmodelEndpoints`.
-If you call it, pass a `SubmodelServiceProfile`, a `SubmodelSuperpathProfile` or `ActiveProfiles.unrestricted(version)`; other profiles are rejected with `IllegalArgumentException`.
+If you call it, pass an `ActiveProfiles` that contains only `SubmodelServiceProfile`s or `SubmodelSuperpathProfile`s, or `ActiveProfiles.unrestricted(version)`; other profiles are rejected with `IllegalArgumentException`.
 
 ## 6. Behaviour changes
 
@@ -350,7 +350,7 @@ If you call it, pass a `SubmodelServiceProfile`, a `SubmodelSuperpathProfile` or
 - **API version.** The default is V3.2 (see [Construction](#4-construction)).
 - **HTTP client.** Apache HttpClient 5 replaces `HttpURLConnection`, the BaSyx `java.net.http` clients and WebClient:
   - cross-host redirects of requests with `Authorization` are not followed (the 3xx is returned); `http` to `https` redirects are followed; POST becomes GET on 301/302, 307/308 keep the method;
-  - idempotent requests (GET, PUT, DELETE) are retried once after an I/O error such as a stale connection; POST and PATCH never; no retry because of a response;
+  - idempotent requests (GET, HEAD, PUT, DELETE) are retried once after an I/O error such as a stale connection; POST and PATCH never; no retry because of a response;
   - `/` in query values is sent as `%2F`;
   - host names must be valid RFC 1123 names: hosts with underscores (`my_service`) do not work any more. Rename Docker Compose services or add a network alias with a hyphen.
   - default timeouts: connect 10 s, read 60 s.
@@ -448,6 +448,6 @@ static Optional<SubmodelElement> findSubmodelElement(List<SubmodelElement> eleme
 3. Fix imports: `auth` → `core.auth`, `IDTASubmodelTemplates` → `aas.model`, `DiscoveryClient` → `AasDiscoveryClient`, deleted `aas.model` types (section 3).
 4. Replace constructors by builders or factories (section 4); set `apiVersion(ApiVersion.V3_0)` for V3.0 servers.
 5. Rename methods (section 5).
-6. Replace `catch (FeignResponseException e)` and status checks by the exception subclasses; remove `null` checks that relied on swallowed errors.
+6. Replace `catch (FeignResponseException e)` and status checks by the exception subclasses; catch `feign.RetryableException` for transport errors (connection refused, timeouts), which are not `AasClientException`s; remove `null` checks that relied on swallowed errors.
 7. Check host names for underscores.
 8. Run your integration tests against the real servers.

@@ -104,7 +104,8 @@ public class AasxFileClient extends AbstractAasClient {
      * @param pageRequest page size and cursor; use {@link PageRequest#unpaged()} for server defaults
      * @return the page, including the cursor of the next page if there is one
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Page<PackageDescription> getAllPackages(PageRequest pageRequest) {
         Objects.requireNonNull(pageRequest, "pageRequest");
@@ -119,7 +120,8 @@ public class AasxFileClient extends AbstractAasClient {
      * @param pageRequest page size and cursor; use {@link PageRequest#unpaged()} for server defaults
      * @return the page, including the cursor of the next page if there is one
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Page<PackageDescription> getAllPackages(String aasId, PageRequest pageRequest) {
         var encoded = IdEncoder.encode(checkId(aasId, "aasId"));
@@ -133,7 +135,8 @@ public class AasxFileClient extends AbstractAasClient {
      *
      * @return the stream of all package descriptions
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      (from the terminal operation) on HTTP or transport errors
+     * @throws AasClientException                      (from the terminal operation) on HTTP errors
+     * @throws feign.RetryableException                (from the terminal operation) on transport errors (connection refused, timeouts)
      */
     public Stream<PackageDescription> streamAllPackages() {
         require(GET_ALL_AASX_PACKAGE_IDS);
@@ -146,7 +149,8 @@ public class AasxFileClient extends AbstractAasClient {
      * @param pageSize number of descriptions requested per page
      * @return the stream of all package descriptions
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      (from the terminal operation) on HTTP or transport errors
+     * @throws AasClientException                      (from the terminal operation) on HTTP errors
+     * @throws feign.RetryableException                (from the terminal operation) on transport errors (connection refused, timeouts)
      */
     public Stream<PackageDescription> streamAllPackages(int pageSize) {
         require(GET_ALL_AASX_PACKAGE_IDS);
@@ -160,7 +164,8 @@ public class AasxFileClient extends AbstractAasClient {
      * @param aasId identifier of the shell (not encoded)
      * @return the stream of matching package descriptions
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      (from the terminal operation) on HTTP or transport errors
+     * @throws AasClientException                      (from the terminal operation) on HTTP errors
+     * @throws feign.RetryableException                (from the terminal operation) on transport errors (connection refused, timeouts)
      */
     public Stream<PackageDescription> streamAllPackages(String aasId) {
         checkId(aasId, "aasId");
@@ -176,7 +181,8 @@ public class AasxFileClient extends AbstractAasClient {
      * @param pageSize number of descriptions requested per page
      * @return the stream of matching package descriptions
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      (from the terminal operation) on HTTP or transport errors
+     * @throws AasClientException                      (from the terminal operation) on HTTP errors
+     * @throws feign.RetryableException                (from the terminal operation) on transport errors (connection refused, timeouts)
      */
     public Stream<PackageDescription> streamAllPackages(String aasId, int pageSize) {
         checkId(aasId, "aasId");
@@ -198,7 +204,8 @@ public class AasxFileClient extends AbstractAasClient {
      * @return the description of the new package, with its id
      * @throws IllegalArgumentException                if {@code file} has no file name or an id is blank
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public PackageDescription postPackage(Attachment file, List<String> aasIds) {
         var upload = upload(file, aasIds);
@@ -216,7 +223,8 @@ public class AasxFileClient extends AbstractAasClient {
      * @throws IllegalArgumentException                if {@code file} has no file name or an id is blank
      * @throws PackageNotFoundException                on 404
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public void putPackage(String packageId, Attachment file, List<String> aasIds) {
         var encoded = IdEncoder.encode(checkId(packageId, "packageId"));
@@ -234,7 +242,8 @@ public class AasxFileClient extends AbstractAasClient {
      * @param packageId identifier of the package (not encoded)
      * @throws PackageNotFoundException                on 404
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public void deletePackage(String packageId) {
         var encoded = IdEncoder.encode(checkId(packageId, "packageId"));
@@ -257,7 +266,8 @@ public class AasxFileClient extends AbstractAasClient {
      * @return the package with its content type and file name
      * @throws PackageNotFoundException                on 404
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Attachment getPackage(String packageId) {
         var encoded = IdEncoder.encode(checkId(packageId, "packageId"));
@@ -271,7 +281,8 @@ public class AasxFileClient extends AbstractAasClient {
      * @param packageId identifier of the package (not encoded)
      * @return the package, or empty if the server answered 404
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP errors other than 404, or transport errors
+     * @throws AasClientException                      on HTTP errors other than 404
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Optional<Attachment> findPackage(String packageId) {
         try {
@@ -294,7 +305,8 @@ public class AasxFileClient extends AbstractAasClient {
      * @throws PackageNotFoundException                on 404
      * @throws UncheckedIOException                    if the package cannot be read or {@code out} cannot be written
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public AttachmentInfo downloadPackage(String packageId, OutputStream out) {
         var encoded = IdEncoder.encode(checkId(packageId, "packageId"));
@@ -319,7 +331,8 @@ public class AasxFileClient extends AbstractAasClient {
      * @throws PackageNotFoundException                on 404
      * @throws UncheckedIOException                    if the package cannot be read or the file cannot be written
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public AttachmentInfo downloadPackage(String packageId, Path target) {
         var encoded = IdEncoder.encode(checkId(packageId, "packageId"));
@@ -343,7 +356,8 @@ public class AasxFileClient extends AbstractAasClient {
      * @throws IllegalStateException                   if the server answers another 2xx than 202, or no
      *                                                 {@code Location}
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public AsyncHandle postPackageAsync(Attachment file, List<String> aasIds) {
         var upload = upload(file, aasIds);
@@ -360,7 +374,8 @@ public class AasxFileClient extends AbstractAasClient {
      * @return running (with the server's intermediate result) or finished
      * @throws NotFoundException                       if the handle is unknown or expired
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public AsyncStatus getPackageUploadStatus(AsyncHandle handle) {
         Objects.requireNonNull(handle, "handle");
@@ -378,7 +393,8 @@ public class AasxFileClient extends AbstractAasClient {
      * @return the result
      * @throws NotFoundException                       if the handle is unknown or expired
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public BaseOperationResult getPackageUploadResult(AsyncHandle handle) {
         Objects.requireNonNull(handle, "handle");
@@ -396,7 +412,8 @@ public class AasxFileClient extends AbstractAasClient {
      * @return the result of the finished upload
      * @throws AsyncTimeoutException                   if the upload has not finished within {@code timeout}
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public BaseOperationResult awaitPackageUpload(AsyncHandle handle, Duration timeout, Duration pollInterval) {
         Objects.requireNonNull(handle, "handle");

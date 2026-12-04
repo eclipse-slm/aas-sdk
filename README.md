@@ -58,6 +58,17 @@ mvn clean verify -Dgpg.skip=true
 
 Integration tests (`*IntegrationTest`) start Eclipse BaSyx containers and need Docker.
 
+### Releasing
+
+`aas.clients.bom` has no parent, so its version is hardcoded in `aas.clients/aas.clients.bom/pom.xml`.
+Set the version of all modules, including the BOM, for example to 1.2.0:
+
+```bash
+mvn versions:set -DnewVersion=1.2.0 -DprocessAllModules=true
+```
+
+Then check that `aas.clients/aas.clients.bom/pom.xml` has the new version too.
+
 ## License
 
 This project is licensed under the MIT License. See [`LICENSE`](LICENSE) for details.

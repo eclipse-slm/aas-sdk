@@ -75,7 +75,8 @@ public class AasDiscoveryClient extends AbstractAasClient {
      * @return the page of shell ids, including the cursor of the next page if there is one
      * @throws IllegalArgumentException if an asset id has a blank name or value
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Page<String> getAllShellIdsByAssetIds(List<SpecificAssetId> assetIds, PageRequest pageRequest) {
         Objects.requireNonNull(assetIds, "assetIds");
@@ -106,7 +107,8 @@ public class AasDiscoveryClient extends AbstractAasClient {
      * @return the stream of shell ids
      * @throws IllegalArgumentException if an asset id has a blank name or value
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      (from the terminal operation) on HTTP or transport errors
+     * @throws AasClientException                      (from the terminal operation) on HTTP errors
+     * @throws feign.RetryableException                (from the terminal operation) on transport errors (connection refused, timeouts)
      */
     public Stream<String> streamAllShellIdsByAssetIds(List<SpecificAssetId> assetIds) {
         Objects.requireNonNull(assetIds, "assetIds");
@@ -124,7 +126,8 @@ public class AasDiscoveryClient extends AbstractAasClient {
      * @return the stream of shell ids
      * @throws IllegalArgumentException if an asset id has a blank name or value
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      (from the terminal operation) on HTTP or transport errors
+     * @throws AasClientException                      (from the terminal operation) on HTTP errors
+     * @throws feign.RetryableException                (from the terminal operation) on transport errors (connection refused, timeouts)
      */
     public Stream<String> streamAllShellIdsByAssetIds(List<SpecificAssetId> assetIds, int pageSize) {
         Objects.requireNonNull(assetIds, "assetIds");
@@ -144,7 +147,8 @@ public class AasDiscoveryClient extends AbstractAasClient {
      * @param pageRequest page size and cursor; use {@link PageRequest#unpaged()} for server defaults
      * @return the page of shell ids, including the cursor of the next page if there is one
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Page<String> searchShellIdsByAssetLinks(List<AssetLink> assetLinks, PageRequest pageRequest) {
         Objects.requireNonNull(assetLinks, "assetLinks");
@@ -160,7 +164,8 @@ public class AasDiscoveryClient extends AbstractAasClient {
      * @param assetLinks the name/value pairs to search for
      * @return the stream of shell ids
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      (from the terminal operation) on HTTP or transport errors
+     * @throws AasClientException                      (from the terminal operation) on HTTP errors
+     * @throws feign.RetryableException                (from the terminal operation) on transport errors (connection refused, timeouts)
      */
     public Stream<String> streamAllShellIdsByAssetLinks(List<AssetLink> assetLinks) {
         Objects.requireNonNull(assetLinks, "assetLinks");
@@ -177,7 +182,8 @@ public class AasDiscoveryClient extends AbstractAasClient {
      * @param pageSize   number of ids requested per page
      * @return the stream of shell ids
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      (from the terminal operation) on HTTP or transport errors
+     * @throws AasClientException                      (from the terminal operation) on HTTP errors
+     * @throws feign.RetryableException                (from the terminal operation) on transport errors (connection refused, timeouts)
      */
     public Stream<String> streamAllShellIdsByAssetLinks(List<AssetLink> assetLinks, int pageSize) {
         Objects.requireNonNull(assetLinks, "assetLinks");
@@ -196,7 +202,8 @@ public class AasDiscoveryClient extends AbstractAasClient {
      * @return the asset links of the shell
      * @throws AssetLinksNotFoundException             if the service has no asset links for this shell
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public List<SpecificAssetId> getAssetLinks(String aasId) {
         Objects.requireNonNull(aasId, "aasId");
@@ -216,7 +223,8 @@ public class AasDiscoveryClient extends AbstractAasClient {
      * @param aasId raw (not encoded) id of the shell
      * @return the asset links, or empty if the service answered 404
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP errors other than 404, or transport errors
+     * @throws AasClientException                      on HTTP errors other than 404
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Optional<List<SpecificAssetId>> findAssetLinks(String aasId) {
         Objects.requireNonNull(aasId, "aasId");
@@ -237,9 +245,10 @@ public class AasDiscoveryClient extends AbstractAasClient {
      * @return the asset links as stored by the server
      * @throws ConflictException                       if the shell already has asset links (V3.0 semantics)
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors; V3.0 to V3.1.2 servers
+     * @throws AasClientException                      on other HTTP errors; V3.0 to V3.1.2 servers
      *                                                 may answer 404 for an unknown shell, which surfaces as
      *                                                 {@link NotFoundException}
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public List<SpecificAssetId> postAssetLinks(String aasId, List<SpecificAssetId> assetLinks) {
         Objects.requireNonNull(aasId, "aasId");
@@ -254,7 +263,8 @@ public class AasDiscoveryClient extends AbstractAasClient {
      * @param aasId raw (not encoded) id of the shell
      * @throws AssetLinksNotFoundException             if the service has no asset links for this shell
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public void deleteAssetLinks(String aasId) {
         Objects.requireNonNull(aasId, "aasId");

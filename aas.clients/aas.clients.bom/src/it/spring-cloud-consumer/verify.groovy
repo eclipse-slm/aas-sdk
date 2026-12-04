@@ -11,7 +11,5 @@ expect('aas.clients.submodel-repository', bomVersion)
 expect('aas.clients.concept-description-repository', bomVersion)
 ['feign-core', 'feign-jackson', 'feign-slf4j', 'feign-hc5', 'feign-form'].each { expect(it, feignVersion) }
 expect('aas4j-dataformat-json', aas4jVersion)
-
-def (major, minor) = versions['httpclient5'].tokenize('.').take(2)*.toInteger()
-assert major == 5 && minor >= 4 : "httpclient5 must be 5.4 or later, got ${versions['httpclient5']}"
+expect('httpclient5', httpclient5Version)
 return true

@@ -76,7 +76,8 @@ public class SubmodelRegistryClient extends AbstractAasClient {
      * @param pageRequest page size and cursor; use {@link PageRequest#unpaged()} for server defaults
      * @return the page, including the cursor of the next page if there is one
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Page<SubmodelDescriptor> getAllSubmodelDescriptors(PageRequest pageRequest) {
         Objects.requireNonNull(pageRequest, "pageRequest");
@@ -90,7 +91,8 @@ public class SubmodelRegistryClient extends AbstractAasClient {
      *
      * @return the stream of all descriptors
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      (from the terminal operation) on HTTP or transport errors
+     * @throws AasClientException                      (from the terminal operation) on HTTP errors
+     * @throws feign.RetryableException                (from the terminal operation) on transport errors (connection refused, timeouts)
      */
     public Stream<SubmodelDescriptor> streamAllSubmodelDescriptors() {
         require(GET_ALL_SUBMODEL_DESCRIPTORS);
@@ -104,7 +106,8 @@ public class SubmodelRegistryClient extends AbstractAasClient {
      * @param pageSize number of descriptors requested per page
      * @return the stream of all descriptors
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      (from the terminal operation) on HTTP or transport errors
+     * @throws AasClientException                      (from the terminal operation) on HTTP errors
+     * @throws feign.RetryableException                (from the terminal operation) on transport errors (connection refused, timeouts)
      */
     public Stream<SubmodelDescriptor> streamAllSubmodelDescriptors(int pageSize) {
         require(GET_ALL_SUBMODEL_DESCRIPTORS);
@@ -118,7 +121,8 @@ public class SubmodelRegistryClient extends AbstractAasClient {
      * @return the descriptor
      * @throws SubmodelDescriptorNotFoundException     if the registry has no descriptor with this id
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public SubmodelDescriptor getSubmodelDescriptor(String submodelId) {
         Objects.requireNonNull(submodelId, "submodelId");
@@ -138,7 +142,8 @@ public class SubmodelRegistryClient extends AbstractAasClient {
      * @param submodelId raw (not encoded) id of the submodel
      * @return the descriptor, or empty if the registry answered 404
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP errors other than 404, or transport errors
+     * @throws AasClientException                      on HTTP errors other than 404
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Optional<SubmodelDescriptor> findSubmodelDescriptor(String submodelId) {
         Objects.requireNonNull(submodelId, "submodelId");
@@ -158,7 +163,8 @@ public class SubmodelRegistryClient extends AbstractAasClient {
      * @return the descriptor as represented by the server
      * @throws ConflictException                       if a descriptor with this id already exists
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public SubmodelDescriptor postSubmodelDescriptor(SubmodelDescriptor descriptor) {
         Objects.requireNonNull(descriptor, "descriptor");
@@ -173,7 +179,8 @@ public class SubmodelRegistryClient extends AbstractAasClient {
      * @param descriptor the new descriptor; its id selects the descriptor to replace
      * @throws SubmodelDescriptorNotFoundException     on 404
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public void putSubmodelDescriptor(SubmodelDescriptor descriptor) {
         Objects.requireNonNull(descriptor, "descriptor");
@@ -199,7 +206,8 @@ public class SubmodelRegistryClient extends AbstractAasClient {
      * @throws SubmodelDescriptorNotFoundException     if the PUT fallback answers 404, e.g. because the
      *                                                 descriptor was deleted concurrently
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public SubmodelDescriptor upsertSubmodelDescriptor(SubmodelDescriptor descriptor) {
         Objects.requireNonNull(descriptor, "descriptor");
@@ -220,7 +228,8 @@ public class SubmodelRegistryClient extends AbstractAasClient {
      * @param submodelId raw (not encoded) id of the submodel
      * @throws SubmodelDescriptorNotFoundException     on 404
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public void deleteSubmodelDescriptor(String submodelId) {
         Objects.requireNonNull(submodelId, "submodelId");
@@ -241,7 +250,8 @@ public class SubmodelRegistryClient extends AbstractAasClient {
      * @param pageRequest page size and cursor; use {@link PageRequest#unpaged()} for server defaults
      * @return one page of results, which may contain descriptors or only identifiers
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public QueryPage<SubmodelDescriptor> querySubmodelDescriptors(AasQuery query, PageRequest pageRequest) {
         Objects.requireNonNull(query, "query");
@@ -263,7 +273,8 @@ public class SubmodelRegistryClient extends AbstractAasClient {
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
      * @throws IllegalStateException                   if the server answers 2xx other than 202 or sends no
      *                                                 {@code Location}
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public AsyncHandle postSubmodelDescriptorsBulk(List<SubmodelDescriptor> descriptors) {
         Objects.requireNonNull(descriptors, "descriptors");
@@ -282,7 +293,8 @@ public class SubmodelRegistryClient extends AbstractAasClient {
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
      * @throws IllegalStateException                   if the server answers 2xx other than 202 or sends no
      *                                                 {@code Location}
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public AsyncHandle putSubmodelDescriptorsBulk(List<SubmodelDescriptor> descriptors) {
         Objects.requireNonNull(descriptors, "descriptors");
@@ -301,7 +313,8 @@ public class SubmodelRegistryClient extends AbstractAasClient {
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
      * @throws IllegalStateException                   if the server answers 2xx other than 202 or sends no
      *                                                 {@code Location}
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public AsyncHandle deleteSubmodelDescriptorsBulk(List<String> submodelIds) {
         Objects.requireNonNull(submodelIds, "submodelIds");
@@ -316,7 +329,8 @@ public class SubmodelRegistryClient extends AbstractAasClient {
      * @param handle the handle returned by a bulk method
      * @return the current status (running or finished)
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public AsyncStatus getBulkStatus(AsyncHandle handle) {
         Objects.requireNonNull(handle, "handle");
@@ -330,7 +344,8 @@ public class SubmodelRegistryClient extends AbstractAasClient {
      * @param handle the handle returned by a bulk method
      * @return the result; a failed bulk operation is reported in the result, not thrown
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public BulkResult getBulkResult(AsyncHandle handle) {
         Objects.requireNonNull(handle, "handle");
@@ -347,7 +362,8 @@ public class SubmodelRegistryClient extends AbstractAasClient {
      * @param pollInterval time between status requests
      * @return the result of the finished operation
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      * @throws AsyncTimeoutException                   if the operation has not finished within {@code timeout}
      */
     public BulkResult awaitBulkResult(AsyncHandle handle, Duration timeout, Duration pollInterval) {

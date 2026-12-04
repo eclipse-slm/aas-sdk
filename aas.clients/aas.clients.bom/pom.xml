@@ -222,6 +222,7 @@
                         <bomVersion>${project.version}</bomVersion>
                         <feignVersion>${feign.version}</feignVersion>
                         <aas4jVersion>${aas.aas4j.version}</aas4jVersion>
+                        <httpclient5Version>${httpclient5.version}</httpclient5Version>
                     </scriptVariables>
                 </configuration>
                 <executions>

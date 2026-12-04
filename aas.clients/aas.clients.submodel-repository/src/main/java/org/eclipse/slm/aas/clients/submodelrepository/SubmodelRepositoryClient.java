@@ -118,7 +118,8 @@ public class SubmodelRepositoryClient extends AbstractAasClient {
      * @return the submodel
      * @throws SubmodelNotFoundException               if the repository has no submodel with this id
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Submodel getSubmodel(String submodelId) {
         return getSubmodel(submodelId, Modifiers.defaults());
@@ -132,7 +133,8 @@ public class SubmodelRepositoryClient extends AbstractAasClient {
      * @return the submodel
      * @throws SubmodelNotFoundException               if the repository has no submodel with this id
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Submodel getSubmodel(String submodelId, Modifiers modifiers) {
         var bound = submodel(submodelId);
@@ -145,7 +147,8 @@ public class SubmodelRepositoryClient extends AbstractAasClient {
      * @param submodelId identifier of the submodel (not encoded)
      * @return the submodel, or empty if the repository answered 404
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP errors other than 404, or transport errors
+     * @throws AasClientException                      on HTTP errors other than 404
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Optional<Submodel> findSubmodel(String submodelId) {
         try {
@@ -163,7 +166,8 @@ public class SubmodelRepositoryClient extends AbstractAasClient {
      * @param submodel the new submodel; its id selects the submodel to replace
      * @throws SubmodelNotFoundException               on 404
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public void putSubmodel(Submodel submodel) {
         var id = checkId(Objects.requireNonNull(submodel, "submodel").getId());
@@ -185,7 +189,8 @@ public class SubmodelRepositoryClient extends AbstractAasClient {
      * @return the server's representation (POST path) or {@code submodel} (PUT path)
      * @throws SubmodelNotFoundException               if the PUT fallback answers 404, e.g. after a concurrent delete
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Submodel upsertSubmodel(Submodel submodel) {
         var id = checkId(Objects.requireNonNull(submodel, "submodel").getId());
@@ -208,7 +213,8 @@ public class SubmodelRepositoryClient extends AbstractAasClient {
      * @return the submodel as represented by the server
      * @throws ConflictException                       if a submodel with this id already exists
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Submodel postSubmodel(Submodel submodel) {
         Objects.requireNonNull(submodel, "submodel");
@@ -223,7 +229,8 @@ public class SubmodelRepositoryClient extends AbstractAasClient {
      * @param submodelId identifier of the submodel (not encoded)
      * @throws SubmodelNotFoundException               on 404
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public void deleteSubmodel(String submodelId) {
         var encoded = IdEncoder.encode(checkId(submodelId));
@@ -242,7 +249,8 @@ public class SubmodelRepositoryClient extends AbstractAasClient {
      * @param pageRequest page size and cursor; use {@link PageRequest#unpaged()} for server defaults
      * @return the page, including the cursor of the next page if there is one
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Page<Submodel> getAllSubmodels(PageRequest pageRequest) {
         return getAllSubmodels(SubmodelFilter.none(), pageRequest, Modifiers.defaults());
@@ -255,7 +263,8 @@ public class SubmodelRepositoryClient extends AbstractAasClient {
      * @param pageRequest page size and cursor; use {@link PageRequest#unpaged()} for server defaults
      * @return the page, including the cursor of the next page if there is one
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Page<Submodel> getAllSubmodels(SubmodelFilter filter, PageRequest pageRequest) {
         return getAllSubmodels(filter, pageRequest, Modifiers.defaults());
@@ -269,7 +278,8 @@ public class SubmodelRepositoryClient extends AbstractAasClient {
      * @param modifiers   level and extent; both are allowed
      * @return the page, including the cursor of the next page if there is one
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Page<Submodel> getAllSubmodels(SubmodelFilter filter, PageRequest pageRequest, Modifiers modifiers) {
         Objects.requireNonNull(filter, "filter");
@@ -285,7 +295,8 @@ public class SubmodelRepositoryClient extends AbstractAasClient {
      *
      * @return the stream of all submodels
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      (from the terminal operation) on HTTP or transport errors
+     * @throws AasClientException                      (from the terminal operation) on HTTP errors
+     * @throws feign.RetryableException                (from the terminal operation) on transport errors (connection refused, timeouts)
      */
     public Stream<Submodel> streamAllSubmodels() {
         return streamAllSubmodels(SubmodelFilter.none());
@@ -297,7 +308,8 @@ public class SubmodelRepositoryClient extends AbstractAasClient {
      * @param pageSize number of submodels requested per page
      * @return the stream of all submodels
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      (from the terminal operation) on HTTP or transport errors
+     * @throws AasClientException                      (from the terminal operation) on HTTP errors
+     * @throws feign.RetryableException                (from the terminal operation) on transport errors (connection refused, timeouts)
      */
     public Stream<Submodel> streamAllSubmodels(int pageSize) {
         return streamAllSubmodels(SubmodelFilter.none(), pageSize);
@@ -310,7 +322,8 @@ public class SubmodelRepositoryClient extends AbstractAasClient {
      * @param filter semantic id and idShort
      * @return the stream of matching submodels
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      (from the terminal operation) on HTTP or transport errors
+     * @throws AasClientException                      (from the terminal operation) on HTTP errors
+     * @throws feign.RetryableException                (from the terminal operation) on transport errors (connection refused, timeouts)
      */
     public Stream<Submodel> streamAllSubmodels(SubmodelFilter filter) {
         Objects.requireNonNull(filter, "filter");
@@ -326,7 +339,8 @@ public class SubmodelRepositoryClient extends AbstractAasClient {
      * @param pageSize number of submodels requested per page
      * @return the stream of matching submodels
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      (from the terminal operation) on HTTP or transport errors
+     * @throws AasClientException                      (from the terminal operation) on HTTP errors
+     * @throws feign.RetryableException                (from the terminal operation) on transport errors (connection refused, timeouts)
      */
     public Stream<Submodel> streamAllSubmodels(SubmodelFilter filter, int pageSize) {
         Objects.requireNonNull(filter, "filter");
@@ -341,7 +355,8 @@ public class SubmodelRepositoryClient extends AbstractAasClient {
      * @param pageRequest page size and cursor; use {@link PageRequest#unpaged()} for server defaults
      * @return the page, including the cursor of the next page if there is one
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Page<Submodel> getAllSubmodelsMetadata(SubmodelFilter filter, PageRequest pageRequest) {
         Objects.requireNonNull(filter, "filter");
@@ -359,7 +374,8 @@ public class SubmodelRepositoryClient extends AbstractAasClient {
      * @param pageRequest page size and cursor; use {@link PageRequest#unpaged()} for server defaults
      * @return the page, including the cursor of the next page if there is one
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Page<ValueOnly> getAllSubmodelsValue(SubmodelFilter filter, PageRequest pageRequest) {
         return getAllSubmodelsValue(filter, pageRequest, Modifiers.defaults());
@@ -373,7 +389,8 @@ public class SubmodelRepositoryClient extends AbstractAasClient {
      * @param modifiers   level and extent; both are allowed
      * @return the page, including the cursor of the next page if there is one
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Page<ValueOnly> getAllSubmodelsValue(SubmodelFilter filter, PageRequest pageRequest, Modifiers modifiers) {
         Objects.requireNonNull(filter, "filter");
@@ -392,7 +409,8 @@ public class SubmodelRepositoryClient extends AbstractAasClient {
      * @param pageRequest page size and cursor; use {@link PageRequest#unpaged()} for server defaults
      * @return the page, including the cursor of the next page if there is one
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Page<Reference> getAllSubmodelsReference(SubmodelFilter filter, PageRequest pageRequest) {
         return getAllSubmodelsReference(filter, pageRequest, Modifiers.defaults());
@@ -407,7 +425,8 @@ public class SubmodelRepositoryClient extends AbstractAasClient {
      * @return the page, including the cursor of the next page if there is one
      * @throws IllegalArgumentException                if {@code extent} is set
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Page<Reference> getAllSubmodelsReference(SubmodelFilter filter, PageRequest pageRequest,
                                                     Modifiers modifiers) {
@@ -426,7 +445,8 @@ public class SubmodelRepositoryClient extends AbstractAasClient {
      * @param pageRequest page size and cursor; use {@link PageRequest#unpaged()} for server defaults
      * @return the page, including the cursor of the next page if there is one
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Page<String> getAllSubmodelsPath(SubmodelFilter filter, PageRequest pageRequest) {
         return getAllSubmodelsPath(filter, pageRequest, Modifiers.defaults());
@@ -441,7 +461,8 @@ public class SubmodelRepositoryClient extends AbstractAasClient {
      * @return the page, including the cursor of the next page if there is one
      * @throws IllegalArgumentException                if {@code extent} is set
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Page<String> getAllSubmodelsPath(SubmodelFilter filter, PageRequest pageRequest, Modifiers modifiers) {
         Objects.requireNonNull(filter, "filter");
@@ -462,7 +483,8 @@ public class SubmodelRepositoryClient extends AbstractAasClient {
      * @param pageRequest page size and cursor; use {@link PageRequest#unpaged()} for server defaults
      * @return the page, including the cursor of the next page if there is one
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Page<SubmodelRecentChange> getRecentlyChangedSubmodels(SubmodelRecentChangesFilter filter,
                                                                   PageRequest pageRequest) {
@@ -482,7 +504,8 @@ public class SubmodelRepositoryClient extends AbstractAasClient {
      * @param pageSize number of entries requested per page
      * @return the stream of changes
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      (from the terminal operation) on HTTP or transport errors
+     * @throws AasClientException                      (from the terminal operation) on HTTP errors
+     * @throws feign.RetryableException                (from the terminal operation) on transport errors (connection refused, timeouts)
      */
     public Stream<SubmodelRecentChange> streamAllRecentlyChangedSubmodels(SubmodelRecentChangesFilter filter,
                                                                           int pageSize) {
@@ -500,7 +523,8 @@ public class SubmodelRepositoryClient extends AbstractAasClient {
      * @param pageRequest page size and cursor; use {@link PageRequest#unpaged()} for server defaults
      * @return one page of results, which may contain submodels or only identifiers ({@code $select: "id"})
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public QueryPage<Submodel> querySubmodels(AasQuery query, PageRequest pageRequest) {
         Objects.requireNonNull(query, "query");
@@ -523,7 +547,8 @@ public class SubmodelRepositoryClient extends AbstractAasClient {
      * @return the JWS as sent by the server
      * @throws NotFoundException                       on 404 (see above)
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public String getSignedSubmodel(String submodelId) {
         var encoded = IdEncoder.encode(checkId(submodelId));
@@ -542,7 +567,8 @@ public class SubmodelRepositoryClient extends AbstractAasClient {
      * @param submodel the new submodel; its id selects the submodel to replace
      * @throws NotFoundException                       on 404 (see above)
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public void putSignedSubmodel(Submodel submodel) {
         var id = checkId(Objects.requireNonNull(submodel, "submodel").getId());
@@ -561,7 +587,8 @@ public class SubmodelRepositoryClient extends AbstractAasClient {
      * @param submodel the changes; its id selects the submodel to update
      * @throws NotFoundException                       on 404 (see above)
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public void patchSignedSubmodel(Submodel submodel) {
         var id = checkId(Objects.requireNonNull(submodel, "submodel").getId());
@@ -580,7 +607,8 @@ public class SubmodelRepositoryClient extends AbstractAasClient {
      * @param submodelId identifier of the submodel (not encoded)
      * @throws NotFoundException                       on 404 (see above)
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public void deleteSignedSubmodel(String submodelId) {
         var encoded = IdEncoder.encode(checkId(submodelId));
@@ -602,7 +630,8 @@ public class SubmodelRepositoryClient extends AbstractAasClient {
      * @return the submodel at that time
      * @throws NotFoundException                       on 404 (see above)
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Submodel getSubmodelAtDate(String submodelId, Instant date) {
         return getSubmodelAtDate(submodelId, date, Modifiers.defaults());
@@ -621,7 +650,8 @@ public class SubmodelRepositoryClient extends AbstractAasClient {
      * @return the submodel at that time
      * @throws NotFoundException                       on 404 (see above)
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Submodel getSubmodelAtDate(String submodelId, Instant date, Modifiers modifiers) {
         var encoded = IdEncoder.encode(checkId(submodelId));
@@ -644,7 +674,8 @@ public class SubmodelRepositoryClient extends AbstractAasClient {
      * @param format                     JSON, XML or AASX; selects the {@code Accept} header for the API version
      * @return the serialization with the server's content type
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Attachment generateSerialization(List<String> aasIds, List<String> submodelIds,
                                             boolean includeConceptDescriptions, SerializationFormat format) {

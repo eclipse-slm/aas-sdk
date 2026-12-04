@@ -113,7 +113,8 @@ public class AasRepositoryClient extends AbstractAasClient {
      * @return the shell
      * @throws ShellNotFoundException                  if the repository has no shell with this id
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public AssetAdministrationShell getShell(String aasId) {
         var bound = shell(aasId);
@@ -126,7 +127,8 @@ public class AasRepositoryClient extends AbstractAasClient {
      * @param aasId identifier of the shell (not encoded)
      * @return the shell, or empty if the repository answered 404
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP errors other than 404, or transport errors
+     * @throws AasClientException                      on HTTP errors other than 404
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Optional<AssetAdministrationShell> findShell(String aasId) {
         try {
@@ -144,7 +146,8 @@ public class AasRepositoryClient extends AbstractAasClient {
      * @param shell the new shell; its id selects the shell to replace
      * @throws ShellNotFoundException                  on 404
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public void putShell(AssetAdministrationShell shell) {
         var id = checkId(Objects.requireNonNull(shell, "shell").getId());
@@ -166,7 +169,8 @@ public class AasRepositoryClient extends AbstractAasClient {
      * @return the server's representation (POST path) or {@code shell} (PUT path)
      * @throws ShellNotFoundException                  if the PUT fallback answers 404, e.g. after a concurrent delete
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public AssetAdministrationShell upsertShell(AssetAdministrationShell shell) {
         var id = checkId(Objects.requireNonNull(shell, "shell").getId());
@@ -189,7 +193,8 @@ public class AasRepositoryClient extends AbstractAasClient {
      * @return the shell as represented by the server
      * @throws ConflictException                       if a shell with this id already exists
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public AssetAdministrationShell postShell(AssetAdministrationShell shell) {
         Objects.requireNonNull(shell, "shell");
@@ -204,7 +209,8 @@ public class AasRepositoryClient extends AbstractAasClient {
      * @param aasId identifier of the shell (not encoded)
      * @throws ShellNotFoundException                  on 404
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public void deleteShell(String aasId) {
         var encoded = IdEncoder.encode(checkId(aasId));
@@ -223,7 +229,8 @@ public class AasRepositoryClient extends AbstractAasClient {
      * @param pageRequest page size and cursor; use {@link PageRequest#unpaged()} for server defaults
      * @return the page, including the cursor of the next page if there is one
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Page<AssetAdministrationShell> getAllShells(PageRequest pageRequest) {
         return getAllShells(ShellFilter.none(), pageRequest);
@@ -236,7 +243,8 @@ public class AasRepositoryClient extends AbstractAasClient {
      * @param pageRequest page size and cursor; use {@link PageRequest#unpaged()} for server defaults
      * @return the page, including the cursor of the next page if there is one
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Page<AssetAdministrationShell> getAllShells(ShellFilter filter, PageRequest pageRequest) {
         Objects.requireNonNull(filter, "filter");
@@ -251,7 +259,8 @@ public class AasRepositoryClient extends AbstractAasClient {
      *
      * @return the stream of all shells
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      (from the terminal operation) on HTTP or transport errors
+     * @throws AasClientException                      (from the terminal operation) on HTTP errors
+     * @throws feign.RetryableException                (from the terminal operation) on transport errors (connection refused, timeouts)
      */
     public Stream<AssetAdministrationShell> streamAllShells() {
         return streamAllShells(ShellFilter.none());
@@ -263,7 +272,8 @@ public class AasRepositoryClient extends AbstractAasClient {
      * @param pageSize number of shells requested per page
      * @return the stream of all shells
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      (from the terminal operation) on HTTP or transport errors
+     * @throws AasClientException                      (from the terminal operation) on HTTP errors
+     * @throws feign.RetryableException                (from the terminal operation) on transport errors (connection refused, timeouts)
      */
     public Stream<AssetAdministrationShell> streamAllShells(int pageSize) {
         return streamAllShells(ShellFilter.none(), pageSize);
@@ -276,7 +286,8 @@ public class AasRepositoryClient extends AbstractAasClient {
      * @param filter asset ids and idShort
      * @return the stream of matching shells
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      (from the terminal operation) on HTTP or transport errors
+     * @throws AasClientException                      (from the terminal operation) on HTTP errors
+     * @throws feign.RetryableException                (from the terminal operation) on transport errors (connection refused, timeouts)
      */
     public Stream<AssetAdministrationShell> streamAllShells(ShellFilter filter) {
         Objects.requireNonNull(filter, "filter");
@@ -292,7 +303,8 @@ public class AasRepositoryClient extends AbstractAasClient {
      * @param pageSize number of shells requested per page
      * @return the stream of matching shells
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      (from the terminal operation) on HTTP or transport errors
+     * @throws AasClientException                      (from the terminal operation) on HTTP errors
+     * @throws feign.RetryableException                (from the terminal operation) on transport errors (connection refused, timeouts)
      */
     public Stream<AssetAdministrationShell> streamAllShells(ShellFilter filter, int pageSize) {
         Objects.requireNonNull(filter, "filter");
@@ -307,7 +319,8 @@ public class AasRepositoryClient extends AbstractAasClient {
      * @param pageRequest page size and cursor; use {@link PageRequest#unpaged()} for server defaults
      * @return the page, including the cursor of the next page if there is one
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Page<Reference> getAllShellsReference(ShellFilter filter, PageRequest pageRequest) {
         Objects.requireNonNull(filter, "filter");
@@ -326,7 +339,8 @@ public class AasRepositoryClient extends AbstractAasClient {
      * @param pageRequest page size and cursor; use {@link PageRequest#unpaged()} for server defaults
      * @return the page, including the cursor of the next page if there is one
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Page<ShellRecentChange> getRecentlyChangedShells(ShellRecentChangesFilter filter, PageRequest pageRequest) {
         Objects.requireNonNull(filter, "filter");
@@ -345,7 +359,8 @@ public class AasRepositoryClient extends AbstractAasClient {
      * @param pageSize number of entries requested per page
      * @return the stream of changes
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      (from the terminal operation) on HTTP or transport errors
+     * @throws AasClientException                      (from the terminal operation) on HTTP errors
+     * @throws feign.RetryableException                (from the terminal operation) on transport errors (connection refused, timeouts)
      */
     public Stream<ShellRecentChange> streamAllRecentlyChangedShells(ShellRecentChangesFilter filter, int pageSize) {
         Objects.requireNonNull(filter, "filter");
@@ -362,7 +377,8 @@ public class AasRepositoryClient extends AbstractAasClient {
      * @param pageRequest page size and cursor; use {@link PageRequest#unpaged()} for server defaults
      * @return one page of results, which may contain shells or only identifiers ({@code $select: "id"})
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public QueryPage<AssetAdministrationShell> queryShells(AasQuery query, PageRequest pageRequest) {
         Objects.requireNonNull(query, "query");
@@ -386,7 +402,8 @@ public class AasRepositoryClient extends AbstractAasClient {
      * @return the JWS as sent by the server
      * @throws NotFoundException                       on 404 (see above)
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public String getSignedShell(String aasId) {
         var encoded = IdEncoder.encode(checkId(aasId));
@@ -406,7 +423,8 @@ public class AasRepositoryClient extends AbstractAasClient {
      * @return the shell at that time
      * @throws NotFoundException                       on 404 (see above)
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public AssetAdministrationShell getShellAtDate(String aasId, Instant date) {
         var encoded = IdEncoder.encode(checkId(aasId));
@@ -427,7 +445,8 @@ public class AasRepositoryClient extends AbstractAasClient {
      * @param format                     JSON, XML or AASX; selects the {@code Accept} header for the API version
      * @return the serialization with the server's content type
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Attachment generateSerialization(List<String> aasIds, List<String> submodelIds,
                                             boolean includeConceptDescriptions, SerializationFormat format) {

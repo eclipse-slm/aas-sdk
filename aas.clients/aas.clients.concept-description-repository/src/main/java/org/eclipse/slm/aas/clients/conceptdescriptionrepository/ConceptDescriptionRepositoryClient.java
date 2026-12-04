@@ -77,7 +77,8 @@ public class ConceptDescriptionRepositoryClient extends AbstractAasClient {
      * @return the concept description
      * @throws ConceptDescriptionNotFoundException     if the repository has no concept description with this id
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public ConceptDescription getConceptDescription(String conceptDescriptionId) {
         var encoded = IdEncoder.encode(checkId(conceptDescriptionId));
@@ -91,7 +92,8 @@ public class ConceptDescriptionRepositoryClient extends AbstractAasClient {
      * @param conceptDescriptionId identifier of the concept description (not encoded)
      * @return the concept description, or empty if the repository answered 404
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP errors other than 404, or transport errors
+     * @throws AasClientException                      on HTTP errors other than 404
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Optional<ConceptDescription> findConceptDescription(String conceptDescriptionId) {
         try {
@@ -108,7 +110,8 @@ public class ConceptDescriptionRepositoryClient extends AbstractAasClient {
      * @return the concept description as represented by the server
      * @throws ConflictException                       if a concept description with this id already exists
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public ConceptDescription postConceptDescription(ConceptDescription conceptDescription) {
         Objects.requireNonNull(conceptDescription, "conceptDescription");
@@ -123,7 +126,8 @@ public class ConceptDescriptionRepositoryClient extends AbstractAasClient {
      * @param conceptDescription the new concept description; its id selects the one to replace
      * @throws ConceptDescriptionNotFoundException     on 404
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public void putConceptDescription(ConceptDescription conceptDescription) {
         var id = checkId(Objects.requireNonNull(conceptDescription, "conceptDescription").getId());
@@ -145,7 +149,8 @@ public class ConceptDescriptionRepositoryClient extends AbstractAasClient {
      * @return the server's representation (POST path) or {@code conceptDescription} (PUT path)
      * @throws ConceptDescriptionNotFoundException     if the PUT fallback answers 404, e.g. after a concurrent delete
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public ConceptDescription upsertConceptDescription(ConceptDescription conceptDescription) {
         checkId(Objects.requireNonNull(conceptDescription, "conceptDescription").getId());
@@ -165,7 +170,8 @@ public class ConceptDescriptionRepositoryClient extends AbstractAasClient {
      * @param conceptDescriptionId identifier of the concept description (not encoded)
      * @throws ConceptDescriptionNotFoundException     on 404
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public void deleteConceptDescription(String conceptDescriptionId) {
         var encoded = IdEncoder.encode(checkId(conceptDescriptionId));
@@ -184,7 +190,8 @@ public class ConceptDescriptionRepositoryClient extends AbstractAasClient {
      * @param pageRequest page size and cursor; use {@link PageRequest#unpaged()} for server defaults
      * @return the page, including the cursor of the next page if there is one
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Page<ConceptDescription> getAllConceptDescriptions(PageRequest pageRequest) {
         return getAllConceptDescriptions(ConceptDescriptionFilter.none(), pageRequest);
@@ -198,7 +205,8 @@ public class ConceptDescriptionRepositoryClient extends AbstractAasClient {
      * @param pageRequest page size and cursor; use {@link PageRequest#unpaged()} for server defaults
      * @return the page, including the cursor of the next page if there is one
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Page<ConceptDescription> getAllConceptDescriptions(ConceptDescriptionFilter filter,
                                                               PageRequest pageRequest) {
@@ -214,7 +222,8 @@ public class ConceptDescriptionRepositoryClient extends AbstractAasClient {
      *
      * @return the stream of all concept descriptions
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      (from the terminal operation) on HTTP or transport errors
+     * @throws AasClientException                      (from the terminal operation) on HTTP errors
+     * @throws feign.RetryableException                (from the terminal operation) on transport errors (connection refused, timeouts)
      */
     public Stream<ConceptDescription> streamAllConceptDescriptions() {
         return streamAllConceptDescriptions(ConceptDescriptionFilter.none());
@@ -226,7 +235,8 @@ public class ConceptDescriptionRepositoryClient extends AbstractAasClient {
      * @param pageSize number of concept descriptions requested per page
      * @return the stream of all concept descriptions
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      (from the terminal operation) on HTTP or transport errors
+     * @throws AasClientException                      (from the terminal operation) on HTTP errors
+     * @throws feign.RetryableException                (from the terminal operation) on transport errors (connection refused, timeouts)
      */
     public Stream<ConceptDescription> streamAllConceptDescriptions(int pageSize) {
         return streamAllConceptDescriptions(ConceptDescriptionFilter.none(), pageSize);
@@ -239,7 +249,8 @@ public class ConceptDescriptionRepositoryClient extends AbstractAasClient {
      * @param filter idShort, {@code isCaseOf} and data specification
      * @return the stream of matching concept descriptions
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      (from the terminal operation) on HTTP or transport errors
+     * @throws AasClientException                      (from the terminal operation) on HTTP errors
+     * @throws feign.RetryableException                (from the terminal operation) on transport errors (connection refused, timeouts)
      */
     public Stream<ConceptDescription> streamAllConceptDescriptions(ConceptDescriptionFilter filter) {
         Objects.requireNonNull(filter, "filter");
@@ -255,7 +266,8 @@ public class ConceptDescriptionRepositoryClient extends AbstractAasClient {
      * @param pageSize number of concept descriptions requested per page
      * @return the stream of matching concept descriptions
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      (from the terminal operation) on HTTP or transport errors
+     * @throws AasClientException                      (from the terminal operation) on HTTP errors
+     * @throws feign.RetryableException                (from the terminal operation) on transport errors (connection refused, timeouts)
      */
     public Stream<ConceptDescription> streamAllConceptDescriptions(ConceptDescriptionFilter filter, int pageSize) {
         Objects.requireNonNull(filter, "filter");
@@ -273,7 +285,8 @@ public class ConceptDescriptionRepositoryClient extends AbstractAasClient {
      * @param pageRequest page size and cursor; use {@link PageRequest#unpaged()} for server defaults
      * @return the page, including the cursor of the next page if there is one
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Page<ConceptDescriptionRecentChange> getRecentlyChangedConceptDescriptions(
             ConceptDescriptionRecentChangesFilter filter, PageRequest pageRequest) {
@@ -292,7 +305,8 @@ public class ConceptDescriptionRepositoryClient extends AbstractAasClient {
      * @param pageSize number of entries requested per page
      * @return the stream of changes
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      (from the terminal operation) on HTTP or transport errors
+     * @throws AasClientException                      (from the terminal operation) on HTTP errors
+     * @throws feign.RetryableException                (from the terminal operation) on transport errors (connection refused, timeouts)
      */
     public Stream<ConceptDescriptionRecentChange> streamAllRecentlyChangedConceptDescriptions(
             ConceptDescriptionRecentChangesFilter filter, int pageSize) {
@@ -311,7 +325,8 @@ public class ConceptDescriptionRepositoryClient extends AbstractAasClient {
      * @return one page of results, which may contain concept descriptions or only identifiers
      *         ({@code $select: "id"})
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public QueryPage<ConceptDescription> queryConceptDescriptions(AasQuery query, PageRequest pageRequest) {
         Objects.requireNonNull(query, "query");
@@ -336,7 +351,8 @@ public class ConceptDescriptionRepositoryClient extends AbstractAasClient {
      * @return the JWS as sent by the server
      * @throws NotFoundException                       on 404 (see above)
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on other HTTP or transport errors
+     * @throws AasClientException                      on other HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public String getSignedConceptDescription(String conceptDescriptionId) {
         var encoded = IdEncoder.encode(checkId(conceptDescriptionId));
@@ -355,7 +371,8 @@ public class ConceptDescriptionRepositoryClient extends AbstractAasClient {
      * @param format                     JSON, XML or AASX; selects the {@code Accept} header for the API version
      * @return the serialization with the server's content type
      * @throws OperationNotSupportedByProfileException if the active profile does not support this operation
-     * @throws AasClientException                      on HTTP or transport errors
+     * @throws AasClientException                      on HTTP errors
+     * @throws feign.RetryableException                on transport errors (connection refused, timeouts)
      */
     public Attachment generateSerialization(List<String> aasIds, List<String> submodelIds,
                                             boolean includeConceptDescriptions, SerializationFormat format) {
