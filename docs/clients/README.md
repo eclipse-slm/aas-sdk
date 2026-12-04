@@ -1,7 +1,7 @@
 # AAS SDK Clients
 
 Java clients for the HTTP APIs of the Asset Administration Shell (IDTA-01002 Part 2).
-One Maven module per service, all built on `aas.clients.core`.
+One Maven module per service, all built on `aas.clients.core`, which in turn builds on `aas.core`: the specification types that the clients share with the AAS server of this SDK.
 Spring is used for the optional factories only; every client also works without it.
 
 Coming from the old `aas.clients` module? Read [MIGRATION.md](MIGRATION.md).
@@ -10,7 +10,8 @@ Coming from the old `aas.clients` module? Read [MIGRATION.md](MIGRATION.md).
 
 | Module | Client | Spring factory | Property | Discovery service id |
 |---|---|---|---|---|
-| `aas.clients.core` | shared configuration, errors, paging, ValueOnly, auth | – | – | – |
+| `aas.core` | specification types: API versions, profiles, ValueOnly, paging, modifiers, `Result` messages, operation, attachment and query types | – | – | – |
+| `aas.clients.core` | shared client configuration, exceptions, auth, HTTP transport; brings `aas.core` | – | – | – |
 | `aas.clients.submodel-service` | `submodelservice.SubmodelServiceClient` | `SubmodelServiceClientFactory` | `aas.submodel-service.url` | `submodel-service` |
 | `aas.clients.shell-service` | `shellservice.AasServiceClient` | `AasServiceClientFactory` | `aas.aas-service.url` | `aas-service` |
 | `aas.clients.submodel-repository` | `submodelrepository.SubmodelRepositoryClient` | `SubmodelRepositoryClientFactory` | `aas.submodel-repository.url` | `submodel-repository` |
@@ -21,16 +22,38 @@ Coming from the old `aas.clients` module? Read [MIGRATION.md](MIGRATION.md).
 | `aas.clients.aasx-file` | `aasxfile.AasxFileClient` | `AasxFileClientFactory` | `aas.aasx-file.url` | `aasx-file` |
 | `aas.clients.concept-description-repository` | `conceptdescriptionrepository.ConceptDescriptionRepositoryClient` | `ConceptDescriptionRepositoryClientFactory` | `aas.concept-descriptions-repository.url` | `concept-description-repository` |
 
-All packages start with `org.eclipse.slm.aas.clients.`.
+The client packages start with `org.eclipse.slm.aas.clients.`; the shared types are in `org.eclipse.slm.aas.core.` (see [Packages of the shared types](#packages-of-the-shared-types)).
 The repository modules depend on the service modules: `submodel-repository` on `submodel-service`, `shell-repository` on `shell-service`, and `shell-service` on `submodel-service`.
 The other modules depend on `core` only.
 
 Model types are those of [Eclipse AAS4J](https://github.com/eclipse-aas4j/aas4j) 2.0.2 (`org.eclipse.digitaltwin.aas4j.v3.model`).
 There is no dependency on BaSyx client libraries.
 
+### Packages of the shared types
+
+`aas.core` holds the types that the clients and the AAS server share.
+Every client module brings it in; you do not declare it.
+
+| Package (`org.eclipse.slm.aas.core.`) | Types |
+|---|---|
+| `version` | `ApiVersion` |
+| `profile` | `ServiceProfile`, `ServiceOperation`, `ProfileUri`, the profile and operation enums of every service (`SubmodelRepositoryProfile`, `SubmodelRepositoryOperation`, `AasRegistryProfile`, ...), `SubmodelSuperpathProfile`, `AasSuperpathProfile` |
+| `valueonly` | `ValueOnly`, `ValueNode`, `ValueOnlyMapper`, `IdShortPath`, `ValueOnlyMappingException`, ... |
+| `paging` | `Page`, `PageRequest`, `Pages` |
+| `modifier` | `Modifiers` (with `Level` and `Extent`) |
+| `query` | `AasQuery`, `QueryPage` |
+| `operation` | `OperationRequestValueOnly`, `OperationResultValueOnly` |
+| `async` | `ExecutionState`, `BaseOperationResult` |
+| `attachment` | `Attachment`, `AttachmentInfo` |
+| `error` | `Result`, `Message` (the error body of the API) |
+| `description` | `ServiceDescription` |
+| `serialization` | `SerializationFormat` |
+
+The client-side types stay in `org.eclipse.slm.aas.clients.core.`: the exceptions (`error.AasClientException` and its subclasses), `profile.ActiveProfiles`, `ProfileSelection`, `DetectionFallback`, `ProfileDetectionException` and `OperationNotSupportedByProfileException`, `async.AsyncHandle`, `AsyncStatus`, `BulkResult` and `AsyncTimeoutException`, and the packages `auth`, `client`, `http` and `spring`.
+
 ## Dependencies
 
-Import the BOM `aas.clients.bom` and declare the client modules without versions:
+Import the BOM `aas.bom` and declare the client modules without versions:
 
 ```xml
 <dependencyManagement>
@@ -38,7 +61,7 @@ Import the BOM `aas.clients.bom` and declare the client modules without versions
         <!-- First: the BOM must come before spring-cloud-dependencies -->
         <dependency>
             <groupId>org.eclipse.slm</groupId>
-            <artifactId>aas.clients.bom</artifactId>
+            <artifactId>aas.bom</artifactId>
             <version>1.1.0-SNAPSHOT</version>
             <type>pom</type>
             <scope>import</scope>
@@ -63,7 +86,7 @@ Import the BOM `aas.clients.bom` and declare the client modules without versions
 
 The BOM manages:
 
-- the ten client modules;
+- `aas.core`, the ten client modules, `aas.model` and `aas.repositories`;
 - Feign 13.19 (`feign-core`, `feign-jackson`, `feign-slf4j`, `feign-hc5`, `feign-form`);
 - Apache HttpClient 5 (`httpclient5` 5.6.5, `httpcore5` and `httpcore5-h2` 5.4.4); the clients need 5.4 or later;
 - AAS4J 2.0.2 (`aas4j-model`, `aas4j-dataformat-core`, `aas4j-dataformat-json`).
@@ -73,9 +96,9 @@ The BOM has no parent, so importing it imports nothing else.
 
 **Import order.** When two imported BOMs manage the same artifact, Maven takes the first one.
 `spring-cloud-dependencies` manages Feign 13.17 through `feign-bom`.
-Import `aas.clients.bom` before it, otherwise you get Feign 13.17.
+Import `aas.bom` before it, otherwise you get Feign 13.17.
 Versions in your own `<dependencyManagement>` always win over imported BOMs; if you manage Feign or AAS4J yourself, use the versions above.
-The build of this repository checks the order with a consumer project (`aas.clients/aas.clients.bom/src/it/`).
+The build of this repository checks the order with a consumer project (`aas.bom/src/it/`).
 
 **Optional dependencies.** `JwtAuthenticationTokenAuthRequestInterceptor` needs `spring-security-oauth2-resource-server` and `spring-security-oauth2-jose` on the classpath.
 The factories need `spring-context`; the discovery lookup needs `spring-cloud-commons`.
@@ -229,7 +252,7 @@ If you talk to an older server, set its version, or use `detectProfile()`.
 ## Profiles
 
 Every service defines profiles (service specification profiles, SSP), for example "Full" and "Read".
-Each module has a profile enum (`SubmodelRepositoryProfile.SSP_002_V3_1`, `AasRegistryProfile.SSP_001_V3_0`, ...) and an operation enum (`SubmodelRepositoryOperation.POST_SUBMODEL`, ...).
+Each service has a profile enum (`SubmodelRepositoryProfile.SSP_002_V3_1`, `AasRegistryProfile.SSP_001_V3_0`, ...) and an operation enum (`SubmodelRepositoryOperation.POST_SUBMODEL`, ...), all in `org.eclipse.slm.aas.core.profile`.
 
 | Selection | Builder call | Behaviour |
 |---|---|---|
@@ -339,7 +362,7 @@ They are validated before the request; `/`, `%`, `?`, `#`, whitespace and non-AS
 
 ## ValueOnly
 
-ValueOnly (the "Value" format of IDTA-01001/01002) is handled in core, because AAS4J has no support for it.
+ValueOnly (the "Value" format of IDTA-01001/01002) is handled in `aas.core`, because AAS4J has no support for it.
 
 **Generic:** `ValueOnly` wraps a JSON tree of `ValueNode`s and navigates by idShort path.
 
