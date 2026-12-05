@@ -12,7 +12,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Maps non-2xx responses to the {@link AasClientException} hierarchy.
+ * Maps non-2xx responses to the {@link AasClientException} hierarchy (a 3xx that was not followed is a
+ * {@link RedirectException} with its {@code Location}).
  *
  * <p>The helpers {@link #parseMessages(String)} and {@link #readBody(Response)} are shared with other
  * response handling code.
@@ -47,10 +48,21 @@ public class AasErrorDecoder implements ErrorDecoder {
             case 404 -> new NotFoundException(status, method, url, messages, body);
             case 409 -> new ConflictException(status, method, url, messages, body);
             case 501 -> new NotImplementedException(status, method, url, messages, body);
-            default -> status >= 500
+            default -> status >= 300 && status < 400
+                    ? new RedirectException(status, method, url, messages, body, location(response))
+                    : status >= 500
                     ? new ServerErrorException(status, method, url, messages, body)
                     : new AasClientException(status, method, url, messages, body);
         };
+    }
+
+    private static String location(Response response) {
+        if (response.headers() == null) {
+            return null;
+        }
+        return response.headers().entrySet().stream()
+                .filter(e -> e.getKey() != null && e.getKey().equalsIgnoreCase("Location"))
+                .flatMap(e -> e.getValue().stream()).findFirst().orElse(null);
     }
 
     /**

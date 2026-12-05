@@ -33,6 +33,18 @@ class AasErrorDecoderTest {
     }
 
     @Test
+    void mapsARedirectThatWasNotFollowedWithItsLocation() {
+        var exception = decoder.decode("Api#call()", response(302,
+                java.util.Map.of("Location", "https://elsewhere.example/x"), null));
+
+        assertThat(exception).isInstanceOfSatisfying(RedirectException.class, e -> {
+            assertThat(e.getStatus()).isEqualTo(302);
+            assertThat(e.getLocation()).hasValue("https://elsewhere.example/x");
+        });
+        assertThat(((RedirectException) decoder.decode("Api#call()", response(307, null))).getLocation()).isEmpty();
+    }
+
+    @Test
     void parsesResultMessages() {
         var body = """
                 {"messages":[{"code":"404","messageType":"Exception","text":"Submodel 'x' not found.",

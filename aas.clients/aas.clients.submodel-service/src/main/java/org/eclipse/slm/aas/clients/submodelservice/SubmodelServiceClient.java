@@ -98,22 +98,25 @@ public class SubmodelServiceClient extends AbstractAasClient {
     }
 
     private SubmodelServiceClient(AasClientConfig config, String submodelPath, ActiveProfiles activeProfiles,
-                                  long maxResponseSize) {
+                                  long maxResponseSize, boolean followRedirects) {
         super(config, activeProfiles);
         this.submodelPath = validatePath(submodelPath);
-        this.api = createApi(config, this.submodelPath, maxResponseSize);
+        this.api = createApi(config, this.submodelPath, maxResponseSize, followRedirects);
         this.asyncApi = createAsyncApi(config, this.submodelPath, maxResponseSize);
-        this.serializationApi = AasFeignClientFactory.create(SerializationApi.class, config);
+        this.serializationApi = AasFeignClientFactory.create(SerializationApi.class, config,
+                FeignOptions.defaults().withFollowRedirects(followRedirects));
     }
 
     private static SubmodelServiceApi createApi(AasClientConfig config, String submodelPath) {
-        return createApi(config, submodelPath, 0);
+        return createApi(config, submodelPath, 0, true);
     }
 
     /** {@code maxResponseSize} 0: unbounded. */
-    private static SubmodelServiceApi createApi(AasClientConfig config, String submodelPath, long maxResponseSize) {
+    private static SubmodelServiceApi createApi(AasClientConfig config, String submodelPath, long maxResponseSize,
+                                                boolean followRedirects) {
         return AasFeignClientFactory.create(SubmodelServiceApi.class, config.withBaseUrl(config.baseUrl() + submodelPath),
-                bounded(FeignOptions.defaults().withEncoder(AttachmentCodec.multipartEncoder()), maxResponseSize));
+                bounded(FeignOptions.defaults().withEncoder(AttachmentCodec.multipartEncoder())
+                        .withFollowRedirects(followRedirects), maxResponseSize));
     }
 
     private static SubmodelServiceAsyncApi createAsyncApi(AasClientConfig config, String submodelPath) {
@@ -194,6 +197,23 @@ public class SubmodelServiceClient extends AbstractAasClient {
      */
     public static SubmodelServiceClient boundTo(AasClientConfig rootConfig, String submodelPath,
                                                 ActiveProfiles activeProfiles, long maxResponseSize) {
+        return boundTo(rootConfig, submodelPath, activeProfiles, maxResponseSize, true);
+    }
+
+    /**
+     * Like {@link #boundTo(AasClientConfig, String, ActiveProfiles, long)}, and with {@code followRedirects}
+     * {@code false} no HTTP redirect is followed: a 3xx answer fails with
+     * {@link org.eclipse.slm.aas.clients.core.error.RedirectException} (which carries the {@code Location}). Use it
+     * for URLs from untrusted sources (e.g. registry descriptors) whose host was checked against an allow-list, so
+     * that a redirect cannot lead the client to another host.
+     *
+     * <p><b>Internal:</b> used by client implementations; not part of the public API and may change without notice.
+     *
+     * @param followRedirects whether redirects are followed (as by the other factory methods)
+     */
+    public static SubmodelServiceClient boundTo(AasClientConfig rootConfig, String submodelPath,
+                                                ActiveProfiles activeProfiles, long maxResponseSize,
+                                                boolean followRedirects) {
         Objects.requireNonNull(rootConfig, "rootConfig");
         if (maxResponseSize < 0) {
             throw new IllegalArgumentException("maxResponseSize must not be negative, was " + maxResponseSize);
@@ -204,7 +224,7 @@ public class SubmodelServiceClient extends AbstractAasClient {
                         + " SubmodelSuperpathProfile profiles, got " + profile);
             }
         }
-        return new SubmodelServiceClient(rootConfig, submodelPath, activeProfiles, maxResponseSize);
+        return new SubmodelServiceClient(rootConfig, submodelPath, activeProfiles, maxResponseSize, followRedirects);
     }
 
     /** URL of the submodel this client is bound to, e.g. {@code http://host/submodel}. */
