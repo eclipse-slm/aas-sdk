@@ -31,10 +31,10 @@ public final class RouteParser {
     public static final String CONCEPT_DESCRIPTIONS = "concept-descriptions";
 
     /**
-     * The V3.1 AAS Service YAML (IDTA-01002-3-1) spells
+     * The V3.0 and V3.1 AAS Service YAMLs (IDTA-01002-3-0, tag v3.0.4, and IDTA-01002-3-1) spell
      * {@code POST /aas/submodels/{id}/submodel-elements/{idShortPath}/invoke-async} as {@code …/invoke-asnyc};
-     * V3.1 endpoints serve that path as an alias. Its {@code $value} variant, the other APIs and V3.0/V3.2 have no
-     * typo.
+     * V3.0 and V3.1 endpoints serve that path as an alias. Its {@code $value} variant ({@code …/invoke-async/$value}
+     * in both YAMLs), the other APIs and V3.2 have no typo.
      */
     private static final String INVOKE_ASYNC_TYPO = "invoke-asnyc";
 
@@ -256,7 +256,8 @@ public final class RouteParser {
             if (next.equals("invoke") || next.equals("invoke-async")) {
                 return element(invokeKind(next), Representation.NORMAL, scope, shellId, id, path);
             }
-            if (next.equals(INVOKE_ASYNC_TYPO) && scope == Route.Scope.AAS && apiVersion == ApiVersion.V3_1) {
+            if (next.equals(INVOKE_ASYNC_TYPO) && scope == Route.Scope.AAS
+                    && !apiVersion.isAtLeast(ApiVersion.V3_2)) {
                 return element(RouteKind.INVOKE_ASYNC, Representation.NORMAL, scope, shellId, id, path);
             }
             return Representation.ofSegment(next)

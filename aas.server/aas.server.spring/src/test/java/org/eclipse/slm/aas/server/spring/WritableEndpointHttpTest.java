@@ -17,7 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * The writable endpoints over raw HTTP where the request format matters: {@code multipart/form-data} uploads in the
  * V3.0/V3.1 form (part {@code fileName}) and the V3.2 form (file name in the part), the {@code invoke-asnyc} path
- * of the V3.1 AAS Service, and every route of the capabilities on a read-only endpoint (501).
+ * of the V3.0 and V3.1 AAS Service, and every route of the capabilities on a read-only endpoint (501).
  */
 @SpringBootTest(classes = TestApplication.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class WritableEndpointHttpTest {
@@ -75,7 +75,7 @@ class WritableEndpointHttpTest {
     }
 
     @Test
-    void servesTheInvokeAsyncTypoOfTheV31AasServiceOnly() throws Exception {
+    void servesTheInvokeAsyncTypoOfTheV30AndV31AasServiceOnly() throws Exception {
         var add = "/submodels/" + IdEncoder.encode(MemorySubmodelProvider.OPERATIONS_ID) + "/submodel-elements/Add/";
         var body = ("{\"inputArguments\":[" + argument("a", 2) + "," + argument("b", 3)
                 + "],\"clientTimeoutDuration\":\"PT10S\"}").getBytes(StandardCharsets.UTF_8);
@@ -100,7 +100,9 @@ class WritableEndpointHttpTest {
         assertThat(send("POST", "/w32/aas" + add + "invoke-asnyc", "application/json", body).statusCode())
                 .isEqualTo(404);
         assertThat(send("POST", "/w30/tenant-1/aas" + add + "invoke-asnyc", "application/json", body).statusCode())
-                .isEqualTo(404);
+                .isEqualTo(202);
+        assertThat(send("POST", "/w30/tenant-1/aas" + add + "invoke-asnyc/$value", "application/json", body)
+                .statusCode()).isEqualTo(404);
     }
 
     private static String argument(String idShort, int value) {
