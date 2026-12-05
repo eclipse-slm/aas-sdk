@@ -20,6 +20,7 @@ import org.eclipse.slm.aas.clients.core.error.NotFoundException;
 import org.eclipse.slm.aas.clients.core.http.AasClientConfig;
 import org.eclipse.slm.aas.clients.core.http.AasFeignClientFactory;
 import org.eclipse.slm.aas.clients.core.http.AttachmentCodec;
+import org.eclipse.slm.aas.clients.core.http.SizeLimitingDecoder;
 import org.eclipse.slm.aas.clients.core.http.FeignOptions;
 import org.eclipse.slm.aas.core.id.IdEncoder;
 import org.eclipse.slm.aas.core.modifier.ModifierChecks;
@@ -96,24 +97,40 @@ public class SubmodelServiceClient extends AbstractAasClient {
         this.serializationApi = AasFeignClientFactory.create(SerializationApi.class, config);
     }
 
-    private SubmodelServiceClient(AasClientConfig config, String submodelPath, ActiveProfiles activeProfiles) {
+    private SubmodelServiceClient(AasClientConfig config, String submodelPath, ActiveProfiles activeProfiles,
+                                  long maxResponseSize) {
         super(config, activeProfiles);
         this.submodelPath = validatePath(submodelPath);
-        this.api = createApi(config, this.submodelPath);
-        this.asyncApi = createAsyncApi(config, this.submodelPath);
+        this.api = createApi(config, this.submodelPath, maxResponseSize);
+        this.asyncApi = createAsyncApi(config, this.submodelPath, maxResponseSize);
         this.serializationApi = AasFeignClientFactory.create(SerializationApi.class, config);
     }
 
     private static SubmodelServiceApi createApi(AasClientConfig config, String submodelPath) {
+        return createApi(config, submodelPath, 0);
+    }
+
+    /** {@code maxResponseSize} 0: unbounded. */
+    private static SubmodelServiceApi createApi(AasClientConfig config, String submodelPath, long maxResponseSize) {
         return AasFeignClientFactory.create(SubmodelServiceApi.class, config.withBaseUrl(config.baseUrl() + submodelPath),
-                FeignOptions.defaults().withEncoder(AttachmentCodec.multipartEncoder()));
+                bounded(FeignOptions.defaults().withEncoder(AttachmentCodec.multipartEncoder()), maxResponseSize));
     }
 
     private static SubmodelServiceAsyncApi createAsyncApi(AasClientConfig config, String submodelPath) {
+        return createAsyncApi(config, submodelPath, 0);
+    }
+
+    private static SubmodelServiceAsyncApi createAsyncApi(AasClientConfig config, String submodelPath,
+                                                          long maxResponseSize) {
         // 302 from the status endpoint means "finished", so redirects must not be followed
         return AasFeignClientFactory.create(SubmodelServiceAsyncApi.class,
                 config.withBaseUrl(config.baseUrl() + submodelPath),
-                FeignOptions.defaults().withFollowRedirects(false));
+                bounded(FeignOptions.defaults().withFollowRedirects(false), maxResponseSize));
+    }
+
+    private static FeignOptions bounded(FeignOptions options, long maxResponseSize) {
+        return maxResponseSize > 0 ? options.withDecoder(new SizeLimitingDecoder(options.decoder(), maxResponseSize))
+                : options;
     }
 
     private static String validatePath(String submodelPath) {
@@ -162,7 +179,32 @@ public class SubmodelServiceClient extends AbstractAasClient {
                         + " SubmodelSuperpathProfile profiles, got " + profile);
             }
         }
-        return new SubmodelServiceClient(rootConfig, submodelPath, activeProfiles);
+        return boundTo(rootConfig, submodelPath, activeProfiles, 0);
+    }
+
+    /**
+     * Like {@link #boundTo(AasClientConfig, String, ActiveProfiles)}, but every decoded response body (submodels,
+     * elements, attachments, operation results) may have at most {@code maxResponseSize} bytes; a larger one fails
+     * with {@link org.eclipse.slm.aas.clients.core.error.ResponseTooLargeException} without being read to its end.
+     *
+     * <p><b>Internal:</b> used by client implementations; not part of the public API and may change without notice.
+     *
+     * @param maxResponseSize the largest response body in bytes; 0: unbounded
+     * @throws IllegalArgumentException if {@code maxResponseSize} is negative, or as above
+     */
+    public static SubmodelServiceClient boundTo(AasClientConfig rootConfig, String submodelPath,
+                                                ActiveProfiles activeProfiles, long maxResponseSize) {
+        Objects.requireNonNull(rootConfig, "rootConfig");
+        if (maxResponseSize < 0) {
+            throw new IllegalArgumentException("maxResponseSize must not be negative, was " + maxResponseSize);
+        }
+        for (var profile : Objects.requireNonNull(activeProfiles, "activeProfiles").profiles()) {
+            if (!(profile instanceof SubmodelServiceProfile) && !(profile instanceof SubmodelSuperpathProfile)) {
+                throw new IllegalArgumentException("A Submodel Service client needs SubmodelServiceProfile or"
+                        + " SubmodelSuperpathProfile profiles, got " + profile);
+            }
+        }
+        return new SubmodelServiceClient(rootConfig, submodelPath, activeProfiles, maxResponseSize);
     }
 
     /** URL of the submodel this client is bound to, e.g. {@code http://host/submodel}. */
