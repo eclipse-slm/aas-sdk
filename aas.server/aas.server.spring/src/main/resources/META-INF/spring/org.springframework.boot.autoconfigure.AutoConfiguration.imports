@@ -1,1 +1,2 @@
 org.eclipse.slm.aas.server.spring.AasServerAutoConfiguration
+org.eclipse.slm.aas.server.spring.openapi.AasOpenApiAutoConfiguration

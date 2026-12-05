@@ -14,32 +14,13 @@
     <packaging>jar</packaging>
 
     <name>Eclipse SLM AAS SDK Model</name>
-    <description>Shared model classes for Asset Administration Shell.</description>
+    <description>Helpers and constants for building Asset Administration Shell models: SubmodelUtils, IDTASubmodelTemplates.</description>
 
     <dependencies>
-        <!-- Spring !-->
-        <dependency>
-            <groupId>org.springframework</groupId>
-            <artifactId>spring-web</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework</groupId>
-            <artifactId>spring-context</artifactId>
-        </dependency>
-        <!-- Jakarta !-->
-        <dependency>
-            <groupId>jakarta.validation</groupId>
-            <artifactId>jakarta.validation-api</artifactId>
-        </dependency>
-        <!-- OpenAPI !-->
-        <dependency>
-            <groupId>io.swagger.core.v3</groupId>
-            <artifactId>swagger-annotations</artifactId>
-        </dependency>
         <!-- AAS !-->
         <dependency>
             <groupId>org.eclipse.digitaltwin.aas4j</groupId>
-            <artifactId>aas4j-dataformat-aasx</artifactId>
+            <artifactId>aas4j-model</artifactId>
         </dependency>
     </dependencies>
 

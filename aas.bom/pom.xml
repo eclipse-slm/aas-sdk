@@ -15,7 +15,7 @@
     <packaging>pom</packaging>
 
     <name>Eclipse SLM AAS SDK - BOM</name>
-    <description>Bill of materials for the AAS SDK modules (core, clients, server, model, repositories), including the Feign, HttpClient 5 and AAS4J versions they need.</description>
+    <description>Bill of materials for the AAS SDK modules (core, clients, server, model), including the Feign, HttpClient 5 and AAS4J versions they need.</description>
     <url>https://github.com/eclipse-slm/aas-sdk</url>
 
     <licenses>
@@ -117,15 +117,10 @@
                 <artifactId>aas.clients.concept-description-repository</artifactId>
                 <version>${project.version}</version>
             </dependency>
-            <!-- AAS SDK: model and (until the server modules replace it) repositories -->
+            <!-- AAS SDK: model -->
             <dependency>
                 <groupId>org.eclipse.slm</groupId>
                 <artifactId>aas.model</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>org.eclipse.slm</groupId>
-                <artifactId>aas.repositories</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <!-- AAS SDK: server -->
@@ -200,6 +195,17 @@
             <dependency>
                 <groupId>org.eclipse.digitaltwin.aas4j</groupId>
                 <artifactId>aas4j-dataformat-json</artifactId>
+                <version>${aas.aas4j.version}</version>
+            </dependency>
+            <!-- optional dependencies of aas.server.core: /serialization as XML and AASX -->
+            <dependency>
+                <groupId>org.eclipse.digitaltwin.aas4j</groupId>
+                <artifactId>aas4j-dataformat-xml</artifactId>
+                <version>${aas.aas4j.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.digitaltwin.aas4j</groupId>
+                <artifactId>aas4j-dataformat-aasx</artifactId>
                 <version>${aas.aas4j.version}</version>
             </dependency>
         </dependencies>

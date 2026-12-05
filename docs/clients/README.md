@@ -88,7 +88,7 @@ Import the BOM `aas.bom` and declare the client modules without versions:
 
 The BOM manages:
 
-- `aas.core`, the ten client modules, `aas.model` and `aas.repositories`;
+- `aas.core`, the ten client modules, the three server modules (`aas.server.core`, `aas.server.spring`, `aas.server.remote`) and `aas.model`;
 - Feign 13.19 (`feign-core`, `feign-jackson`, `feign-slf4j`, `feign-hc5`, `feign-form`);
 - Apache HttpClient 5 (`httpclient5` 5.6.5, `httpcore5` and `httpcore5-h2` 5.4.4); the clients need 5.4 or later;
 - AAS4J 2.0.2 (`aas4j-model`, `aas4j-dataformat-core`, `aas4j-dataformat-json`).

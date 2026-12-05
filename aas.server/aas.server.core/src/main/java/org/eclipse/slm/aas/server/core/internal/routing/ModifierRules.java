@@ -64,6 +64,29 @@ public final class ModifierRules {
         var level = single(query, "level");
         var extent = single(query, "extent");
         var modifiers = new Modifiers(level == null ? null : level(level), extent == null ? null : extent(extent));
+        var allowed = allowed(route, method);
+        try {
+            return ModifierChecks.check(modifiers, route.describe(method), allowed.levels(), allowed.extent());
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException(e.getMessage(), e);
+        }
+    }
+
+    /**
+     * The modifiers {@code method} ({@code HEAD} like {@code GET}) accepts on the route, as in the table above.
+     *
+     * @param levels the accepted {@code level} values (empty: none)
+     * @param extent whether {@code extent} is accepted
+     */
+    public record Allowed(Set<Level> levels, boolean extent) {
+
+        public Allowed {
+            levels = Set.copyOf(levels);
+        }
+    }
+
+    /** The modifiers {@code method} accepts on the route. */
+    public static Allowed allowed(Route route, String method) {
         var list = route.isList();
         var nested = route.scope() != Route.Scope.REPOSITORY;
         var noModifiers = switch (route.kind()) {
@@ -73,7 +96,7 @@ public final class ModifierRules {
         if (!method.equals("GET") && !method.equals("HEAD")) {
             var levelAllowed = (method.equals("PUT") || method.equals("PATCH"))
                     && (route.kind() == RouteKind.SUBMODEL || route.kind() == RouteKind.ELEMENT);
-            return check(modifiers, route, method, levelAllowed ? ALL : NONE, false);
+            return new Allowed(levelAllowed ? ALL : NONE, false);
         }
         var levels = noModifiers ? NONE : switch (route.representation()) {
             case NORMAL, VALUE, PATH -> ALL;
@@ -83,16 +106,7 @@ public final class ModifierRules {
         var extentAllowed = !noModifiers && (route.representation() == Representation.NORMAL
                 || route.representation() == Representation.VALUE
                 || (nested && route.kind() == RouteKind.ELEMENTS && route.representation() == Representation.PATH));
-        return check(modifiers, route, method, levels, extentAllowed);
-    }
-
-    private static Modifiers check(Modifiers modifiers, Route route, String method, Set<Level> levels,
-                                   boolean extentAllowed) {
-        try {
-            return ModifierChecks.check(modifiers, route.describe(method), levels, extentAllowed);
-        } catch (IllegalArgumentException e) {
-            throw new BadRequestException(e.getMessage(), e);
-        }
+        return new Allowed(levels, extentAllowed);
     }
 
     private static String single(Map<String, List<String>> query, String name) {
