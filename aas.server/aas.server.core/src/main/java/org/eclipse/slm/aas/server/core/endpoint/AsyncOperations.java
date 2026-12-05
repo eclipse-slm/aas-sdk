@@ -3,15 +3,18 @@ package org.eclipse.slm.aas.server.core.endpoint;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 
 /**
  * How an endpoint runs asynchronous operation calls ({@code POST …/invoke-async[/$value]}): the SDK runs
  * {@code OperationProvider.invokeOperation} on {@link #executor()}, answers 202 with a {@code Location} to
- * {@code …/operation-status/{handleId}} and keeps the execution in memory until {@link #resultTtl()} after it
- * finished. Executions are local to the JVM: behind a load balancer the status requests must reach the same
- * instance.
+ * {@code …/operation-status/{handleId}} and keeps the execution in its {@link #store()} until {@link #resultTtl()}
+ * after it finished. By default every endpoint keeps its executions in memory ({@link InMemoryAsyncExecutionStore});
+ * they are local to the JVM, so behind a load balancer the status requests must reach the same instance. A shared
+ * {@link AsyncExecutionStore} lets every instance answer them; the call itself still runs in the JVM that accepted
+ * it.
  *
  * <ul>
  *   <li>{@link #executor()}: runs the calls; default a new virtual thread per call.</li>
@@ -23,6 +26,8 @@ import java.util.concurrent.Executors;
  *   <li>{@link #maxOperations()}: how many executions (running or finished and not yet expired) the endpoint keeps;
  *   another {@code invoke-async} then answers 503; default 1000.</li>
  *   <li>{@link #clock()}: the clock of the expiry; for tests.</li>
+ *   <li>{@link #store()}: where the executions are kept; default a new {@link InMemoryAsyncExecutionStore} per
+ *   endpoint.</li>
  * </ul>
  */
 public final class AsyncOperations {
@@ -32,6 +37,7 @@ public final class AsyncOperations {
     private final Duration resultTtl;
     private final int maxOperations;
     private final Clock clock;
+    private final AsyncExecutionStore store;
 
     private AsyncOperations(Builder builder) {
         this.executor = builder.executor != null ? builder.executor : Executors.newVirtualThreadPerTaskExecutor();
@@ -39,9 +45,13 @@ public final class AsyncOperations {
         this.resultTtl = builder.resultTtl;
         this.maxOperations = builder.maxOperations;
         this.clock = builder.clock;
+        this.store = builder.store;
     }
 
-    /** The defaults: virtual threads, 1 hour timeout, 10 minutes result TTL, 1000 executions. */
+    /**
+     * The defaults: virtual threads, 1 hour timeout, 10 minutes result TTL, 1000 executions, in memory per
+     * endpoint.
+     */
     public static AsyncOperations defaults() {
         return builder().build();
     }
@@ -70,10 +80,18 @@ public final class AsyncOperations {
         return clock;
     }
 
+    /**
+     * The configured store; empty: every endpoint keeps its executions in its own
+     * {@link InMemoryAsyncExecutionStore} with {@link #clock()}.
+     */
+    public Optional<AsyncExecutionStore> store() {
+        return Optional.ofNullable(store);
+    }
+
     @Override
     public String toString() {
         return "AsyncOperations{defaultTimeout=" + defaultTimeout + ", resultTtl=" + resultTtl + ", maxOperations="
-                + maxOperations + "}";
+                + maxOperations + ", store=" + (store != null ? store : "in memory per endpoint") + "}";
     }
 
     /** Builder of {@link AsyncOperations}. */
@@ -84,6 +102,7 @@ public final class AsyncOperations {
         private Duration resultTtl = Duration.ofMinutes(10);
         private int maxOperations = 1000;
         private Clock clock = Clock.systemUTC();
+        private AsyncExecutionStore store;
 
         private Builder() {
         }
@@ -114,6 +133,17 @@ public final class AsyncOperations {
 
         public Builder clock(Clock clock) {
             this.clock = Objects.requireNonNull(clock, "clock");
+            return this;
+        }
+
+        /**
+         * Where the executions are kept, e.g. a store shared by the instances of a service. The store gets
+         * {@link #maxOperations} with every new execution and the expiry ({@link #resultTtl}) with every finished
+         * one; a store shared by several endpoints counts their executions together. Default: a new
+         * {@link InMemoryAsyncExecutionStore} per endpoint.
+         */
+        public Builder store(AsyncExecutionStore store) {
+            this.store = Objects.requireNonNull(store, "store");
             return this;
         }
 

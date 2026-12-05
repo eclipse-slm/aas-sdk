@@ -1,5 +1,6 @@
 package org.eclipse.slm.aas.server.core.handler;
 
+import org.eclipse.digitaltwin.aas4j.v3.model.ExecutionState;
 import org.eclipse.digitaltwin.aas4j.v3.model.Operation;
 import org.eclipse.digitaltwin.aas4j.v3.model.OperationRequest;
 import org.eclipse.digitaltwin.aas4j.v3.model.OperationResult;
@@ -8,6 +9,8 @@ import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultOperationResult;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultOperationVariable;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultProperty;
 import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
+import org.eclipse.slm.aas.server.core.endpoint.AsyncExecution;
+import org.eclipse.slm.aas.server.core.endpoint.AsyncExecutionStore;
 import org.eclipse.slm.aas.server.core.endpoint.AsyncOperations;
 import org.eclipse.slm.aas.server.core.error.ConflictException;
 import org.eclipse.slm.aas.server.core.http.AasRequest;
@@ -25,6 +28,11 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
@@ -204,5 +212,70 @@ class AsyncOperationHandlerTest {
         clock.now = clock.now.plus(Duration.ofMinutes(11));
         assertThat(send(handler, "POST", "/api" + OPERATIONS + "Add/invoke-async", fullRequest(1, 1), null).status())
                 .isEqualTo(202);
+    }
+
+    /** A store of another implementation (a map), as an application would share between instances. */
+    static final class MapStore implements AsyncExecutionStore {
+        final Map<String, AsyncExecution> executions = new ConcurrentHashMap<>();
+        final List<ExecutionState> updates = new CopyOnWriteArrayList<>();
+        volatile boolean full;
+
+        @Override
+        public boolean add(AsyncExecution execution, int maxExecutions) {
+            if (full) {
+                return false;
+            }
+            executions.put(execution.handleId(), execution);
+            return true;
+        }
+
+        @Override
+        public Optional<AsyncExecution> find(String handleId) {
+            return Optional.ofNullable(executions.get(handleId));
+        }
+
+        @Override
+        public synchronized boolean update(AsyncExecution execution) {
+            var stored = executions.get(execution.handleId());
+            if (stored == null || stored.isFinished()) {
+                return false;
+            }
+            executions.put(execution.handleId(), execution);
+            updates.add(execution.state());
+            return true;
+        }
+
+        @Override
+        public void remove(String handleId) {
+            executions.remove(handleId);
+        }
+    }
+
+    @Test
+    void aSharedStoreLetsAnotherInstanceAnswerStatusAndResult() throws Exception {
+        var store = new MapStore();
+        var settings = AsyncOperations.builder().clock(clock).store(store).build();
+        var running = handler(settings);
+        var other = handler(settings);
+
+        var started = send(running, "POST", "/api" + OPERATIONS + "Add/invoke-async", fullRequest(-1, 3), null);
+        assertThat(started.status()).isEqualTo(202);
+        assertThat(store.executions).hasSize(1);
+        var execution = store.executions.values().iterator().next();
+        assertThat(execution.submodelId()).isEqualTo("urn:test:sm:operations");
+        assertThat(execution.timeoutAt()).isEqualTo(execution.createdAt().plusSeconds(10));
+        assertThat(send(other, "GET", location(started), null, null).status()).isEqualTo(200);
+
+        release.countDown();
+        var redirect = awaitFinished(other, location(started), null);
+        var result = json(send(other, "GET", location(redirect), null, null));
+        assertThat(result.get("outputArguments").get(0).get("value").get("value").asText()).isEqualTo("2");
+        assertThat(store.updates).containsExactly(ExecutionState.RUNNING, ExecutionState.COMPLETED);
+        var finished = store.executions.get(execution.handleId());
+        assertThat(finished.expiresAt()).contains(finished.finishedAt().orElseThrow().plus(Duration.ofMinutes(10)));
+
+        store.full = true;
+        assertThat(send(other, "POST", "/api" + OPERATIONS + "Add/invoke-async", fullRequest(1, 1), null).status())
+                .isEqualTo(503);
     }
 }

@@ -1,5 +1,6 @@
 package org.eclipse.slm.aas.server.core.internal.handler;
 
+import org.eclipse.slm.aas.server.core.endpoint.AsyncExecution;
 import org.eclipse.slm.aas.server.core.error.NotFoundException;
 import org.eclipse.slm.aas.server.core.http.AasRequest;
 import org.eclipse.slm.aas.server.core.http.AasResponse;
@@ -11,7 +12,8 @@ import org.eclipse.slm.aas.server.core.provider.RequestContext;
  * The operation calls of the Submodel Service: {@code POST …/invoke[/$value]} runs
  * {@code OperationProvider.invokeOperation} on the request thread and answers 200 with the normalized result (an
  * exception of the provider is answered like any other); {@code POST …/invoke-async[/$value]} starts it on the
- * executor of {@link AsyncExecutions} and answers 202 with the {@code Location} of
+ * executor of {@link AsyncExecutions} (state and result in the endpoint's {@code AsyncExecutionStore}) and
+ * answers 202 with the {@code Location} of
  * {@code …/operation-status/{handleId}} (503 if the store is full).
  *
  * <p>{@code GET …/operation-status/{handleId}} answers 200 with a {@code BaseOperationResult}
@@ -60,15 +62,16 @@ public final class Operations {
             return AasResponse.json(200, OperationCalls.writeStatus(execution.state()));
         }
         return AasResponse.builder(302).header("Location", Locations.operationResultUrl(ctx, request.rawPath(),
-                execution.handleId(), execution.value())).build();
+                execution.handleId(), execution.valueOnly())).build();
     }
 
     public AasResponse result(Route route, RequestContext ctx) {
         var execution = execution(route, ctx);
-        return AasResponse.json(200, calls.write(execution.result(), route.representation() == Representation.VALUE));
+        return AasResponse.json(200, calls.write(AsyncExecutions.resultOf(execution),
+                route.representation() == Representation.VALUE));
     }
 
-    private AsyncExecutions.Execution execution(Route route, RequestContext ctx) {
+    private AsyncExecution execution(Route route, RequestContext ctx) {
         var target = calls.target(route, ctx);
         return executions.find(route.handleId(), target.submodelId(), target.path(), ctx)
                 .orElseThrow(() -> new NotFoundException("No asynchronous execution '" + route.handleId()
