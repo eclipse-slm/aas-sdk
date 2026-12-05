@@ -125,11 +125,11 @@ public final class SubmodelWrites {
         var current = provider.getSubmodel(id, ctx).orElseThrow(() -> submodelNotFound(id));
         Submodel patched = switch (route.representation()) {
             case NORMAL -> {
-                var patch = RequestBodies.json(request, Submodel.class, "Submodel");
-                if (patch.getId() != null) {
-                    requireSameId(id, patch.getId());
+                var patch = RequestBodies.jsonPatch(request, Submodel.class, "Submodel");
+                if (patch.value().getId() != null) {
+                    requireSameId(id, patch.value().getId());
                 }
-                yield Patches.merge(current, patch);
+                yield Patches.merge(current, patch.tree());
             }
             case METADATA -> {
                 var metadata = RequestBodies.json(request, Submodel.class, "Submodel metadata");
@@ -200,8 +200,8 @@ public final class SubmodelWrites {
         var current = provider.getSubmodelElement(id, path, ctx).orElseThrow(() -> elementNotFound(id, path));
         var listItem = path.segments().getLast() instanceof IdShortPath.Index;
         SubmodelElement patched = switch (route.representation()) {
-            case NORMAL -> Patches.merge(current, RequestBodies.json(request, SubmodelElement.class,
-                    "SubmodelElement"));
+            case NORMAL -> Patches.merge(current, RequestBodies.jsonPatch(request, SubmodelElement.class,
+                    "SubmodelElement").tree());
             case METADATA -> Patches.withMetadata(current, RequestBodies.json(request, SubmodelElement.class,
                     "SubmodelElement metadata"));
             case VALUE -> {

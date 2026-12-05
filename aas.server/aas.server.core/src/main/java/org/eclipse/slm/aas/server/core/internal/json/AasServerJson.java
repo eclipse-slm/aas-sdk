@@ -122,6 +122,21 @@ public final class AasServerJson {
         }
     }
 
+    /**
+     * Reads a JSON tree with the server's mapper, e.g. the raw body of a {@code PATCH}, whose absent attributes must
+     * stay absent (an AAS4J object would carry its defaults, such as {@code kind: Instance}).
+     *
+     * @throws IllegalArgumentException if the bytes are not valid JSON
+     */
+    public com.fasterxml.jackson.databind.JsonNode readTree(byte[] json) {
+        try {
+            return mapper.readTree(json);
+        } catch (IOException e) {
+            throw new IllegalArgumentException("Not valid JSON: "
+                    + (e instanceof JsonProcessingException j ? j.getOriginalMessage() : e.getMessage()), e);
+        }
+    }
+
     /** The JSON tree of an AAS model object written as its declared type (with {@code modelType}). */
     public <T> com.fasterxml.jackson.databind.node.ObjectNode tree(T value, Class<? super T> declaredType) {
         try {

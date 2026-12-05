@@ -1,5 +1,7 @@
 package org.eclipse.slm.aas.server.core.internal.handler;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.eclipse.slm.aas.core.attachment.Attachment;
 import org.eclipse.slm.aas.core.valueonly.ValueOnly;
 import org.eclipse.slm.aas.server.core.error.BadRequestException;
@@ -38,7 +40,10 @@ public final class RequestBodies {
      * @throws BadRequestException if the body is empty or not valid AAS JSON of that type
      */
     public static <T> T json(AasRequest request, Class<T> type, String what) {
-        var bytes = bytes(request);
+        return json(bytes(request), type, what);
+    }
+
+    private static <T> T json(byte[] bytes, Class<T> type, String what) {
         if (isBlank(bytes)) {
             throw new BadRequestException("The request body must contain a " + what);
         }
@@ -51,6 +56,35 @@ public final class RequestBodies {
         } catch (IllegalArgumentException e) {
             throw new BadRequestException("The request body is not a valid " + what + ": " + e.getMessage(), e);
         }
+    }
+
+    /**
+     * The body of a {@code PATCH}: validated as an AAS model object of the type (400 as for {@link #json}), and its raw
+     * JSON tree, which holds only the attributes the client sent.
+     */
+    public record JsonPatch<T>(T value, ObjectNode tree) {
+    }
+
+    /**
+     * A {@code PATCH} body, e.g. {@code jsonPatch(request, Submodel.class, "Submodel")}: AAS4J reads it only to validate
+     * it; the merge uses the raw tree, because the AAS4J object carries defaults the client did not send
+     * ({@code kind}, {@code orderRelevant}, …).
+     *
+     * @throws BadRequestException if the body is empty, not a JSON object or not valid AAS JSON of that type
+     */
+    public static <T> JsonPatch<T> jsonPatch(AasRequest request, Class<T> type, String what) {
+        var bytes = bytes(request);
+        var value = json(bytes, type, what);
+        JsonNode tree;
+        try {
+            tree = AasServerJson.shared().readTree(bytes);
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException("The request body is not a valid " + what + ": " + e.getMessage(), e);
+        }
+        if (!(tree instanceof ObjectNode object)) {
+            throw new BadRequestException("The request body must contain a " + what + " object");
+        }
+        return new JsonPatch<>(value, object);
     }
 
     /** A ValueOnly document; 400 if empty or not valid JSON. */

@@ -16,7 +16,10 @@ import java.util.Set;
  * <ul>
  *   <li>{@code PATCH} of a submodel or element: every attribute present in the body replaces the current one;
  *   attributes absent from the body are kept (lists such as {@code submodelElements} or {@code value} are replaced
- *   as a whole). The {@code modelType} must not change.</li>
+ *   as a whole). The {@code modelType} must not change. The merge works on the raw JSON tree of the body, not on
+ *   the AAS4J object read from it: that object carries defaults the client did not send ({@code kind: Instance},
+ *   {@code orderRelevant: false}, a {@code null} {@code valueType} of a {@code Range}), which would overwrite the
+ *   current values.</li>
  *   <li>{@code PATCH …/$metadata}: the body is the metadata representation; it replaces all metadata attributes,
  *   while the value attributes (those {@link Views#metadata} leaves out, e.g. {@code submodelElements},
  *   {@code value}, {@code statements}) are kept from the current resource.</li>
@@ -47,13 +50,22 @@ public final class Patches {
     private Patches() {
     }
 
-    /** {@code PATCH} of a submodel: the body's attributes over the current ones. */
-    public static Submodel merge(Submodel current, Submodel patch) {
+    /**
+     * {@code PATCH} of a submodel: the attributes of the body's raw JSON tree over the current ones.
+     *
+     * @param patch the JSON object of the request body, already validated as a {@code Submodel}
+     */
+    public static Submodel merge(Submodel current, ObjectNode patch) {
         return merge(current, patch, Submodel.class);
     }
 
-    /** {@code PATCH} of an element: the body's attributes over the current ones; 400 if the type differs. */
-    public static SubmodelElement merge(SubmodelElement current, SubmodelElement patch) {
+    /**
+     * {@code PATCH} of an element: the attributes of the body's raw JSON tree over the current ones; 400 if the type
+     * differs.
+     *
+     * @param patch the JSON object of the request body, already validated as a {@code SubmodelElement}
+     */
+    public static SubmodelElement merge(SubmodelElement current, ObjectNode patch) {
         return merge(current, patch, SubmodelElement.class);
     }
 
@@ -67,13 +79,19 @@ public final class Patches {
         return withMetadata(current, metadata, SubmodelElement.class);
     }
 
-    private static <T> T merge(T current, T patch, Class<T> type) {
+    private static <T> T merge(T current, ObjectNode patch, Class<T> type) {
         var json = AasServerJson.shared();
         var result = json.tree(current, type);
-        var changes = json.tree(patch, type);
-        requireSameType(result, changes);
-        changes.properties().forEach(entry -> result.set(entry.getKey(), entry.getValue()));
-        return json.fromTree(result, type);
+        if (patch.has("modelType")) { // a Submodel body may omit it
+            requireSameType(result, patch);
+        }
+        patch.properties().forEach(entry -> result.set(entry.getKey(), entry.getValue().deepCopy()));
+        try {
+            return json.fromTree(result, type);
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException("The patched " + type.getSimpleName() + " is not valid: " + e.getMessage(),
+                    e);
+        }
     }
 
     private static <T> T withMetadata(T current, T metadata, Class<T> type) {

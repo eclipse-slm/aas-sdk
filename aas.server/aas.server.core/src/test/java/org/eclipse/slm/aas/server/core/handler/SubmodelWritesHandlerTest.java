@@ -146,6 +146,41 @@ class SubmodelWritesHandlerTest {
     }
 
     @Test
+    void patchKeepsAttributesTheBodyDoesNotNameEvenWhereAas4jHasDefaults() {
+        var template = TestSubmodels.nameplate();
+        template.setKind(org.eclipse.digitaltwin.aas4j.v3.model.ModellingKind.TEMPLATE);
+        ((org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElementList) IdShortPath.parse("Readings").find(template)
+                .orElseThrow()).setOrderRelevant(true);
+        writable.store.put(NAMEPLATE_ID, template);
+        var description = "\"description\":[{\"language\":\"en\",\"text\":\"Changed\"}]";
+
+        assertThat(send("PATCH", "/submodels/" + NAMEPLATE, "{\"modelType\":\"Submodel\"," + description + "}")
+                .status()).isEqualTo(204);
+        assertThat(stored().getKind()).isEqualTo(org.eclipse.digitaltwin.aas4j.v3.model.ModellingKind.TEMPLATE);
+        assertThat(stored().getDescription()).hasSize(1);
+
+        var elements = "/submodels/" + NAMEPLATE + "/submodel-elements/";
+        assertThat(send("PATCH", elements + "Readings", "{\"modelType\":\"SubmodelElementList\"," + description
+                + "}").status()).isEqualTo(204);
+        var readings = (org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElementList) IdShortPath.parse("Readings")
+                .find(stored()).orElseThrow();
+        assertThat(readings.getOrderRelevant()).isTrue();
+        assertThat(readings.getDescription()).hasSize(1);
+
+        assertThat(send("PATCH", elements + "Limits", "{\"modelType\":\"Range\"," + description + "}").status())
+                .isEqualTo(204);
+        var limits = (org.eclipse.digitaltwin.aas4j.v3.model.Range) IdShortPath.parse("Limits").find(stored())
+                .orElseThrow();
+        assertThat(limits.getValueType()).isEqualTo(DataTypeDefXsd.INT);
+        assertThat(limits.getMax()).isEqualTo("100");
+
+        // the body is still validated as AAS JSON of the type
+        assertThat(send("PATCH", elements + "Limits", "{\"modelType\":\"Range\",\"valueType\":\"xs:nonsense\"}")
+                .status()).isEqualTo(400);
+        assertThat(send("PATCH", elements + "Limits", "[]").status()).isEqualTo(400);
+    }
+
+    @Test
     void deletesSubmodels() {
         assertThat(send("DELETE", "/submodels/" + NAMEPLATE, null).status()).isEqualTo(204);
         assertThat(send("DELETE", "/submodels/" + NAMEPLATE, null).status()).isEqualTo(404);
