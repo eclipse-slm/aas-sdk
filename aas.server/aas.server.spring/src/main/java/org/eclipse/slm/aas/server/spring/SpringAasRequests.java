@@ -135,8 +135,11 @@ final class SpringAasRequests {
     }
 
     /**
-     * {@code scheme://host[:port]/contextPath} as the client sees it. Behind a proxy this is only right with
-     * {@code server.forward-headers-strategy}; set {@code AasEndpoint.Builder.externalBaseUrl} otherwise.
+     * {@code scheme://host[:port]/contextPath} as the client sees it. Behind a proxy this is only right with Spring
+     * Boot's {@code server.request.header.forwarded.strategy=framework} (formerly
+     * {@code server.forward-headers-strategy}), which applies {@code X-Forwarded-Proto/Host/Port}, and
+     * {@code server.request.header.forwarded.use-prefix=true}, which makes {@code X-Forwarded-Prefix} the context
+     * path; set {@code AasEndpoint.Builder.externalBaseUrl} otherwise.
      */
     static URI baseUrl(HttpServletRequest servlet) {
         var scheme = servlet.getScheme();
