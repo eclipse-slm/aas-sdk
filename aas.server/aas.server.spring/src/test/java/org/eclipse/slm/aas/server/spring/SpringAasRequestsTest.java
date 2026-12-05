@@ -86,4 +86,39 @@ class SpringAasRequestsTest {
         assertThat(parts.get(1).content()).containsExactly(1, 2);
         assertThat(from(request("http", "localhost", 8080, "")).formParts()).isEmpty();
     }
+
+    /** A multipart request whose parts the container refuses with {@code failure}. */
+    private static MockHttpServletRequest failingMultipart(RuntimeException failure, java.util.concurrent.atomic
+            .AtomicInteger calls) {
+        var request = new MockHttpServletRequest("PUT", "/submodels") {
+            @Override
+            public java.util.Collection<jakarta.servlet.http.Part> getParts() {
+                calls.incrementAndGet();
+                throw failure;
+            }
+        };
+        request.setContentType("multipart/form-data; boundary=b");
+        return request;
+    }
+
+    @Test
+    void formPartsAreReadLazilyAndSizeFailuresBecome413() {
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        var tooLarge = from(failingMultipart(new org.springframework.web.multipart.MaxUploadSizeExceededException(5),
+                calls));
+        assertThat(calls).hasValue(0);
+        org.assertj.core.api.Assertions.assertThatThrownBy(tooLarge::formParts)
+                .isInstanceOf(org.eclipse.slm.aas.server.core.error.PayloadTooLargeException.class);
+        assertThat(calls).hasValue(1);
+
+        var tomcat = from(failingMultipart(new IllegalStateException(
+                new org.apache.tomcat.util.http.fileupload.impl.FileSizeLimitExceededException("too big", 10, 5)),
+                calls));
+        org.assertj.core.api.Assertions.assertThatThrownBy(tomcat::formParts)
+                .isInstanceOf(org.eclipse.slm.aas.server.core.error.PayloadTooLargeException.class);
+
+        // no multipart configuration: the core parses the raw body
+        assertThat(from(failingMultipart(new IllegalStateException("no multipart config"), calls)).formParts())
+                .isEmpty();
+    }
 }
