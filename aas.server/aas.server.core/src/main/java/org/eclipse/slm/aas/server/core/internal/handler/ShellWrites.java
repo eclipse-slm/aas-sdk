@@ -4,6 +4,7 @@ import org.eclipse.digitaltwin.aas4j.v3.model.AssetAdministrationShell;
 import org.eclipse.digitaltwin.aas4j.v3.model.AssetInformation;
 import org.eclipse.digitaltwin.aas4j.v3.model.Reference;
 import org.eclipse.slm.aas.core.version.ApiVersion;
+import org.eclipse.slm.aas.server.core.endpoint.AasChangeEvent;
 import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
 import org.eclipse.slm.aas.server.core.error.BadRequestException;
 import org.eclipse.slm.aas.server.core.error.ConflictException;
@@ -63,20 +64,22 @@ public final class ShellWrites {
         this.submodelWrites = submodelWrites;
     }
 
-    public AasResponse write(Route route, String method, AasRequest request, RequestContext ctx) {
+    /** Serves the write and records its changes in {@code changes} once the providers succeeded. */
+    public AasResponse write(Route route, String method, AasRequest request, RequestContext ctx, Changes changes) {
         return switch (route.kind()) {
-            case SHELLS -> createShell(request, ctx);
-            case SHELL -> method.equals("PUT") ? putShell(route, request, ctx) : deleteShell(route, ctx);
-            case ASSET_INFORMATION -> putAssetInformation(route, request, ctx);
+            case SHELLS -> createShell(request, ctx, changes);
+            case SHELL -> method.equals("PUT") ? putShell(route, request, ctx, changes)
+                    : deleteShell(route, ctx, changes);
+            case ASSET_INFORMATION -> putAssetInformation(route, request, ctx, changes);
             case THUMBNAIL -> method.equals("PUT") ? putThumbnail(route, request, ctx) : deleteThumbnail(route, ctx);
-            case SUBMODEL_REFS -> addReference(route, request, ctx);
-            case SUBMODEL_REF -> deleteReference(route, ctx);
-            case SUBMODEL -> deleteSubmodel(route, ctx);
+            case SUBMODEL_REFS -> addReference(route, request, ctx, changes);
+            case SUBMODEL_REF -> deleteReference(route, ctx, changes);
+            case SUBMODEL -> deleteSubmodel(route, ctx, changes);
             default -> throw new IllegalStateException("Not a shell write: " + route.describe(method));
         };
     }
 
-    private AasResponse createShell(AasRequest request, RequestContext ctx) {
+    private AasResponse createShell(AasRequest request, RequestContext ctx, Changes changes) {
         var shell = RequestBodies.json(request, AssetAdministrationShell.class, "AssetAdministrationShell");
         var id = SubmodelWrites.requireId(shell.getId());
         var provider = resolver.providerFor(id).orElseThrow(() -> new BadRequestException(
@@ -87,12 +90,13 @@ public final class ShellWrites {
             throw new ConflictException("Asset Administration Shell '" + id + "' already exists");
         }
         var created = writable.createShell(shell, ctx);
+        changes.shell(AasChangeEvent.Type.SHELL_CREATED, id);
         return AasResponse.builder(201).header(AasResponse.CONTENT_TYPE, AasResponse.APPLICATION_JSON)
                 .header("Location", endpoint.shellUrl(ctx, id))
                 .body(json.write(created == null ? shell : created, AssetAdministrationShell.class)).build();
     }
 
-    private AasResponse putShell(Route route, AasRequest request, RequestContext ctx) {
+    private AasResponse putShell(Route route, AasRequest request, RequestContext ctx, Changes changes) {
         var id = shellReads.shellId(route, ctx);
         var writable = writable(id);
         var shell = RequestBodies.json(request, AssetAdministrationShell.class, "AssetAdministrationShell");
@@ -100,6 +104,8 @@ public final class ShellWrites {
         requireStrictIdShort(shell);
         withoutContributedReferences(writable, id, shell, ctx);
         var result = writable.putShell(id, shell, ctx);
+        changes.shell(result == PutResult.CREATED ? AasChangeEvent.Type.SHELL_CREATED
+                : AasChangeEvent.Type.SHELL_UPDATED, id);
         // 201 only for /shells/{aasId} from V3.1. PUT /aas is 204 only: the AAS Service SSP-001 YAMLs, which are
         // authoritative for status codes, list 204 only (the V3.1/V3.2 Entire-API-Collection lists 201 and 204)
         if (result == PutResult.CREATED && route.scope() != Route.Scope.AAS
@@ -132,20 +138,22 @@ public final class ShellWrites {
                 .orElse(true)).collect(Collectors.toCollection(ArrayList::new)));
     }
 
-    private AasResponse deleteShell(Route route, RequestContext ctx) {
+    private AasResponse deleteShell(Route route, RequestContext ctx, Changes changes) {
         var id = route.shellId();
         if (!writable(id).deleteShell(id, ctx)) {
             throw ShellReads.shellNotFound(id);
         }
+        changes.shell(AasChangeEvent.Type.SHELL_DELETED, id);
         return AasResponse.builder(204).build();
     }
 
-    private AasResponse putAssetInformation(Route route, AasRequest request, RequestContext ctx) {
+    private AasResponse putAssetInformation(Route route, AasRequest request, RequestContext ctx, Changes changes) {
         var id = shellReads.shellId(route, ctx);
         var writable = writable(id);
         shellReads.shell(id, ctx);
         var assetInformation = RequestBodies.json(request, AssetInformation.class, "AssetInformation");
         writable.putAssetInformation(id, assetInformation, ctx);
+        changes.shell(AasChangeEvent.Type.SHELL_UPDATED, id);
         return AasResponse.builder(204).build();
     }
 
@@ -167,7 +175,7 @@ public final class ShellWrites {
         return AttachmentResponses.deleted();
     }
 
-    private AasResponse addReference(Route route, AasRequest request, RequestContext ctx) {
+    private AasResponse addReference(Route route, AasRequest request, RequestContext ctx, Changes changes) {
         var id = shellReads.shellId(route, ctx);
         var writable = writable(id);
         var shell = shellReads.shell(id, ctx);
@@ -180,13 +188,14 @@ public final class ShellWrites {
                     + submodelId + "'");
         }
         writable.addSubmodelReference(id, reference, ctx);
+        changes.reference(AasChangeEvent.Type.SUBMODEL_REFERENCE_ADDED, id, submodelId);
         var location = route.scope() == Route.Scope.AAS ? endpoint.aasServiceSubmodelUrl(ctx, submodelId)
                 : endpoint.superpathSubmodelUrl(ctx, id, submodelId);
         return AasResponse.builder(201).header(AasResponse.CONTENT_TYPE, AasResponse.APPLICATION_JSON)
                 .header("Location", location).body(json.write(reference, Reference.class)).build();
     }
 
-    private AasResponse deleteReference(Route route, RequestContext ctx) {
+    private AasResponse deleteReference(Route route, RequestContext ctx, Changes changes) {
         var id = shellReads.shellId(route, ctx);
         var writable = writable(id);
         var shell = shellReads.shell(id, ctx);
@@ -194,6 +203,7 @@ public final class ShellWrites {
         if (!writable.deleteSubmodelReference(id, submodelId, ctx)) {
             throw notOwnReference(shell, submodelId, ctx);
         }
+        changes.reference(AasChangeEvent.Type.SUBMODEL_REFERENCE_REMOVED, id, submodelId);
         return AasResponse.builder(204).build();
     }
 
@@ -203,7 +213,7 @@ public final class ShellWrites {
      * writable (501). A reference contributed by a submodel provider disappears with the submodel. Not atomic: if
      * removing the reference fails after the submodel was deleted, a warning is logged and the failure answered.
      */
-    private AasResponse deleteSubmodel(Route route, RequestContext ctx) {
+    private AasResponse deleteSubmodel(Route route, RequestContext ctx, Changes changes) {
         shellReads.requireReference(route, ctx);
         var id = shellReads.shellId(route, ctx);
         var submodelId = route.submodelId();
@@ -223,6 +233,11 @@ public final class ShellWrites {
                         + " not be removed and now dangles", submodelId, id, e);
                 throw e;
             }
+        }
+        changes.belowShell(id);
+        changes.submodel(AasChangeEvent.Type.SUBMODEL_DELETED, submodelId);
+        if (shellProvider != null) {
+            changes.reference(AasChangeEvent.Type.SUBMODEL_REFERENCE_REMOVED, id, submodelId);
         }
         return AasResponse.builder(204).build();
     }
