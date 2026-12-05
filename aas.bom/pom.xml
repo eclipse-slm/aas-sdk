@@ -197,6 +197,17 @@
                 <artifactId>aas4j-dataformat-json</artifactId>
                 <version>${aas.aas4j.version}</version>
             </dependency>
+            <!-- optional dependencies of aas.server.core: /serialization as XML and AASX -->
+            <dependency>
+                <groupId>org.eclipse.digitaltwin.aas4j</groupId>
+                <artifactId>aas4j-dataformat-xml</artifactId>
+                <version>${aas.aas4j.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.digitaltwin.aas4j</groupId>
+                <artifactId>aas4j-dataformat-aasx</artifactId>
+                <version>${aas.aas4j.version}</version>
+            </dependency>
         </dependencies>
     </dependencyManagement>
 
