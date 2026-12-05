@@ -20,6 +20,12 @@ public final class RequestContext {
 
     private static final URI DEFAULT_BASE_URL = URI.create("http://localhost");
 
+    /**
+     * Request headers that are never put into a context: session cookies and proxy credentials are of no use to a
+     * provider and would only spread secrets (into change events, logs of listeners, ...).
+     */
+    private static final java.util.Set<String> EXCLUDED_HEADERS = excludedHeaders();
+
     private final ApiVersion apiVersion;
     private final URI externalBaseUrl;
     private final Map<String, String> pathVariables;
@@ -39,8 +45,18 @@ public final class RequestContext {
             throw new IllegalArgumentException("servicePath must start with '/': " + builder.servicePath);
         }
         var copy = new TreeMap<String, List<String>>(String.CASE_INSENSITIVE_ORDER);
-        builder.headers.forEach((name, values) -> copy.put(name, List.copyOf(values)));
+        builder.headers.forEach((name, values) -> {
+            if (!EXCLUDED_HEADERS.contains(name)) {
+                copy.put(name, List.copyOf(values));
+            }
+        });
         this.headers = Collections.unmodifiableMap(copy);
+    }
+
+    private static java.util.Set<String> excludedHeaders() {
+        var names = new java.util.TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
+        names.addAll(List.of("Cookie", "Proxy-Authorization"));
+        return Collections.unmodifiableSet(names);
     }
 
     /** A context without caller and path variables, base URL {@code http://localhost}; for tests. */
@@ -107,7 +123,9 @@ public final class RequestContext {
 
     /**
      * The request headers (names case-insensitive); empty for contexts without request, such as those of a
-     * {@code RegistrySynchronizer}. Header values may be secrets (cookies, credentials): never log them.
+     * {@code RegistrySynchronizer}. {@code Cookie} and {@code Proxy-Authorization} are left out (also when given to
+     * the builder); {@code Authorization} is kept, like {@link #bearerToken()}. Header values may still be secrets
+     * (credentials, API keys): never log them.
      */
     public Map<String, List<String>> headers() {
         return headers;

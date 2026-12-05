@@ -61,4 +61,13 @@ class RequestContextTest {
         assertThatThrownBy(() -> RequestContext.of(ApiVersion.V3_2).pathVariable("x"))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void leavesOutCookiesAndProxyCredentials() {
+        var ctx = RequestContext.builder().apiVersion(ApiVersion.V3_0).header("cookie", "SESSION=1")
+                .headers(Map.of("Proxy-Authorization", List.of("Basic eA"))).header("Authorization", "Bearer t")
+                .build();
+        assertThat(ctx.headers()).containsOnlyKeys("Authorization");
+        assertThat(ctx.header("Cookie")).isEmpty();
+    }
 }

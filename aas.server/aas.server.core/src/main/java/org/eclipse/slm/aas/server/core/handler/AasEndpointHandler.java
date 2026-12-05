@@ -300,7 +300,6 @@ public final class AasEndpointHandler implements AutoCloseable {
         };
     }
 
-    /** Calls every listener for every event; a failing listener is logged and does not stop the others. */
     /** The expanded base path of the request, for {@code RequestContext.servicePath()}; empty if it cannot be built. */
     private String servicePath(java.util.Map<String, String> variables) {
         try {
@@ -310,6 +309,7 @@ public final class AasEndpointHandler implements AutoCloseable {
         }
     }
 
+    /** Calls every listener for every event; a failing listener is logged and does not stop the others. */
     private void notifyListeners(List<AasChangeEvent> events) {
         for (var event : events) {
             for (var listener : changeListeners) {

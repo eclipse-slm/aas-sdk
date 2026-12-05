@@ -100,7 +100,11 @@ public final class AasChangeEvent {
         return endpoint;
     }
 
-    /** The context of the request: path variables, external base URL, caller and bearer token. */
+    /**
+     * The context of the request: path variables, external base URL, caller, bearer token and request headers.
+     * <b>Never log it or pass it on as it is:</b> the bearer token and header values (e.g. {@code Authorization}) are
+     * the caller's credentials; its {@code toString()} leaves them out, use that or single fields.
+     */
     public RequestContext context() {
         return context;
     }
