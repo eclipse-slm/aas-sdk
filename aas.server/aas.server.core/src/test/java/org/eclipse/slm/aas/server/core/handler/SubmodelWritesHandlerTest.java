@@ -215,6 +215,18 @@ class SubmodelWritesHandlerTest {
     }
 
     @Test
+    void locationsOfElementsBelowAnElementNamedSubmodelElements() {
+        var elements = "/submodels/" + NAMEPLATE + "/submodel-elements";
+        var collection = send("POST", elements, "{\"modelType\":\"SubmodelElementCollection\","
+                + "\"idShort\":\"submodel-elements\"}");
+        assertThat(collection.header("Location")).contains("http://h/api/t1" + elements + "/submodel-elements");
+        var child = send("POST", elements + "/submodel-elements",
+                json(TestSubmodels.property("Child", DataTypeDefXsd.INT, "3"), SubmodelElement.class));
+        assertThat(child.status()).isEqualTo(201);
+        assertThat(child.header("Location")).contains("http://h/api/t1" + elements + "/submodel-elements.Child");
+    }
+
+    @Test
     void putsPatchesAndDeletesElements() {
         var path = "/submodels/" + NAMEPLATE + "/submodel-elements/Nameplate.Serial";
         assertThat(send("PUT", path, json(TestSubmodels.property("Serial", DataTypeDefXsd.STRING, "SN-9"),

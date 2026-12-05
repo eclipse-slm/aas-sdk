@@ -178,7 +178,7 @@ public final class SubmodelWrites {
         SubmodelEdits.insert(submodel, parent, element);
         var path = provider.createSubmodelElement(id, parent, element, ctx);
         return AasResponse.builder(201).header(AasResponse.CONTENT_TYPE, AasResponse.APPLICATION_JSON)
-                .header("Location", Locations.elementUrl(ctx, request.rawPath(), path))
+                .header("Location", Locations.elementUrl(ctx, request.rawPath(), parent != null, path))
                 .body(json.write(element, SubmodelElement.class)).build();
     }
 

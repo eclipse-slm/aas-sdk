@@ -14,8 +14,6 @@ import java.nio.charset.StandardCharsets;
  */
 public final class Locations {
 
-    private static final String ELEMENTS = "/submodel-elements";
-
     private Locations() {
     }
 
@@ -29,28 +27,39 @@ public final class Locations {
     }
 
     /**
-     * The URL of the element at {@code path}, for a {@code POST …/submodel-elements[/{idShortPath}]} request: the
-     * request's path up to {@code /submodel-elements}, followed by the encoded path.
+     * The URL of the element at {@code path}, for a {@code POST …/submodel-elements} ({@code underParent == false})
+     * or {@code POST …/submodel-elements/{idShortPath}} ({@code underParent == true}) request: the request's path up
+     * to {@code /submodel-elements}, followed by the encoded path. The request path is cut by segments from its end,
+     * never by searching for {@code /submodel-elements}, which may also be an idShort or part of the base path.
      */
-    public static String elementUrl(RequestContext ctx, String rawPath, IdShortPath path) {
-        var end = rawPath.lastIndexOf(ELEMENTS);
-        return requestUrl(ctx, rawPath.substring(0, end + ELEMENTS.length())) + "/" + encode(path.toString());
+    public static String elementUrl(RequestContext ctx, String rawPath, boolean underParent, IdShortPath path) {
+        var elements = underParent ? dropSegments(rawPath, 1) : rawPath;
+        return requestUrl(ctx, elements) + "/" + encode(path.toString());
     }
 
-    /** {@code invoke-async[/$value]} → {@code operation-status/{handleId}}. */
-    public static String operationStatusUrl(RequestContext ctx, String rawPath, String handleId) {
-        return operationUrl(ctx, rawPath, "/operation-status/" + handleId);
+    /** {@code …/{idShortPath}/invoke-async} or {@code …/invoke-async/$value} → {@code …/operation-status/{handleId}}. */
+    public static String operationStatusUrl(RequestContext ctx, String rawPath, boolean value, String handleId) {
+        return requestUrl(ctx, dropSegments(rawPath, value ? 2 : 1)) + "/operation-status/" + handleId;
     }
 
-    /** {@code operation-status/{handleId}} → {@code operation-results/{handleId}[/$value]}. */
+    /**
+     * {@code …/{idShortPath}/operation-status/{handleId}} → {@code …/operation-results/{handleId}[/$value]}.
+     */
     public static String operationResultUrl(RequestContext ctx, String rawPath, String handleId, boolean value) {
-        return operationUrl(ctx, rawPath, "/operation-results/" + handleId + (value ? "/$value" : ""));
+        return requestUrl(ctx, dropSegments(rawPath, 2)) + "/operation-results/" + handleId + (value ? "/$value" : "");
     }
 
-    private static String operationUrl(RequestContext ctx, String rawPath, String suffix) {
-        var elements = rawPath.lastIndexOf(ELEMENTS);
-        var elementEnd = rawPath.indexOf('/', elements + ELEMENTS.length() + 1);
-        return requestUrl(ctx, rawPath.substring(0, elementEnd)) + suffix;
+    /** The raw path without its last {@code count} segments. */
+    static String dropSegments(String rawPath, int count) {
+        var end = rawPath.length();
+        for (var i = 0; i < count; i++) {
+            end = rawPath.lastIndexOf('/', end - 1);
+            if (end <= 0) {
+                throw new IllegalArgumentException("The path '" + rawPath + "' has fewer than " + (count + 1)
+                        + " segments");
+            }
+        }
+        return rawPath.substring(0, end);
     }
 
     /** Percent-encodes everything but unreserved characters (RFC 3986), e.g. {@code Readings[2]} → {@code Readings%5B2%5D}. */

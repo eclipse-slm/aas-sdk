@@ -151,6 +151,31 @@ class AsyncOperationHandlerTest {
         assertThat(valueResult.get("executionState").asText()).isEqualTo("Completed");
     }
 
+    /** An element whose idShort is {@code submodel-elements} must not confuse the Locations. */
+    @Test
+    void locationsOfAnOperationNamedSubmodelElements() throws Exception {
+        var submodel = TestSubmodels.operations();
+        submodel.getSubmodelElements().get(0).setIdShort("submodel-elements");
+        var endpoint = AasEndpoint.builder("/api")
+                .submodels(new MemoryProviders.Full("urn:test:", this::add, submodel))
+                .asyncOperations(AsyncOperations.builder().clock(clock).build()).build();
+        var handler = new AasEndpointHandler(endpoint, new ErrorResponses(Clock.systemUTC(), () -> "corr"));
+        var element = "http://h/api" + OPERATIONS + "submodel-elements";
+
+        var started = send(handler, "POST", element + "/invoke-async", fullRequest(2, 3), null);
+        assertThat(started.status()).isEqualTo(202);
+        assertThat(location(started)).matches(java.util.regex.Pattern.quote(element) + "/operation-status/"
+                + "[0-9a-f-]{36}");
+        var redirect = awaitFinished(handler, location(started), null);
+        assertThat(location(redirect)).isEqualTo(location(started).replace("operation-status", "operation-results"));
+
+        var value = send(handler, "POST", element + "/invoke-async/$value", "{\"inputArguments\":{\"a\":1,\"b\":1}}",
+                null);
+        assertThat(location(value)).startsWith(element + "/operation-status/");
+        assertThat(location(awaitFinished(handler, location(value), null))).startsWith(element
+                + "/operation-results/").endsWith("/$value");
+    }
+
     @Test
     void reportsRunningFailedAndTimedOutExecutions() throws Exception {
         var handler = handler();

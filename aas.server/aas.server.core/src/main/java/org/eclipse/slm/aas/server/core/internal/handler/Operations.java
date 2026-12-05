@@ -52,7 +52,8 @@ public final class Operations {
                 () -> target.provider().invokeOperation(target.submodelId(), target.path(), target.operation(),
                         operationRequest, ctx));
         return AasResponse.builder(202)
-                .header("Location", Locations.operationStatusUrl(ctx, request.rawPath(), execution.handleId()))
+                .header("Location", Locations.operationStatusUrl(ctx, request.rawPath(),
+                        route.representation() == Representation.VALUE, execution.handleId()))
                 .build();
     }
 
