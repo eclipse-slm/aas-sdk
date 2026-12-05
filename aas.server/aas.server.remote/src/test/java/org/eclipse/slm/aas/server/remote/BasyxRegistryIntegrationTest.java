@@ -95,7 +95,7 @@ class BasyxRegistryIntegrationTest {
 
     @Test
     void registersTheShellKeepsTheSubmodelsOfOthersAndServesThem() {
-        var remote = RemoteSubmodelProvider.builder().aasRegistry(aasRegistry).build();
+        var remote = RemoteSubmodelProvider.builder().aasRegistry(aasRegistry).allowAnyHost().build();
         var endpoint = endpoint(remote);
         var sync = RegistrySynchronizer.builder(endpoint).aasRegistry(aasRegistry).submodelRegistry(submodelRegistry)
                 .externalBaseUrl(APP).build();
@@ -173,9 +173,34 @@ class BasyxRegistryIntegrationTest {
     }
 
     @Test
+    void managesSubmodelDescriptorsThroughTheSubResourcesOfTheRegistry() {
+        // a shell another server registered; this endpoint adds its submodel below it and removes it again
+        var foreignShell = "urn:basyx:shell:foreign";
+        aasRegistry.postShellDescriptor(new org.eclipse.digitaltwin.aas4j.v3.model.impl
+                .DefaultAssetAdministrationShellDescriptor.Builder().id(foreignShell).idShort("Foreign")
+                .submodelDescriptors(List.of(descriptor(REMOTE, remoteHref()))).build());
+        var endpoint = endpoint(RemoteSubmodelProvider.builder().aasRegistry(aasRegistry).allowAnyHost().build());
+        var sync = RegistrySynchronizer.builder(endpoint).aasRegistry(aasRegistry).submodelRegistry(submodelRegistry)
+                .externalBaseUrl(APP).build();
+
+        assertThat(sync.registerSubmodel(foreignShell, OWN)).isTrue();
+        assertThat(sync.registerSubmodel(foreignShell, OWN)).isTrue();
+        assertThat(aasRegistry.getShellDescriptor(foreignShell).getSubmodelDescriptors())
+                .extracting(SubmodelDescriptor::getId).containsExactlyInAnyOrder(REMOTE, OWN);
+        assertThat(href(aasRegistry.getSubmodelDescriptor(foreignShell, OWN)))
+                .isEqualTo(APP + "/api/submodels/" + IdEncoder.encode(OWN));
+
+        sync.unregisterSubmodel(foreignShell, OWN);
+        assertThat(aasRegistry.getShellDescriptor(foreignShell).getSubmodelDescriptors())
+                .extracting(SubmodelDescriptor::getId).containsExactly(REMOTE);
+        assertThat(submodelRegistry.findSubmodelDescriptor(OWN)).isEmpty();
+        aasRegistry.deleteShellDescriptor(foreignShell);
+    }
+
+    @Test
     void findsRemoteSubmodelsInTheSubmodelRegistry() {
         submodelRegistry.upsertSubmodelDescriptor(descriptor(REMOTE, remoteHref()));
-        var remote = RemoteSubmodelProvider.builder().submodelRegistry(submodelRegistry).build();
+        var remote = RemoteSubmodelProvider.builder().submodelRegistry(submodelRegistry).allowAnyHost().build();
         try (var handler = AasEndpointHandler.of(endpoint(remote))) {
             assertThat(get(handler, "/api/submodels/" + IdEncoder.encode(REMOTE) + "?level=core"))
                     .contains("\"idShort\":\"Nameplate\"").doesNotContain("SN-1");

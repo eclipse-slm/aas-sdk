@@ -30,6 +30,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.put;
 import static com.github.tomakehurst.wiremock.client.WireMock.putRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -92,7 +93,7 @@ class RegistrySynchronizerTest {
 
     private AasEndpoint endpoint() {
         var remote = RemoteSubmodelProvider.builder()
-                .aasRegistry(AasRegistryClient.builder(wireMock.baseUrl() + "/registry").build()).build();
+                .aasRegistry(AasRegistryClient.builder(wireMock.baseUrl() + "/registry").build()).allowAnyHost().build();
         return AasEndpoint.builder("/api/{tenant}").apiVersion(ApiVersion.V3_1).shells(new LocalProviders.Shells())
                 .submodels(submodels, remote).aasService(SHELL_A).build();
     }
@@ -138,19 +139,51 @@ class RegistrySynchronizerTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    private static String subResource(String shellId) {
+        return shellDescriptorPath(shellId) + "/submodel-descriptors";
+    }
+
     @Test
-    void keepsTheSubmodelDescriptorsOfOtherServersOnUpdate() throws Exception {
+    void managesItsOwnSubmodelDescriptorsOneByOneAndKeepsThoseOfOtherServers() throws Exception {
         var existing = new DefaultAssetAdministrationShellDescriptor.Builder().id(SHELL_A).submodelDescriptors(List.of(
                 descriptor("urn:remote:foreign", "http://other.example/submodels/eA"),
-                descriptor("urn:test:sm:stale", API + "/submodels/c3RhbGU"))).build();
+                descriptor("urn:test:sm:stale", API + "/submodels/c3RhbGU"),
+                descriptor("urn:other:root", BASE + "/other-service/submodels/eA"))).build();
         wireMock.stubFor(get(urlPathEqualTo(shellDescriptorPath(SHELL_A))).willReturn(okJson(json(existing))));
+        wireMock.stubFor(post(urlPathEqualTo(subResource(SHELL_A))).willReturn(aResponse().withStatus(201)
+                .withHeader("Content-Type", "application/json").withBody("{}")));
+        wireMock.stubFor(delete(urlPathMatching(subResource(SHELL_A) + "/.*")).willReturn(aResponse().withStatus(204)));
 
         synchronizer().build().register(SHELL_A, TENANT);
 
+        // the shell's own attributes changed: PUT with the submodel descriptors the registry had
         var put = wireMock.findAll(putRequestedFor(urlPathEqualTo(shellDescriptorPath(SHELL_A))));
         assertThat(put).hasSize(1);
         assertThat(sent(put.get(0).getBodyAsString()).getSubmodelDescriptors()).extracting(SubmodelDescriptor::getId)
-                .containsExactly(OWN, CONTRIBUTED, "urn:remote:foreign");
+                .containsExactly("urn:remote:foreign", "urn:test:sm:stale", "urn:other:root");
+        // ours added through the sub-resource, the stale one of ours deleted, the others untouched
+        var posted = wireMock.findAll(postRequestedFor(urlPathEqualTo(subResource(SHELL_A))));
+        assertThat(posted).extracting(r -> AasJson.mapper().readValue(r.getBodyAsString(), SubmodelDescriptor.class)
+                .getId()).containsExactly(OWN, CONTRIBUTED);
+        wireMock.verify(1, deleteRequestedFor(urlPathMatching(subResource(SHELL_A) + "/.*")));
+        wireMock.verify(deleteRequestedFor(urlPathEqualTo(subResource(SHELL_A) + "/"
+                + IdEncoder.encode("urn:test:sm:stale"))));
+    }
+
+    @Test
+    void touchesNothingWhenTheRegisteredDescriptorIsCurrent() throws Exception {
+        var sync = synchronizer().build();
+        sync.register(SHELL_A, TENANT);
+        var created = sent(wireMock.findAll(postRequestedFor(urlPathEqualTo("/registry/shell-descriptors"))).get(0)
+                .getBodyAsString());
+        wireMock.stubFor(get(urlPathEqualTo(shellDescriptorPath(SHELL_A))).willReturn(okJson(json(created))));
+        wireMock.resetRequests();
+
+        sync.register(SHELL_A, TENANT);
+
+        wireMock.verify(0, putRequestedFor(urlPathMatching("/registry/.*")));
+        wireMock.verify(0, postRequestedFor(urlPathMatching("/registry/.*")));
+        wireMock.verify(0, deleteRequestedFor(urlPathMatching("/registry/.*")));
     }
 
     @Test

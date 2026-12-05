@@ -5,6 +5,7 @@ import org.eclipse.digitaltwin.aas4j.v3.model.AssetAdministrationShellDescriptor
 import org.eclipse.digitaltwin.aas4j.v3.model.Key;
 import org.eclipse.digitaltwin.aas4j.v3.model.KeyTypes;
 import org.eclipse.digitaltwin.aas4j.v3.model.Reference;
+import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelDescriptor;
 import org.eclipse.slm.aas.clients.core.error.ConflictException;
 import org.eclipse.slm.aas.clients.shellregistry.AasRegistryClient;
@@ -16,14 +17,18 @@ import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
 import org.eclipse.slm.aas.server.core.provider.RequestContext;
 import org.eclipse.slm.aas.server.core.provider.ShellFilter;
 import org.eclipse.slm.aas.server.core.provider.ShellProvider;
+import org.eclipse.slm.aas.server.core.provider.SubmodelFilter;
 import org.eclipse.slm.aas.server.core.provider.SubmodelProvider;
 import org.eclipse.slm.aas.server.remote.internal.Descriptors;
+import org.eclipse.slm.aas.server.remote.internal.Descriptors.InterfaceNames;
 import org.eclipse.slm.aas.server.remote.internal.RemoteErrors;
+import org.eclipse.slm.aas.server.remote.internal.Urls;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -38,6 +43,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 
 /**
@@ -52,6 +58,7 @@ import java.util.function.Supplier;
  * sync.registerAll();                            // listable shells, e.g. at startup
  * sync.register("Resource_" + id);               // after creating a resource
  * sync.unregister("Resource_" + id);             // after deleting it, if not deleted through the endpoint
+ * sync.registerSubmodel(foreignShellId, smId);   // a submodel of this endpoint below another server's shell
  *
  * var handler = AasEndpointHandler.of(resourcesEndpoint, List.of(sync.changeListener()));  // writes through the
  *                                                // endpoint update the registry by themselves (Spring: automatic)
@@ -60,31 +67,44 @@ import java.util.function.Supplier;
  * <p><b>Descriptors.</b> A shell descriptor has the shell's id, idShort, description, display name, administration
  * and asset information, and an endpoint per form in which the endpoint serves it: {@code …/shells/{id}} (AAS
  * Repository) and {@code …/aas} (AAS Service form), each with the interface {@code AAS-<version>} of the endpoint's
- * API version. Its submodel descriptors are those of the submodels the shell references (its own references and
- * those the submodel providers contribute through {@code submodelIdsOf}) that a local provider of the endpoint serves;
- * submodels of a {@link RemoteSubmodelProvider} and references no provider handles are left out, as are submodels
- * the provider does not find. A submodel descriptor has id, idShort, semanticId, supplemental semanticIds,
- * description, display name and administration, and the endpoints {@code …/submodels/{id}} and the superpath
- * ({@code …/shells/{aasId}/submodels/{id}}, or {@code …/aas/submodels/{id}}), interface {@code SUBMODEL-<version>}.
- * The URLs are built with the external base URL ({@link Builder#externalBaseUrl}, else the endpoint's own).
+ * API version (or the name set with {@link Builder#interfaceNames}). Its submodel descriptors are those of the
+ * submodels the shell references (its own references and those the submodel providers contribute through
+ * {@code submodelIdsOf}) that a local provider of the endpoint serves; submodels of a {@link RemoteSubmodelProvider}
+ * and references no provider handles are left out, as are submodels the provider does not find. A submodel
+ * descriptor has id, idShort, semanticId, supplemental semanticIds, description, display name and administration, and
+ * the endpoints {@code …/submodels/{id}} and the superpath ({@code …/shells/{aasId}/submodels/{id}}, or
+ * {@code …/aas/submodels/{id}}), interface {@code SUBMODEL-<version>}. The URLs are built with the external base URL
+ * ({@link Builder#externalBaseUrl}, else the endpoint's own). URLs longer than 2048 characters are left out (logged);
+ * a descriptor left without endpoint is not registered.
  *
  * <p><b>Submodel descriptors of others are kept.</b> Other servers may add submodel descriptors to the shell's
- * descriptor (that is what {@link RemoteSubmodelProvider} reads). An update therefore reads the registered
- * descriptor and keeps every submodel descriptor that does not point below this endpoint's URL; those that do and
- * that the shell no longer has are removed. Read and write are not atomic: a descriptor another server adds in
- * between is lost until it registers again. {@link #unregister} deletes the whole shell descriptor, theirs included.
+ * descriptor (that is what {@link RemoteSubmodelProvider} reads). The synchronizer therefore manages its own submodel
+ * descriptors one by one through the registry's sub-resources ({@code …/shell-descriptors/{id}/submodel-descriptors}):
+ * it adds or replaces those that changed and deletes those in one of this endpoint's own URL forms
+ * ({@code <service URL>/submodels/…}, {@code /shells/…}, {@code /aas…}) that the shell no longer has. The shell
+ * descriptor itself is created ({@code POST}) when absent and replaced ({@code PUT}, with the submodel descriptors it
+ * has then) only when its own attributes changed; only in that rare case can a submodel descriptor another server
+ * adds at the same moment be lost (until it registers again). Calls for the same shell are serialized within this
+ * instance (change thread, synchronization, direct calls). {@link #unregister} deletes the whole shell descriptor,
+ * theirs included.
+ *
+ * <p><b>Submodels of foreign shells.</b> An endpoint that serves submodels of shells registered by another server
+ * adds them with {@link #registerSubmodel(String, String, Map)} below that shell's descriptor (and to the Submodel
+ * Registry); {@link #registerSubmodels(Map)} registers every listable submodel of the endpoint in the Submodel
+ * Registry alone. Both are repeated by {@link #synchronize()}.
  *
  * <p><b>Providers</b> are called like on a request without caller: the {@link RequestContext} has the endpoint's API
- * version, the external base URL and the given path variables, no principal, and the bearer token of
+ * version, the external base URL, service path and the given path variables, no principal, and the bearer token of
  * {@link Builder#bearerToken} if set (for providers that call other services).
  *
  * <p><b>Writes through the endpoint</b> update the registry by themselves if the {@link #changeListener()} is
  * registered on the endpoint's handler (the Spring auto-configuration does that, see
- * {@code aas.server.registry.sync-on-change}): a shell created, replaced, changed (asset information) or deleted, or
- * whose submodel references changed, is registered again or unregistered; a submodel created, replaced, patched or
- * deleted registers again the shell it was written below and every shell this synchronizer registered with it (a
- * submodel created through {@code /submodels} also every registered shell that references it by then), which also
- * updates or deletes its descriptor in the Submodel Registry. Only submodels of local providers count; the
+ * {@code aas.server.registry.sync-on-change}): a shell created, replaced, changed (asset information) or whose
+ * submodel references changed is registered again; a shell deleted is unregistered; a submodel created, replaced,
+ * patched or deleted registers again the shell it was written below and every shell this synchronizer registered with
+ * it (a submodel created through {@code /submodels} also every registered shell that references it by then), and of
+ * a deleted submodel the Submodel Registry descriptor is removed if it is in one of this endpoint's own URL forms
+ * (also when this instance did not register it, e.g. after a restart). Only submodels of local providers count; the
  * submodel descriptors of other servers are kept as always. Changes that bypass the endpoint (an application writing
  * to its own store) still need {@link #register}, {@link #unregister} or the periodic {@link #synchronize()}.
  *
@@ -94,14 +114,14 @@ import java.util.function.Supplier;
  * coalesced, and the work reads the providers when it runs, so it registers the latest state. At most
  * {@link Builder#maxPendingChanges} changes wait (default {@value #DEFAULT_MAX_PENDING_CHANGES}); further ones, and
  * failing registry calls, are logged and left to the next {@link #synchronize()} (startup, retries,
- * {@code sync-interval}). {@link #close()} stops the thread and drops what is queued. A shell that the providers no
- * longer find after a change is unregistered: the providers are called without caller, so a shell that only some
- * callers see is unregistered by its next change.
+ * {@code sync-interval}). {@link #close()} stops the thread and drops what is queued. The providers are called without
+ * caller, so after a change other than a deletion a shell they do not find (e.g. one only some callers see) is left
+ * as it is in the registry; only {@code SHELL_DELETED} unregisters.
  *
  * <p><b>Failures.</b> {@link #register} and {@link #unregister} throw: a registry failure as
  * {@link RemoteAccessException}, a provider failure as it is. {@link #registerAll}, {@link #synchronize} and
- * {@link #unregisterAll} log each failing shell and count it in the {@link SyncResult}; nothing is retried here (the
- * Spring auto-configuration retries). Thread-safe.
+ * {@link #unregisterAll} log each failing shell and count it in the {@link SyncResult} (permanent 4xx rejections of
+ * the registry separately); nothing is retried here (the Spring auto-configuration retries). Thread-safe.
  */
 public final class RegistrySynchronizer implements AutoCloseable {
 
@@ -109,16 +129,41 @@ public final class RegistrySynchronizer implements AutoCloseable {
     public static final int DEFAULT_MAX_PENDING_CHANGES = 10_000;
 
     private static final Logger LOG = LoggerFactory.getLogger(RegistrySynchronizer.class);
+    private static final int LOCK_STRIPES = 64;
 
     private record Registration(String shellId, Map<String, String> pathVariables) {
     }
 
-    /** Register again or unregister a shell after a change. */
-    private record ShellChange(String shellId, Map<String, String> pathVariables) {
+    /** Register again (or, if {@code deleted}, unregister) a shell after a change. */
+    private record ShellChange(String shellId, Map<String, String> pathVariables, boolean deleted) {
     }
 
     /** Register again the shells of a changed submodel; {@code findShells}: also look for new references. */
-    private record SubmodelChange(String submodelId, Map<String, String> pathVariables, boolean findShells) {
+    private record SubmodelChange(String submodelId, Map<String, String> pathVariables, boolean findShells,
+                                  boolean deleted) {
+    }
+
+    /** Counts the outcomes of a run. */
+    private static final class Tally {
+        int succeeded;
+        int failed;
+        int rejected;
+
+        void fail(RuntimeException e, String message, Object... args) {
+            var params = java.util.Arrays.copyOf(args, args.length + 1);
+            params[args.length] = e;
+            if (RemoteErrors.isPermanent(e)) {
+                rejected++;
+                LOG.warn(message + " (rejected by the registry; not retried)", params);
+            } else {
+                failed++;
+                LOG.warn(message, params);
+            }
+        }
+
+        SyncResult result() {
+            return new SyncResult(succeeded, failed, rejected);
+        }
     }
 
     private final AasEndpoint endpoint;
@@ -126,10 +171,16 @@ public final class RegistrySynchronizer implements AutoCloseable {
     private final SubmodelRegistryClient submodelRegistry;
     private final URI externalBaseUrl;
     private final Supplier<String> bearerToken;
+    private final InterfaceNames interfaceNames;
+    private final boolean removeStaleDescriptors;
     private final ConcurrentHashMap<Registration, Set<String>> registered = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<Registration, Set<String>> foreignSubmodels = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<Map<String, String>, Set<String>> standaloneSubmodels = new ConcurrentHashMap<>();
+    private final ReentrantLock[] locks = new ReentrantLock[LOCK_STRIPES];
     private final AasChangeListener changeListener = new ChangeListener();
-    private final Executor changeExecutor;
-    private final ExecutorService ownChangeExecutor;
+    private final Executor givenChangeExecutor;
+    private final int maxPendingChanges;
+    private ExecutorService ownChangeExecutor;
     private final Set<Object> pendingChanges = ConcurrentHashMap.newKeySet();
     private volatile boolean closed;
 
@@ -139,19 +190,13 @@ public final class RegistrySynchronizer implements AutoCloseable {
         this.submodelRegistry = builder.submodelRegistry;
         this.externalBaseUrl = builder.externalBaseUrl;
         this.bearerToken = builder.bearerToken;
-        if (builder.changeExecutor != null) {
-            this.changeExecutor = builder.changeExecutor;
-            this.ownChangeExecutor = null;
-        } else {
-            var pool = new ThreadPoolExecutor(1, 1, 60, TimeUnit.SECONDS,
-                    new LinkedBlockingQueue<>(builder.maxPendingChanges), runnable -> {
-                        var thread = new Thread(runnable, "aas-registry-change");
-                        thread.setDaemon(true);
-                        return thread;
-                    });
-            pool.allowCoreThreadTimeOut(true);
-            this.changeExecutor = pool;
-            this.ownChangeExecutor = pool;
+        this.interfaceNames = builder.interfaceNames != null ? builder.interfaceNames
+                : InterfaceNames.of(endpoint.apiVersion());
+        this.removeStaleDescriptors = builder.removeStaleDescriptors;
+        this.givenChangeExecutor = builder.changeExecutor;
+        this.maxPendingChanges = builder.maxPendingChanges;
+        for (int i = 0; i < locks.length; i++) {
+            locks[i] = new ReentrantLock();
         }
     }
 
@@ -165,7 +210,10 @@ public final class RegistrySynchronizer implements AutoCloseable {
         return endpoint;
     }
 
-    /** The application root used in the descriptors' URLs. */
+    /**
+     * The application root used in the descriptors' URLs; also a candidate for
+     * {@code RemoteSubmodelProvider.Builder.selfUrls}.
+     */
     public URI externalBaseUrl() {
         return externalBaseUrl;
     }
@@ -181,24 +229,37 @@ public final class RegistrySynchronizer implements AutoCloseable {
 
     /**
      * Stops applying changes: the thread of the {@link #changeListener()} is stopped (waiting up to 5 s for a
-     * running registry call), queued changes are dropped and later ones ignored; an executor given to
-     * {@link Builder#changeExecutor} is not shut down. {@link #register}, {@link #synchronize()} and the others still
-     * work. Idempotent; Spring calls it when the context closes.
+     * running registry call), queued changes are dropped and later ones ignored until {@link #reopen()}; an executor
+     * given to {@link Builder#changeExecutor} is not shut down. {@link #register}, {@link #synchronize()} and the
+     * others still work. Idempotent; Spring calls it when the context closes.
      */
     @Override
     public void close() {
-        closed = true;
-        pendingChanges.clear();
-        if (ownChangeExecutor != null && !ownChangeExecutor.isShutdown()) {
-            ownChangeExecutor.shutdownNow();
+        ExecutorService running;
+        synchronized (this) {
+            closed = true;
+            pendingChanges.clear();
+            running = ownChangeExecutor;
+            ownChangeExecutor = null;
+        }
+        if (running != null) {
+            running.shutdownNow();
             try {
-                if (!ownChangeExecutor.awaitTermination(5, TimeUnit.SECONDS)) {
+                if (!running.awaitTermination(5, TimeUnit.SECONDS)) {
                     LOG.warn("The registry updates of {} did not stop within 5 s", this);
                 }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
         }
+    }
+
+    /**
+     * Applies changes again after {@link #close()} (a new thread is started with the next change); the Spring
+     * lifecycle calls it when a stopped context is started again. Idempotent.
+     */
+    public synchronized void reopen() {
+        closed = false;
     }
 
     /** {@link #register(String, Map)} for an endpoint without base path variables. */
@@ -210,26 +271,34 @@ public final class RegistrySynchronizer implements AutoCloseable {
      * Creates or updates the descriptor of the shell (and of its submodels in the Submodel Registry, if set).
      *
      * @param pathVariables the values of the base path's variables under which the shell is served
-     * @return {@code false} if no provider has the shell; a descriptor this synchronizer registered for it before is
-     *         then removed
+     * @return {@code false} if no provider has the shell (a descriptor this synchronizer registered for it before is
+     *         then removed) or the endpoint serves it under no URL that fits a descriptor
      * @throws IllegalArgumentException if a path variable is missing
      * @throws RemoteAccessException    if a registry fails
      */
     public boolean register(String shellId, Map<String, String> pathVariables) {
         Objects.requireNonNull(shellId, "shellId");
         var key = new Registration(shellId, Map.copyOf(pathVariables));
+        return locked(shellId, () -> registerLocked(key, true));
+    }
+
+    private boolean registerLocked(Registration key, boolean unregisterIfMissing) {
         var ctx = context(key.pathVariables());
-        var shell = shellProvider(shellId).flatMap(p -> p.getShell(shellId, ctx));
+        var shell = shellProvider(key.shellId()).flatMap(p -> p.getShell(key.shellId(), ctx));
         if (shell.isEmpty()) {
-            if (registered.containsKey(key)) {
-                unregister(shellId, key.pathVariables());
+            if (unregisterIfMissing && registered.containsKey(key)) {
+                unregisterLocked(key);
             }
             return false;
         }
         var submodels = submodelDescriptors(shell.get(), ctx);
-        var descriptor = Descriptors.shell(endpoint, shell.get(), submodels, ctx);
-        var ownPrefix = endpoint.serviceUrl(externalBaseUrl, key.pathVariables()) + "/";
-        registry("register shell '" + shellId + "' in the AAS Registry", () -> upsert(descriptor, ownPrefix));
+        var descriptor = Descriptors.shell(endpoint, shell.get(), List.of(), ctx, interfaceNames);
+        if (descriptor.isEmpty()) {
+            return false;
+        }
+        var service = serviceUrl(key.pathVariables());
+        registry("register shell '" + key.shellId() + "' in the AAS Registry",
+                () -> upsert(descriptor.get(), submodels, service));
         var ids = new LinkedHashSet<String>();
         submodels.forEach(s -> ids.add(s.getId()));
         if (submodelRegistry != null) {
@@ -237,11 +306,12 @@ public final class RegistrySynchronizer implements AutoCloseable {
                 registry("register submodel '" + submodel.getId() + "' in the Submodel Registry",
                         () -> submodelRegistry.upsertSubmodelDescriptor(submodel));
             }
-            var previous = registered.getOrDefault(key, Set.of());
-            previous.stream().filter(id -> !ids.contains(id)).forEach(this::deleteSubmodelDescriptor);
         }
-        registered.put(key, Set.copyOf(ids));
-        LOG.debug("Registered shell '{}' with {} submodel descriptors", shellId, ids.size());
+        var previous = registered.put(key, Set.copyOf(ids));
+        if (submodelRegistry != null && previous != null) {
+            previous.stream().filter(id -> !ids.contains(id) && !stillRegistered(id)).forEach(this::deleteFromSubmodelRegistry);
+        }
+        LOG.debug("Registered shell '{}' with {} submodel descriptors", key.shellId(), ids.size());
         return true;
     }
 
@@ -252,28 +322,176 @@ public final class RegistrySynchronizer implements AutoCloseable {
 
     /**
      * Deletes the shell's descriptor (with all its submodel descriptors, also those of other servers) and the
-     * submodel descriptors this synchronizer registered for it in the Submodel Registry. Descriptors that do not
-     * exist are ignored.
+     * submodel descriptors this synchronizer registered for it in the Submodel Registry (unless another shell it
+     * registered still has them). Descriptors that do not exist are ignored.
      *
      * @throws RemoteAccessException if a registry fails
      */
     public void unregister(String shellId, Map<String, String> pathVariables) {
         Objects.requireNonNull(shellId, "shellId");
         var key = new Registration(shellId, Map.copyOf(pathVariables));
-        registry("unregister shell '" + shellId + "' from the AAS Registry", () -> {
-            try {
-                aasRegistry.deleteShellDescriptor(shellId);
-            } catch (RuntimeException e) {
-                if (!RemoteErrors.isNotFound(e)) {
-                    throw e;
-                }
-            }
+        locked(shellId, () -> {
+            unregisterLocked(key);
+            return null;
+        });
+    }
+
+    private void unregisterLocked(Registration key) {
+        registry("unregister shell '" + key.shellId() + "' from the AAS Registry", () -> {
+            ignoreNotFound(() -> aasRegistry.deleteShellDescriptor(key.shellId()));
             return null;
         });
         var ids = registered.remove(key);
         if (ids != null && submodelRegistry != null) {
-            ids.forEach(this::deleteSubmodelDescriptor);
+            ids.stream().filter(id -> !stillRegistered(id)).forEach(this::deleteFromSubmodelRegistry);
         }
+    }
+
+    /** {@link #registerSubmodel(String, String, Map)} for an endpoint without base path variables. */
+    public boolean registerSubmodel(String aasId, String submodelId) {
+        return registerSubmodel(aasId, submodelId, Map.of());
+    }
+
+    /**
+     * Adds the descriptor of a submodel this endpoint serves to the descriptor of a shell another server registers
+     * (through the registry's sub-resource {@code …/shell-descriptors/{aasId}/submodel-descriptors}; the shell's other
+     * submodel descriptors are untouched), and to the Submodel Registry if set. The descriptor's endpoint is
+     * {@code …/submodels/{id}}. Remembered, so that {@link #synchronize()} repeats it.
+     *
+     * @return {@code false} if no local provider has the submodel (a descriptor registered for it before is then
+     *         removed)
+     * @throws IllegalArgumentException if a path variable is missing
+     * @throws RemoteAccessException    if a registry fails, also if the shell has no descriptor (yet)
+     */
+    public boolean registerSubmodel(String aasId, String submodelId, Map<String, String> pathVariables) {
+        Objects.requireNonNull(aasId, "aasId");
+        Objects.requireNonNull(submodelId, "submodelId");
+        var key = new Registration(aasId, Map.copyOf(pathVariables));
+        return locked(aasId, () -> {
+            var ctx = context(key.pathVariables());
+            var submodel = local(submodelId).flatMap(p -> p.getSubmodel(submodelId, ctx));
+            var tracked = foreignSubmodels.getOrDefault(key, Set.of()).contains(submodelId);
+            if (submodel.isEmpty()) {
+                if (tracked) {
+                    unregisterSubmodelLocked(key, submodelId);
+                }
+                return false;
+            }
+            var descriptor = Descriptors.submodel(endpoint, submodel.get(), null, ctx, interfaceNames);
+            if (descriptor.isEmpty()) {
+                return false;
+            }
+            registry("register submodel '" + submodelId + "' below shell '" + aasId + "' in the AAS Registry",
+                    () -> aasRegistry.upsertSubmodelDescriptor(aasId, descriptor.get()));
+            if (submodelRegistry != null) {
+                registry("register submodel '" + submodelId + "' in the Submodel Registry",
+                        () -> submodelRegistry.upsertSubmodelDescriptor(descriptor.get()));
+            }
+            foreignSubmodels.computeIfAbsent(key, k -> ConcurrentHashMap.newKeySet()).add(submodelId);
+            return true;
+        });
+    }
+
+    /** {@link #unregisterSubmodel(String, String, Map)} for an endpoint without base path variables. */
+    public void unregisterSubmodel(String aasId, String submodelId) {
+        unregisterSubmodel(aasId, submodelId, Map.of());
+    }
+
+    /**
+     * Removes the submodel's descriptor from the shell's descriptor (sub-resource) and from the Submodel Registry
+     * (unless a shell of this synchronizer still has it). Descriptors that do not exist are ignored.
+     *
+     * @throws RemoteAccessException if a registry fails
+     */
+    public void unregisterSubmodel(String aasId, String submodelId, Map<String, String> pathVariables) {
+        Objects.requireNonNull(aasId, "aasId");
+        Objects.requireNonNull(submodelId, "submodelId");
+        var key = new Registration(aasId, Map.copyOf(pathVariables));
+        locked(aasId, () -> {
+            unregisterSubmodelLocked(key, submodelId);
+            return null;
+        });
+    }
+
+    private void unregisterSubmodelLocked(Registration key, String submodelId) {
+        registry("unregister submodel '" + submodelId + "' below shell '" + key.shellId() + "' from the AAS Registry",
+                () -> {
+                    ignoreNotFound(() -> aasRegistry.deleteSubmodelDescriptor(key.shellId(), submodelId));
+                    return null;
+                });
+        foreignSubmodels.computeIfPresent(key, (k, ids) -> {
+            ids.remove(submodelId);
+            return ids.isEmpty() ? null : ids;
+        });
+        if (submodelRegistry != null && !stillRegistered(submodelId)) {
+            deleteFromSubmodelRegistry(submodelId);
+        }
+    }
+
+    /** {@link #registerSubmodels(Map)} for an endpoint without base path variables. */
+    public SyncResult registerSubmodels() {
+        return registerSubmodels(Map.of());
+    }
+
+    /**
+     * Registers every submodel the local providers list ({@code SubmodelProvider.listSubmodels}, all pages) in the
+     * Submodel Registry, with the endpoint {@code …/submodels/{id}}, for endpoints whose submodels belong to no shell
+     * of theirs. Remembered, so that {@link #synchronize()} repeats it; descriptors registered by an earlier run whose
+     * submodels are no longer listed are removed. Failures are logged and counted.
+     *
+     * @throws IllegalStateException if no Submodel Registry is set
+     */
+    public SyncResult registerSubmodels(Map<String, String> pathVariables) {
+        if (submodelRegistry == null) {
+            throw new IllegalStateException("registerSubmodels needs a Submodel Registry");
+        }
+        var vars = Map.copyOf(pathVariables);
+        var ctx = context(vars);
+        var tally = new Tally();
+        var ids = new LinkedHashSet<String>();
+        var listed = true;
+        for (var provider : endpoint.submodelProviders()) {
+            if (provider instanceof RemoteSubmodelProvider) {
+                continue;
+            }
+            List<Submodel> submodels;
+            try {
+                submodels = listAll(provider, ctx);
+            } catch (RuntimeException e) {
+                listed = false;
+                tally.fail(e, "Listing the submodels of {} for the registry failed", provider);
+                continue;
+            }
+            for (var submodel : submodels) {
+                if (submodel.getId() == null || !local(submodel.getId()).filter(provider::equals).isPresent()) {
+                    continue;
+                }
+                ids.add(submodel.getId());
+                try {
+                    var descriptor = Descriptors.submodel(endpoint, submodel, null, ctx, interfaceNames);
+                    if (descriptor.isPresent()) {
+                        registry("register submodel '" + submodel.getId() + "' in the Submodel Registry",
+                                () -> submodelRegistry.upsertSubmodelDescriptor(descriptor.get()));
+                        tally.succeeded++;
+                    }
+                } catch (RuntimeException e) {
+                    tally.fail(e, "Registering submodel '{}' failed", submodel.getId());
+                }
+            }
+        }
+        var previous = standaloneSubmodels.put(vars, Set.copyOf(ids));
+        if (listed && previous != null) {
+            for (var gone : previous) {
+                if (!ids.contains(gone) && !stillRegistered(gone)) {
+                    try {
+                        deleteFromSubmodelRegistry(gone);
+                    } catch (RuntimeException e) {
+                        tally.fail(e, "Unregistering submodel '{}' failed", gone);
+                    }
+                }
+            }
+        }
+        return tally.result();
     }
 
     /** {@link #registerAll(Map)} for an endpoint without base path variables. */
@@ -292,79 +510,183 @@ public final class RegistrySynchronizer implements AutoCloseable {
     private SyncResult registerAll(Map<String, String> pathVariables, Set<Registration> done) {
         var ctx = context(pathVariables);
         var ids = new LinkedHashSet<String>();
-        var failed = 0;
+        var tally = new Tally();
         if (endpoint.servesShellRepository()) {
             for (var provider : endpoint.shellProviders()) {
                 try {
                     ids.addAll(listAll(provider, ctx));
                 } catch (RuntimeException e) {
-                    failed++;
-                    LOG.warn("Listing the shells of {} for the registry failed", provider, e);
+                    tally.fail(e, "Listing the shells of {} for the registry failed", provider);
                 }
             }
         }
         try {
             endpoint.aasServiceShellId(ctx).ifPresent(ids::add);
         } catch (RuntimeException e) {
-            failed++;
-            LOG.warn("The AAS Service shell id of {} failed for {}", endpoint, pathVariables, e);
+            tally.fail(e, "The AAS Service shell id of {} failed for {}", endpoint, pathVariables);
         }
-        var succeeded = 0;
         for (var id : ids) {
             done.add(new Registration(id, pathVariables));
             try {
                 if (register(id, pathVariables)) {
-                    succeeded++;
+                    tally.succeeded++;
                 }
             } catch (RuntimeException e) {
-                failed++;
-                LOG.warn("Registering shell '{}' failed", id, e);
+                tally.fail(e, "Registering shell '{}' failed", id);
             }
         }
-        return new SyncResult(succeeded, failed);
+        return tally.result();
     }
 
     /**
      * Registers everything again: {@link #registerAll()} if the base path has no variables, then every other shell
      * registered before through {@link #register(String, Map)} (to repair a registry that lost its data, and to
-     * remove the descriptors of shells that no longer exist). Failures are logged and counted.
+     * remove the descriptors of shells the providers no longer find; the providers are called without caller), the
+     * submodels registered through {@link #registerSubmodel} and {@link #registerSubmodels}, and, with
+     * {@link Builder#removeStaleDescriptors}, removes stale descriptors of this endpoint. Failures are logged and
+     * counted.
      */
     public SyncResult synchronize() {
         var done = new HashSet<Registration>();
         var result = endpoint.basePath().variableNames().isEmpty() ? registerAll(Map.of(), done)
                 : new SyncResult(0, 0);
-        var succeeded = 0;
-        var failed = 0;
+        var tally = new Tally();
         for (var registration : new ArrayList<>(registered.keySet())) {
             if (!done.add(registration)) {
                 continue;
             }
             try {
                 if (register(registration.shellId(), registration.pathVariables())) {
-                    succeeded++;
+                    tally.succeeded++;
                 }
             } catch (RuntimeException e) {
-                failed++;
-                LOG.warn("Registering shell '{}' again failed", registration.shellId(), e);
+                tally.fail(e, "Registering shell '{}' again failed", registration.shellId());
             }
         }
-        return result.plus(new SyncResult(succeeded, failed));
+        for (var entry : new ArrayList<>(foreignSubmodels.entrySet())) {
+            for (var submodelId : List.copyOf(entry.getValue())) {
+                try {
+                    if (registerSubmodel(entry.getKey().shellId(), submodelId, entry.getKey().pathVariables())) {
+                        tally.succeeded++;
+                    }
+                } catch (RuntimeException e) {
+                    tally.fail(e, "Registering submodel '{}' below shell '{}' again failed", submodelId,
+                            entry.getKey().shellId());
+                }
+            }
+        }
+        result = result.plus(tally.result());
+        for (var vars : new ArrayList<>(standaloneSubmodels.keySet())) {
+            result = result.plus(registerSubmodels(vars));
+        }
+        if (removeStaleDescriptors && endpoint.basePath().variableNames().isEmpty()) {
+            result = result.plus(removeStale());
+        }
+        return result;
     }
 
-    /** Unregisters every shell this synchronizer registered, e.g. on shutdown. Failures are logged and counted. */
+    /**
+     * Deletes descriptors whose every endpoint is exactly one of this endpoint's URLs for the descriptor's own id
+     * (shells: {@code …/shells/{id}} or {@code …/aas}; submodels: {@code …/submodels/{id}}, the superpaths) but whose
+     * shell or submodel the providers no longer find, e.g. after a restart; never descriptors with any other
+     * endpoint.
+     */
+    private SyncResult removeStale() {
+        var service = serviceUrl(Map.of());
+        var ctx = context(Map.of());
+        var tally = new Tally();
+        List<AssetAdministrationShellDescriptor> shells;
+        try {
+            shells = aasRegistry.streamAllShellDescriptors().toList();
+        } catch (RuntimeException e) {
+            tally.fail(e, "Listing the AAS Registry for stale descriptors failed");
+            shells = List.of();
+        }
+        for (var shell : shells) {
+            var id = shell.getId();
+            var hrefs = Descriptors.hrefs(shell.getEndpoints());
+            if (id == null || registered.containsKey(new Registration(id, Map.of())) || hrefs.isEmpty()
+                    || !hrefs.stream().allMatch(h -> Urls.isOwnShellUrl(h, service, id))) {
+                continue;
+            }
+            try {
+                if (shellProvider(id).flatMap(p -> p.getShell(id, ctx)).isEmpty()) {
+                    unregister(id, Map.of());
+                    tally.succeeded++;
+                    LOG.info("Removed the stale descriptor of shell '{}'", id);
+                }
+            } catch (RuntimeException e) {
+                tally.fail(e, "Removing the stale descriptor of shell '{}' failed", id);
+            }
+        }
+        if (submodelRegistry != null) {
+            List<SubmodelDescriptor> submodels;
+            try {
+                submodels = submodelRegistry.streamAllSubmodelDescriptors().toList();
+            } catch (RuntimeException e) {
+                tally.fail(e, "Listing the Submodel Registry for stale descriptors failed");
+                submodels = List.of();
+            }
+            for (var submodel : submodels) {
+                var id = submodel.getId();
+                var hrefs = Descriptors.hrefs(submodel.getEndpoints());
+                if (id == null || stillRegistered(id) || hrefs.isEmpty()
+                        || !hrefs.stream().allMatch(h -> Urls.isOwnSubmodelUrl(h, service, id))) {
+                    continue;
+                }
+                try {
+                    if (local(id).flatMap(p -> p.getSubmodel(id, ctx)).isEmpty()) {
+                        deleteFromSubmodelRegistry(id);
+                        tally.succeeded++;
+                        LOG.info("Removed the stale descriptor of submodel '{}'", id);
+                    }
+                } catch (RuntimeException e) {
+                    tally.fail(e, "Removing the stale descriptor of submodel '{}' failed", id);
+                }
+            }
+        }
+        return tally.result();
+    }
+
+    /**
+     * Unregisters every shell and submodel this synchronizer registered, e.g. on shutdown. Failures are logged and
+     * counted.
+     */
     public SyncResult unregisterAll() {
-        var succeeded = 0;
-        var failed = 0;
+        var tally = new Tally();
         for (var registration : new ArrayList<>(registered.keySet())) {
             try {
                 unregister(registration.shellId(), registration.pathVariables());
-                succeeded++;
+                tally.succeeded++;
             } catch (RuntimeException e) {
-                failed++;
-                LOG.warn("Unregistering shell '{}' failed", registration.shellId(), e);
+                tally.fail(e, "Unregistering shell '{}' failed", registration.shellId());
             }
         }
-        return new SyncResult(succeeded, failed);
+        for (var entry : new ArrayList<>(foreignSubmodels.entrySet())) {
+            for (var submodelId : List.copyOf(entry.getValue())) {
+                try {
+                    unregisterSubmodel(entry.getKey().shellId(), submodelId, entry.getKey().pathVariables());
+                    tally.succeeded++;
+                } catch (RuntimeException e) {
+                    tally.fail(e, "Unregistering submodel '{}' failed", submodelId);
+                }
+            }
+        }
+        if (submodelRegistry != null) {
+            for (var vars : new ArrayList<>(standaloneSubmodels.keySet())) {
+                for (var submodelId : standaloneSubmodels.remove(vars)) {
+                    try {
+                        if (!stillRegistered(submodelId)) {
+                            deleteFromSubmodelRegistry(submodelId);
+                        }
+                        tally.succeeded++;
+                    } catch (RuntimeException e) {
+                        tally.fail(e, "Unregistering submodel '{}' failed", submodelId);
+                    }
+                }
+            }
+        }
+        return tally.result();
     }
 
     /** The ids of the shells currently registered by this synchronizer. */
@@ -374,9 +696,31 @@ public final class RegistrySynchronizer implements AutoCloseable {
         return Set.copyOf(ids);
     }
 
+    private <T> T locked(String shellId, Supplier<T> work) {
+        var lock = locks[Math.floorMod(shellId.hashCode(), locks.length)];
+        lock.lock();
+        try {
+            return work.get();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** Whether a shell or submodel registration of this synchronizer still has the submodel. */
+    private boolean stillRegistered(String submodelId) {
+        return registered.values().stream().anyMatch(ids -> ids.contains(submodelId))
+                || foreignSubmodels.values().stream().anyMatch(ids -> ids.contains(submodelId))
+                || standaloneSubmodels.values().stream().anyMatch(ids -> ids.contains(submodelId));
+    }
+
+    private String serviceUrl(Map<String, String> pathVariables) {
+        return endpoint.serviceUrl(externalBaseUrl, pathVariables);
+    }
+
     private RequestContext context(Map<String, String> pathVariables) {
         return RequestContext.builder().apiVersion(endpoint.apiVersion()).externalBaseUrl(externalBaseUrl)
-                .pathVariables(pathVariables).bearerToken(bearerToken == null ? null : bearerToken.get()).build();
+                .servicePath(endpoint.basePath().expand(pathVariables)).pathVariables(pathVariables)
+                .bearerToken(bearerToken == null ? null : bearerToken.get()).build();
     }
 
     private Optional<ShellProvider> shellProvider(String shellId) {
@@ -393,6 +737,24 @@ public final class RegistrySynchronizer implements AutoCloseable {
             var next = page.nextCursor();
             if (next.isEmpty()) {
                 return ids;
+            }
+            if (!cursors.add(next.get())) {
+                throw new IllegalStateException(provider + " returned the cursor '" + next.get() + "' twice");
+            }
+            request = request.withCursor(next.get());
+        }
+    }
+
+    private static List<Submodel> listAll(SubmodelProvider provider, RequestContext ctx) {
+        var submodels = new ArrayList<Submodel>();
+        var request = PageRequest.unpaged();
+        var cursors = new HashSet<String>();
+        while (true) {
+            var page = provider.listSubmodels(SubmodelFilter.none(), request, ctx);
+            submodels.addAll(page.items());
+            var next = page.nextCursor();
+            if (next.isEmpty()) {
+                return submodels;
             }
             if (!cursors.add(next.get())) {
                 throw new IllegalStateException(provider + " returned the cursor '" + next.get() + "' twice");
@@ -422,7 +784,8 @@ public final class RegistrySynchronizer implements AutoCloseable {
         var descriptors = new ArrayList<SubmodelDescriptor>();
         for (var id : ids) {
             local(id).flatMap(p -> p.getSubmodel(id, ctx))
-                    .ifPresent(s -> descriptors.add(Descriptors.submodel(endpoint, s, shell.getId(), ctx)));
+                    .flatMap(s -> Descriptors.submodel(endpoint, s, shell.getId(), ctx, interfaceNames))
+                    .ifPresent(descriptors::add);
         }
         return descriptors;
     }
@@ -441,39 +804,62 @@ public final class RegistrySynchronizer implements AutoCloseable {
                 .map(Key::getValue).filter(Objects::nonNull).findFirst();
     }
 
-    /** Creates the descriptor, or replaces it keeping the submodel descriptors that do not point below us. */
-    private Void upsert(AssetAdministrationShellDescriptor descriptor, String ownPrefix) {
+    /**
+     * Creates the shell descriptor with the submodel descriptors, or updates it: the shell descriptor only if its own
+     * attributes changed (keeping the submodel descriptors it has), the submodel descriptors one by one.
+     */
+    private Void upsert(AssetAdministrationShellDescriptor descriptor, List<SubmodelDescriptor> submodels,
+                        String service) {
         var existing = aasRegistry.findShellDescriptor(descriptor.getId());
         if (existing.isEmpty()) {
             try {
-                aasRegistry.postShellDescriptor(descriptor);
+                aasRegistry.postShellDescriptor(Descriptors.withSubmodels(descriptor, submodels));
                 return null;
             } catch (ConflictException e) {
                 existing = aasRegistry.findShellDescriptor(descriptor.getId());
-            }
-        }
-        var ours = new HashSet<String>();
-        descriptor.getSubmodelDescriptors().forEach(s -> ours.add(s.getId()));
-        var merged = new ArrayList<>(descriptor.getSubmodelDescriptors());
-        existing.map(AssetAdministrationShellDescriptor::getSubmodelDescriptors).orElse(List.of()).stream()
-                .filter(s -> s != null && !ours.contains(s.getId()) && !Descriptors.pointsAt(s, ownPrefix))
-                .forEach(merged::add);
-        descriptor.setSubmodelDescriptors(merged);
-        aasRegistry.putShellDescriptor(descriptor);
-        return null;
-    }
-
-    private void deleteSubmodelDescriptor(String submodelId) {
-        registry("unregister submodel '" + submodelId + "' from the Submodel Registry", () -> {
-            try {
-                submodelRegistry.deleteSubmodelDescriptor(submodelId);
-            } catch (RuntimeException e) {
-                if (!RemoteErrors.isNotFound(e)) {
+                if (existing.isEmpty()) {
                     throw e;
                 }
             }
+        }
+        var current = existing.get();
+        var currentSubmodels = current.getSubmodelDescriptors() == null ? List.<SubmodelDescriptor>of()
+                : current.getSubmodelDescriptors().stream().filter(s -> s != null && s.getId() != null).toList();
+        if (!Descriptors.sameShellAttributes(descriptor, current)) {
+            aasRegistry.putShellDescriptor(Descriptors.withSubmodels(descriptor, currentSubmodels));
+        }
+        var byId = new HashMap<String, SubmodelDescriptor>();
+        currentSubmodels.forEach(s -> byId.put(s.getId(), s));
+        var ours = new HashSet<String>();
+        for (var submodel : submodels) {
+            ours.add(submodel.getId());
+            if (!Descriptors.sameSubmodel(byId.get(submodel.getId()), submodel)) {
+                aasRegistry.upsertSubmodelDescriptor(descriptor.getId(), submodel);
+            }
+        }
+        for (var submodel : currentSubmodels) {
+            if (!ours.contains(submodel.getId()) && Descriptors.pointsAt(submodel, service)) {
+                ignoreNotFound(() -> aasRegistry.deleteSubmodelDescriptor(descriptor.getId(), submodel.getId()));
+            }
+        }
+        return null;
+    }
+
+    private void deleteFromSubmodelRegistry(String submodelId) {
+        registry("unregister submodel '" + submodelId + "' from the Submodel Registry", () -> {
+            ignoreNotFound(() -> submodelRegistry.deleteSubmodelDescriptor(submodelId));
             return null;
         });
+    }
+
+    private static void ignoreNotFound(Runnable call) {
+        try {
+            call.run();
+        } catch (RuntimeException e) {
+            if (!RemoteErrors.isNotFound(e)) {
+                throw e;
+            }
+        }
     }
 
     private static <T> T registry(String what, Supplier<T> call) {
@@ -494,10 +880,12 @@ public final class RegistrySynchronizer implements AutoCloseable {
             var type = event.type();
             if (type.isSubmodelChange()) {
                 enqueue(new SubmodelChange(event.submodelId().orElseThrow(), pathVariables,
-                        type == AasChangeEvent.Type.SUBMODEL_CREATED && event.shellId().isEmpty()));
+                        type == AasChangeEvent.Type.SUBMODEL_CREATED && event.shellId().isEmpty(),
+                        type == AasChangeEvent.Type.SUBMODEL_DELETED));
             }
             if (type.isShellChange() || type.isReferenceChange() || type.isSubmodelChange()) {
-                event.shellId().ifPresent(id -> enqueue(new ShellChange(id, pathVariables)));
+                event.shellId().ifPresent(id -> enqueue(new ShellChange(id, pathVariables,
+                        type == AasChangeEvent.Type.SHELL_DELETED)));
             }
         } catch (RuntimeException e) {
             LOG.warn("The registry update for {} failed; the next synchronization repairs it", event, e);
@@ -510,7 +898,7 @@ public final class RegistrySynchronizer implements AutoCloseable {
             return;
         }
         try {
-            changeExecutor.execute(() -> {
+            changeExecutor().execute(() -> {
                 pendingChanges.remove(change);
                 if (!closed) {
                     apply(change);
@@ -523,6 +911,26 @@ public final class RegistrySynchronizer implements AutoCloseable {
                         change);
             }
         }
+    }
+
+    private synchronized Executor changeExecutor() {
+        if (givenChangeExecutor != null) {
+            return givenChangeExecutor;
+        }
+        if (closed) {
+            throw new RejectedExecutionException("closed");
+        }
+        if (ownChangeExecutor == null) {
+            var pool = new ThreadPoolExecutor(1, 1, 60, TimeUnit.SECONDS,
+                    new LinkedBlockingQueue<>(maxPendingChanges), runnable -> {
+                        var thread = new Thread(runnable, "aas-registry-change");
+                        thread.setDaemon(true);
+                        return thread;
+                    });
+            pool.allowCoreThreadTimeOut(true);
+            ownChangeExecutor = pool;
+        }
+        return ownChangeExecutor;
     }
 
     private void apply(Object change) {
@@ -541,19 +949,50 @@ public final class RegistrySynchronizer implements AutoCloseable {
         if (shellProvider(change.shellId()).isEmpty()) {
             return;
         }
-        var known = registered.containsKey(new Registration(change.shellId(), change.pathVariables()));
-        // register() of a shell the providers do not find unregisters it if it is known; otherwise (e.g. deleted
-        // before this instance registered it) the descriptor is deleted here: none of ours may point at it
-        if (!register(change.shellId(), change.pathVariables()) && !known) {
-            unregister(change.shellId(), change.pathVariables());
-            LOG.debug("Unregistered shell '{}' after a change", change.shellId());
-        }
+        var key = new Registration(change.shellId(), change.pathVariables());
+        locked(change.shellId(), () -> {
+            if (change.deleted()) {
+                var ctx = context(key.pathVariables());
+                if (shellProvider(key.shellId()).flatMap(p -> p.getShell(key.shellId(), ctx)).isEmpty()) {
+                    // also for a shell this instance never registered (e.g. deleted before it did)
+                    unregisterLocked(key);
+                    LOG.debug("Unregistered shell '{}' after its deletion", key.shellId());
+                    return null;
+                }
+            }
+            if (!registerLocked(key, false)) {
+                LOG.debug("Shell '{}' changed but the providers do not find it without caller; its descriptor is"
+                        + " left as it is", key.shellId());
+            }
+            return null;
+        });
     }
 
     private void applySubmodelChange(SubmodelChange change) {
-        if (local(change.submodelId()).isEmpty()) {
+        var provider = local(change.submodelId());
+        if (provider.isEmpty()) {
             return;
         }
+        var ctx = context(change.pathVariables());
+        if (change.deleted() && submodelRegistry != null
+                && provider.get().getSubmodel(change.submodelId(), ctx).isEmpty()) {
+            var service = serviceUrl(change.pathVariables());
+            var descriptor = registry("read submodel '" + change.submodelId() + "' in the Submodel Registry",
+                    () -> submodelRegistry.findSubmodelDescriptor(change.submodelId()));
+            if (descriptor.filter(d -> Descriptors.pointsAt(d, service)).isPresent()) {
+                deleteFromSubmodelRegistry(change.submodelId());
+            }
+        }
+        foreignSubmodels.forEach((key, ids) -> {
+            if (key.pathVariables().equals(change.pathVariables()) && ids.contains(change.submodelId())) {
+                try {
+                    registerSubmodel(key.shellId(), change.submodelId(), key.pathVariables());
+                } catch (RuntimeException e) {
+                    LOG.warn("The registry update of submodel '{}' below shell '{}' failed", change.submodelId(),
+                            key.shellId(), e);
+                }
+            }
+        });
         var shells = new LinkedHashSet<String>();
         registered.forEach((registration, ids) -> {
             if (registration.pathVariables().equals(change.pathVariables()) && ids.contains(change.submodelId())) {
@@ -561,7 +1000,6 @@ public final class RegistrySynchronizer implements AutoCloseable {
             }
         });
         if (change.findShells()) {
-            var ctx = context(change.pathVariables());
             for (var registration : new ArrayList<>(registered.keySet())) {
                 if (!registration.pathVariables().equals(change.pathVariables())
                         || shells.contains(registration.shellId())) {
@@ -579,7 +1017,7 @@ public final class RegistrySynchronizer implements AutoCloseable {
                 }
             }
         }
-        shells.forEach(id -> enqueue(new ShellChange(id, change.pathVariables())));
+        shells.forEach(id -> enqueue(new ShellChange(id, change.pathVariables(), false)));
     }
 
     @Override
@@ -611,6 +1049,8 @@ public final class RegistrySynchronizer implements AutoCloseable {
         private Supplier<String> bearerToken;
         private Executor changeExecutor;
         private int maxPendingChanges = DEFAULT_MAX_PENDING_CHANGES;
+        private InterfaceNames interfaceNames;
+        private boolean removeStaleDescriptors;
 
         private Builder(AasEndpoint endpoint) {
             this.endpoint = endpoint;
@@ -648,6 +1088,29 @@ public final class RegistrySynchronizer implements AutoCloseable {
         /** A bearer token for the providers' {@link RequestContext}, fetched for every registration. */
         public Builder bearerToken(Supplier<String> bearerToken) {
             this.bearerToken = Objects.requireNonNull(bearerToken, "bearerToken");
+            return this;
+        }
+
+        /**
+         * The interface names of the descriptors' endpoints; default {@code AAS-<major>.<minor>} and
+         * {@code SUBMODEL-<major>.<minor>} of the endpoint's API version. Set them if the registry's clients expect
+         * other names (e.g. {@code AAS-3.0} for a V3.1 endpoint, whose interfaces did not change their version).
+         */
+        public Builder interfaceNames(String aasInterface, String submodelInterface) {
+            this.interfaceNames = new InterfaceNames(aasInterface, submodelInterface);
+            return this;
+        }
+
+        /**
+         * Whether {@link #synchronize()} removes stale descriptors of this endpoint (base paths without variables
+         * only): shell descriptors in the AAS Registry and submodel descriptors in the Submodel Registry whose
+         * endpoints are all exactly this endpoint's URLs for their id, but whose shell or submodel the providers no
+         * longer find (called without caller), e.g. after deletions while this application was down. Off by default:
+         * it reads the whole registries on every synchronization, and a shell the providers show only to some callers
+         * would be removed.
+         */
+        public Builder removeStaleDescriptors(boolean removeStaleDescriptors) {
+            this.removeStaleDescriptors = removeStaleDescriptors;
             return this;
         }
 
