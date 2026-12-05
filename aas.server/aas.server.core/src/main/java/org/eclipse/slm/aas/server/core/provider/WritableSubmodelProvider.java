@@ -24,6 +24,12 @@ import org.eclipse.slm.aas.server.core.internal.model.SubmodelEdits;
  * {@code [A-Za-z][A-Za-z0-9_-]*} (400), a {@code POST} of an existing id or idShort is refused (409), the parent of a
  * new element exists (404). {@code level} on writes is accepted and has no effect; {@code extent} is refused (400).
  * The SDK never modifies the objects it passes; the provider may keep them.
+ *
+ * <p><b>Implementation note.</b> The element defaults delegate to {@code internal.model.SubmodelEdits} of this
+ * artifact. That is deliberate: the SDK runs the same edit as a dry run before {@link #createSubmodelElement}, so
+ * that every provider answers 404, 409 and 400 alike; one implementation keeps the defaults and the checks equal.
+ * The helper is internal only in the sense that applications must not call it; it is part of this artifact and
+ * versioned with this interface.
  */
 public interface WritableSubmodelProvider extends SubmodelProvider {
 

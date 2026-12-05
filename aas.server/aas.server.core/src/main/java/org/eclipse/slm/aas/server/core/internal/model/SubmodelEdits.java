@@ -25,7 +25,9 @@ import java.util.Optional;
  * ({@code value}, addressed by index), entities ({@code statements}) and annotated relationships
  * ({@code annotations}, data elements only).
  *
- * <p><b>Internal:</b> used by the server core; not part of the public API and may change without notice.
+ * <p><b>Internal:</b> used by the server core; not part of the public API and may change without notice. The public
+ * default methods of {@code WritableSubmodelProvider} delegate here (see its implementation note), so a change of
+ * these rules changes the behaviour of that SPI and must be made with it.
  */
 public final class SubmodelEdits {
 

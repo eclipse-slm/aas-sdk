@@ -4,8 +4,6 @@ import org.eclipse.digitaltwin.aas4j.v3.model.AssetAdministrationShell;
 import org.eclipse.digitaltwin.aas4j.v3.model.AssetInformation;
 import org.eclipse.digitaltwin.aas4j.v3.model.Reference;
 import org.eclipse.slm.aas.server.core.error.NotFoundException;
-import org.eclipse.slm.aas.server.core.internal.json.AasServerJson;
-import org.eclipse.slm.aas.server.core.internal.model.References;
 
 import java.util.ArrayList;
 import java.util.Objects;
@@ -23,7 +21,8 @@ import java.util.Objects;
  *
  * <p>As for {@link WritableSubmodelProvider}, only {@link #putShell} and {@link #deleteShell} are abstract; the
  * other methods read the shell, change a copy and put it back, which is not atomic. The SDK has checked ids (400),
- * duplicates (409) and existence (404) before a method is called, and never modifies the objects it passes.
+ * duplicates (409) and existence (404) before a method is called, and never modifies the objects it passes. The
+ * defaults use only public API and a package-private helper of this package.
  */
 public interface WritableShellProvider extends ShellProvider {
 
@@ -85,7 +84,7 @@ public interface WritableShellProvider extends ShellProvider {
             return false;
         }
         var references = new ArrayList<>(shell.getSubmodels());
-        if (!references.removeIf(r -> Objects.equals(References.submodelIdOf(r).orElse(null), submodelId))) {
+        if (!references.removeIf(r -> Objects.equals(ShellEdits.submodelIdOf(r).orElse(null), submodelId))) {
             return false;
         }
         shell.setSubmodels(references);
@@ -96,6 +95,6 @@ public interface WritableShellProvider extends ShellProvider {
     private AssetAdministrationShell copyOf(String shellId, RequestContext ctx) {
         var shell = getShell(shellId, ctx).orElseThrow(() ->
                 new NotFoundException("Asset Administration Shell '" + shellId + "' not found"));
-        return AasServerJson.shared().copy(shell, AssetAdministrationShell.class);
+        return ShellEdits.copy(shell);
     }
 }
