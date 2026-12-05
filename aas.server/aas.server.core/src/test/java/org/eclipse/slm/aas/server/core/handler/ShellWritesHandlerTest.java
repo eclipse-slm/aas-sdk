@@ -173,6 +173,23 @@ class ShellWritesHandlerTest {
     }
 
     @Test
+    void aFailingReferenceRemovalAfterTheSubmodelDeletionIsAnsweredAndLeavesTheSubmodelDeleted() {
+        var failing = new MemoryProviders.Shells("urn:test:aas:", TestShells.shell(ROBOT_ID, "Robot", NAMEPLATE_ID)) {
+            @Override
+            public boolean deleteSubmodelReference(String shellId, String submodelId,
+                                                   org.eclipse.slm.aas.server.core.provider.RequestContext ctx) {
+                throw new IllegalStateException("store down");
+            }
+        };
+        var endpoint = AasEndpoint.builder("/api").shells(failing).submodels(submodels).build();
+        var handler = new AasEndpointHandler(endpoint, new ErrorResponses(Clock.systemUTC(), () -> "corr"));
+        assertThat(send(handler, "DELETE", ROBOT + "/submodels/" + IdEncoder.encode(NAMEPLATE_ID), null).status())
+                .isEqualTo(500);
+        assertThat(submodels.store).doesNotContainKey(NAMEPLATE_ID);
+        assertThat(failing.store.get(ROBOT_ID).getSubmodels()).hasSize(1);
+    }
+
+    @Test
     void addsAndDeletesOwnSubmodelReferencesOnly() {
         var reference = json(References.ofSubmodel("urn:test:sm:other"), Reference.class);
         var added = send("POST", ROBOT + "/submodel-refs", reference);

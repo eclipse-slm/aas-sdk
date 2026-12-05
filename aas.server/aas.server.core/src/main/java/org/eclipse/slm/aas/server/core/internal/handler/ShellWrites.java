@@ -20,6 +20,8 @@ import org.eclipse.slm.aas.server.core.provider.PutResult;
 import org.eclipse.slm.aas.server.core.provider.RequestContext;
 import org.eclipse.slm.aas.server.core.provider.ThumbnailProvider;
 import org.eclipse.slm.aas.server.core.provider.WritableShellProvider;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -37,9 +39,15 @@ import java.util.stream.Collectors;
  * {@code PUT} of the shell unless the stored shell has it itself (clients typically send back the merged references
  * of a {@code GET}).
  *
+ * <p>{@code DELETE} of a submodel below a shell is not atomic: the submodel is deleted first, then the shell's own
+ * reference. If the second step fails, the submodel is gone but the reference stays (a dangling reference, which
+ * the superpath then answers 404 for); the SDK logs a warning with both ids and answers with the failure.
+ *
  * <p><b>Internal:</b> used by the server core; not part of the public API and may change without notice.
  */
 public final class ShellWrites {
+
+    private static final Logger LOG = LoggerFactory.getLogger(ShellWrites.class);
 
     private final AasEndpoint endpoint;
     private final ShellResolver resolver;
@@ -191,7 +199,8 @@ public final class ShellWrites {
     /**
      * {@code DELETE /shells/{aasId}/submodels/{smId}} and {@code /aas/submodels/{smId}}: the shell must reference the
      * submodel (404); its own reference is removed after the submodel is deleted, so both providers must be
-     * writable (501). A reference contributed by a submodel provider disappears with the submodel.
+     * writable (501). A reference contributed by a submodel provider disappears with the submodel. Not atomic: if
+     * removing the reference fails after the submodel was deleted, a warning is logged and the failure answered.
      */
     private AasResponse deleteSubmodel(Route route, RequestContext ctx) {
         shellReads.requireReference(route, ctx);
@@ -206,7 +215,13 @@ public final class ShellWrites {
             throw SubmodelWrites.submodelNotFound(submodelId);
         }
         if (shellProvider != null) {
-            shellProvider.deleteSubmodelReference(id, submodelId, ctx);
+            try {
+                shellProvider.deleteSubmodelReference(id, submodelId, ctx);
+            } catch (RuntimeException e) {
+                LOG.warn("Submodel '{}' was deleted, but the reference of Asset Administration Shell '{}' to it could"
+                        + " not be removed and now dangles", submodelId, id, e);
+                throw e;
+            }
         }
         return AasResponse.builder(204).build();
     }
