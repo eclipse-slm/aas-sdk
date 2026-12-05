@@ -20,6 +20,7 @@ import org.eclipse.slm.aas.server.core.internal.model.IdShortRules;
 import org.eclipse.slm.aas.server.core.internal.model.Patches;
 import org.eclipse.slm.aas.server.core.internal.model.SubmodelEdits;
 import org.eclipse.slm.aas.server.core.internal.routing.Route;
+import org.eclipse.slm.aas.server.core.internal.routing.RouteKind;
 import org.eclipse.slm.aas.server.core.internal.routing.SubmodelResolver;
 import org.eclipse.slm.aas.server.core.provider.IdShortPath;
 import org.eclipse.slm.aas.server.core.provider.PutResult;
@@ -37,8 +38,8 @@ import org.eclipse.slm.aas.server.core.provider.WritableSubmodelProvider;
  * idShorts of path and body agree (400); the new id or idShort is free (409); the parent exists (404).
  *
  * <p>Answers: {@code POST} 201 with {@code Location} and the created resource; {@code PUT} 204, or 201 with
- * {@code Location} and the body if the provider created the resource (V3.1 and later; 204 on V3.0, which defines no
- * 201 there); {@code PATCH} and {@code DELETE} 204.
+ * {@code Location} and the body if the provider created the resource and the YAML of the version defines 201 for
+ * the path (see {@link #createdAllowed}); {@code PATCH} and {@code DELETE} 204.
  *
  * <p><b>Internal:</b> used by the server core; not part of the public API and may change without notice.
  */
@@ -116,7 +117,8 @@ public final class SubmodelWrites {
         var submodel = RequestBodies.json(request, Submodel.class, "Submodel");
         requireSameId(id, submodel.getId());
         IdShortRules.requireStrict(submodel);
-        return put(provider.putSubmodel(id, submodel, ctx), json.write(submodel, Submodel.class), request, ctx);
+        return put(route, provider.putSubmodel(id, submodel, ctx), json.write(submodel, Submodel.class), request,
+                ctx);
     }
 
     private AasResponse patchSubmodel(Route route, AasRequest request, RequestContext ctx) {
@@ -190,8 +192,8 @@ public final class SubmodelWrites {
         }
         IdShortRules.requireStrict(element, listItem);
         requireParent(id, path, ctx);
-        return put(provider.putSubmodelElement(id, path, element, ctx), json.write(element, SubmodelElement.class),
-                request, ctx);
+        return put(route, provider.putSubmodelElement(id, path, element, ctx),
+                json.write(element, SubmodelElement.class), request, ctx);
     }
 
     private AasResponse patchElement(Route route, IdShortPath path, AasRequest request, RequestContext ctx) {
@@ -236,13 +238,29 @@ public final class SubmodelWrites {
         return AasResponse.builder(204).build();
     }
 
-    /** 204, or 201 with {@code Location} and the written body if the provider created the resource (V3.1+). */
-    private AasResponse put(PutResult result, byte[] body, AasRequest request, RequestContext ctx) {
-        if (result == PutResult.CREATED && endpoint.apiVersion().isAtLeast(ApiVersion.V3_1)) {
+    /**
+     * 204, or 201 with {@code Location} and the written body if the provider created the resource and
+     * {@link #createdAllowed} holds.
+     */
+    private AasResponse put(Route route, PutResult result, byte[] body, AasRequest request, RequestContext ctx) {
+        if (result == PutResult.CREATED && createdAllowed(route, endpoint.apiVersion())) {
             return AasResponse.builder(201).header(AasResponse.CONTENT_TYPE, AasResponse.APPLICATION_JSON)
                     .header("Location", Locations.requestUrl(ctx, request.rawPath())).body(body).build();
         }
         return AasResponse.builder(204).build();
+    }
+
+    /**
+     * Whether the YAML of the version defines 201 for a {@code PUT} of this path. V3.0 defines none. From V3.1:
+     * {@code PUT /submodels/{id}} and {@code /shells/{aasId}/submodels/{id}} have it, {@code PUT /aas/submodels/{id}}
+     * does not (V3.1 and V3.2 list 204 only); element {@code PUT}s have it in every scope.
+     */
+    static boolean createdAllowed(Route route, ApiVersion version) {
+        if (!version.isAtLeast(ApiVersion.V3_1)) {
+            return false;
+        }
+        return route.kind() != RouteKind.SUBMODEL
+                || route.scope() != Route.Scope.AAS;
     }
 
     private void requireParent(String id, IdShortPath path, RequestContext ctx) {

@@ -85,7 +85,9 @@ public final class ShellWrites {
         SubmodelWrites.requireSameId(id, shell.getId());
         requireStrictIdShort(shell);
         var result = writable.putShell(id, shell, ctx);
-        if (result == PutResult.CREATED && endpoint.apiVersion().isAtLeast(ApiVersion.V3_1)) {
+        // 201 only for /shells/{aasId} from V3.1; PUT /aas defines 204 only in every version
+        if (result == PutResult.CREATED && route.scope() != Route.Scope.AAS
+                && endpoint.apiVersion().isAtLeast(ApiVersion.V3_1)) {
             return AasResponse.builder(201).header(AasResponse.CONTENT_TYPE, AasResponse.APPLICATION_JSON)
                     .header("Location", Locations.requestUrl(ctx, request.rawPath()))
                     .body(json.write(shell, AssetAdministrationShell.class)).build();

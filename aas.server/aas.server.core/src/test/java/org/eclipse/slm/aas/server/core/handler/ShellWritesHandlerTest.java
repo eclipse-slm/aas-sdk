@@ -66,6 +66,37 @@ class ShellWritesHandlerTest {
         }
     }
 
+    /** A PUT that creates answers 201 only where the YAML of the version defines it, otherwise 204. */
+    @Test
+    void createdByPutIs201OnlyWhereTheVersionDefinesIt() {
+        var nameplate = json(TestSubmodels.nameplate(), org.eclipse.digitaltwin.aas4j.v3.model.Submodel.class);
+        var encoded = IdEncoder.encode(NAMEPLATE_ID);
+        for (var version : List.of(ApiVersion.V3_0, ApiVersion.V3_1, ApiVersion.V3_2)) {
+            var handler = handler(version);
+            var expected = version == ApiVersion.V3_0 ? 204 : 201;
+            submodels.store.remove(NAMEPLATE_ID);
+            assertThat(send(handler, "PUT", "/submodels/" + encoded, nameplate).status()).as("repository %s", version)
+                    .isEqualTo(expected);
+            submodels.store.remove(NAMEPLATE_ID);
+            var superpath = send(handler, "PUT", ROBOT + "/submodels/" + encoded, nameplate);
+            assertThat(superpath.status()).as("superpath %s", version).isEqualTo(expected);
+            if (expected == 201) {
+                assertThat(superpath.header("Location")).contains("http://h/api" + ROBOT + "/submodels/" + encoded);
+            }
+            submodels.store.remove(NAMEPLATE_ID);
+            assertThat(send(handler, "PUT", "/aas/submodels/" + encoded, nameplate).status()).as("aas %s", version)
+                    .isEqualTo(204);
+            assertThat(submodels.store).containsKey(NAMEPLATE_ID);
+
+            var robot = shells.store.remove(ROBOT_ID);
+            assertThat(send(handler, "PUT", "/aas", json(robot, AssetAdministrationShell.class)).status())
+                    .as("/aas %s", version).isEqualTo(204);
+            shells.store.remove(ROBOT_ID);
+            assertThat(send(handler, "PUT", ROBOT, json(robot, AssetAdministrationShell.class)).status())
+                    .as("/shells %s", version).isEqualTo(expected);
+        }
+    }
+
     @Test
     void postsPutsAndDeletesShells() {
         var created = send("POST", "/shells", json(TestShells.shell("urn:test:aas:2", "Second"),
