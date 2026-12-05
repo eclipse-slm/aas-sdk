@@ -20,7 +20,8 @@ import java.util.List;
  * Helpers to build submodels with AAS4J: semantic ids, language strings, multiplicity qualifiers and categories.
  *
  * <p>Moved here from {@code org.eclipse.slm.aas.repositories.submodels.SubmodelUtils} of the removed
- * {@code aas.repositories} module; the members are unchanged. The qualifiers are shared AAS4J objects: copy them
+ * {@code aas.repositories} module; the static members are unchanged, but the class is now final with a private
+ * constructor, so it can no longer be subclassed or instantiated. The qualifiers are shared AAS4J objects: copy them
  * before changing them.
  */
 public final class SubmodelUtils {

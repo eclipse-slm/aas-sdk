@@ -57,6 +57,7 @@ used (`SubmodelService`, `Base64UrlEncodedIdentifier`, `CursorResult`, `Paginati
 | `AbstractSubmodelRepository.getAllSubmodels` | `SubmodelProvider.listSubmodels(filter, page, ctx)` of every provider, merged by the SDK |
 | merging remote submodels by hand (registry lookup, `FromSubmodelDescriptor`) | `RemoteSubmodelProvider` (`aas.server.remote`), registered after the local providers |
 | `shells.AasFactory` + `AbstractAasService` | `ShellProvider` (or `TypedShellProvider<K>`) + `AasEndpoint.Builder.aasService(String | Function<RequestContext, String>)`, usually with `shellRepository(false)` |
+| `AbstractAasService.postSubmodelReferenceAas`, `deleteSubmodelReferenceByIdAas` | `WritableShellProvider.addSubmodelReference`, `deleteSubmodelReference` (defaults that read the shell and write it back with `putShell`) |
 | `shells.AasRepository`, `AbstractAasRepository` | `ShellProvider` (`getShell`, `listShells`) + `WritableShellProvider`, `ThumbnailProvider` |
 | `api.shells.AasRepositoryHTTPApi(Controller)`, `AasServiceHTTPApi(Controller)` | removed; the endpoint serves `/shells` and `/aas` |
 | `api.submodels.MultiSubmodelRepositoryHTTPApi(Controller)`, `MultiSubmodelServiceHTTPApi(Controller)` | removed; the endpoint serves `/submodels` and the superpaths |
@@ -70,7 +71,7 @@ used (`SubmodelService`, `Base64UrlEncodedIdentifier`, `CursorResult`, `Paginati
 | `api.AasHttpConfiguration` | removed; configure your own Jackson if you relied on its global settings |
 | `api.String2Base64UrlEncodedIdentifier` | removed; the SDK decodes ids (`IdEncoder` in `aas.core` if you need it) |
 | `submodels.SubmodelRepositoryRestControllerExceptionHandler` | removed; errors are mapped by the SDK |
-| `submodels.SubmodelUtils` | `org.eclipse.slm.aas.model.SubmodelUtils` (module `aas.model`, same members) |
+| `submodels.SubmodelUtils` | `org.eclipse.slm.aas.model.SubmodelUtils` (module `aas.model`, same static members; the class is now final with a private constructor, so it can no longer be subclassed or instantiated) |
 
 ## 4. Example: Eclipse SLM resources
 
@@ -196,13 +197,19 @@ specification:
 | `/resources/{aasId}/aas/submodels/$value` | removed (no collective ValueOnly endpoint in the specification); `GET /resources/submodels/$value` pages the ValueOnly of all local submodels |
 | `/resources/types/aas` | `/resources/types/aas` (unchanged, AAS Service form) |
 | `/resources/types/submodels/aas/{smId}` | `/resources/types/aas/submodels/{smId}` |
+| `/resources/types/submodels/aas/$value` (old `AasServiceHTTPApi`) | removed (no collective ValueOnly endpoint in the specification); `GET /resources/types/submodels/$value` pages the ValueOnly of all local submodels, `…/types/aas/submodels/{smId}/$value` reads one |
+| `<base>/{aasId}/submodel[/…]` (old Submodel Service form, `MultiSubmodelServiceHTTPApi`) | `<base>/shells/{aasId}/submodels/{smId}[/…]` (superpath), or `<base>/submodels/{smId}[/…]` |
 | `/services/offerings/{serviceOfferingId}/versions/{aasId}/aas/submodels/{smId}` | `/services/offerings/{serviceOfferingId}/versions/shells/{aasId}/submodels/{smId}`, or `…/versions/submodels/{smId}` (endpoint `/services/offerings/{serviceOfferingId}/versions`) |
 
 All ids in paths are Base64URL-encoded (UTF-8), as before.
-Descriptors in the registries carry the old URLs until they are written again: the `RegistrySynchronizer` re-registers
-them at startup and replaces endpoints in its own URL forms. Descriptors written by the old code with the old URL form
-are not recognized as its own; remove them once (or set `removeStaleDescriptors(true)` for one run on base paths
-without variables).
+Descriptors in the registries carry the old URLs until they are cleaned up. The `RegistrySynchronizer` re-registers
+the shells at startup: submodel descriptors with the same id are replaced (and then carry the new URLs), but the
+endpoints of the old URL form in a shell descriptor are foreign to it and are kept by its `PUT` next to the new ones.
+`removeStaleDescriptors(true)` does not help either: it only deletes descriptors whose endpoints are all exactly in
+the synchronizer's own URL forms and whose shell or submodel is no longer found. Clean the old descriptors up once by
+hand, or call `unregister(id)` and then `register(id)` for each shell; note that `unregister` deletes the whole shell
+descriptor, including the submodel descriptors other servers added to it (they reappear only when those servers
+register again).
 Clients that built the old URLs (the SLM UI, other services) must use the new ones; clients that follow descriptors do
 so automatically.
 
@@ -213,8 +220,8 @@ so automatically.
 - **Status codes and errors** follow the specification: an unknown id is 404 with a `Result` body, unsupported
   methods 501 (defined) or 405 (not defined), invalid ids, modifiers or idShort paths 400. The old controllers
   answered some of these with 500 or an empty 200.
-- **Paging.** Cursors are opaque and only valid for the list that issued them; without `limit` the whole list is
-  returned. The old double paging (a page of a page) is gone.
+- **Paging.** Cursors are opaque and only valid for the list that issued them; without `limit` usually the whole
+  list is returned, but providers with native paging may return a page and a cursor. The old double paging (a page of a page) is gone.
 - **`level`, `extent`, `$metadata`, `$path`, `$reference`** are supported on every submodel and element.
 - **Lists of failing providers.** `ListErrorPolicy.SKIP_AND_LOG` keeps what the old code did when a factory returned
   `null`; the default `FAIL` fails the list.
@@ -228,7 +235,7 @@ so automatically.
 ## 7. `aas.model`
 
 - `SubmodelUtils` moved from `org.eclipse.slm.aas.repositories.submodels` to `org.eclipse.slm.aas.model`; replace the
-  import.
+  import. It is now final with a private constructor: use its static methods only (no subclasses, no instances).
 - Deleted, because only `aas.repositories` used them: `shared.GenericPagedResult`, `shared.PagedResult`,
   `shared.PagedResultPagingMetadata`, `submodelregistry.respones.GetSubmodelDescriptorsResult`,
   `submodelrepository.exceptions.SubmodelNotFoundException`, `submodelrepository.responses.SubmodelQueryResult`.

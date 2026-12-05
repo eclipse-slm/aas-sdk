@@ -56,7 +56,8 @@ All are managed by `aas.bom`:
 
 The model types are AAS4J (`org.eclipse.digitaltwin.aas4j.v3.model`); no BaSyx type appears in the API.
 `/serialization` as XML or AASX needs `aas4j-dataformat-xml` or `aas4j-dataformat-aasx` on the class path (optional
-dependencies of `aas.server.core`); without them only JSON is offered.
+dependencies of `aas.server.core`, so declare them yourself; `aas.bom` manages their versions); without them only JSON
+is offered.
 
 ## Providers
 
@@ -124,7 +125,9 @@ class DeviceInfoProvider extends TypedSubmodelProvider<UUID> {
 
     @Override
     public List<String> submodelIdsOf(String shellId, RequestContext ctx) {   // shell "Resource_<uuid>"
-        return shellId.startsWith("Resource_") ? List.of(submodelId(UUID.fromString(shellId.substring(9)))) : List.of();
+        return shellId.startsWith("Resource_")                                // unknown or malformed: none
+                ? parseKey(shellId.substring("Resource_".length())).map(this::submodelId).stream().toList()
+                : List.of();
     }
 }
 ```
@@ -213,7 +216,7 @@ back with `putSubmodel`; override them where the store can do better. Request bo
 ## Operations and async execution
 
 `OperationProvider.invokeOperation(submodelId, path, operation, request, ctx)` runs an operation synchronously and
-returns an AAS4J `OperationResult`; a `null` result counts as success. `$value` requests are converted by the SDK.
+returns an AAS4J `OperationResult` (never `null`). `$value` requests are converted by the SDK.
 
 `invoke-async` runs the synchronous call on an executor and keeps handle and state in an `AsyncExecutionStore`:
 
@@ -275,7 +278,7 @@ Configuration properties:
 | `aas.server.registry.retry-delay` | `30s` | First retry after a synchronization with failures; doubled each time. |
 | `aas.server.registry.max-retry-delay` | `10m` | Longest retry delay. |
 | `aas.server.registry.sync-interval` | none | Periodic full synchronization after a complete run (repairs registries that lost their data). |
-| `aas.server.registry.unregister-on-shutdown` | `false` | Removes the registered descriptors when the application stops. |
+| `aas.server.registry.unregister-on-shutdown` | `false` | Deletes the registered shell descriptors when the application stops, including the submodel descriptors other servers added to them. |
 | `aas.server.registry.sync-on-change` | `true` | Updates the registries after writes through the endpoints. |
 
 Spring Boot's multipart limits (`spring.servlet.multipart.max-file-size`, 1 MB, and `max-request-size`, 10 MB, by
@@ -292,7 +295,8 @@ If the application uses springdoc (for example `org.springdoc:springdoc-openapi-
 | `/services/offerings/{offeringId}/versions` | `aas-services-offerings-offeringId-versions` | `/v3/api-docs/aas-services-offerings-offeringId-versions` |
 
 A group lists exactly the operations the endpoint serves: write methods only with a writable provider, `invoke` only
-with an operation provider, `/shells` only without `shellRepository(false)`, and so on. Base-path variables are path
+with an operation provider, `/shells` only without `shellRepository(false)`, the submodel superpaths only with a
+submodel provider, and so on. Base-path variables are path
 parameters; ids are Base64URL strings; query parameters, request bodies, status codes and media types follow the
 version of the endpoint. The paging envelopes, `Result`, `Message`, `BaseOperationResult` and `ServiceDescription` are
 described in full; the metamodel types (`Submodel`, `SubmodelElement`, …) are named schemas that refer to the
@@ -302,7 +306,10 @@ The groups are bean definitions `aasOpenApiGroup.<endpoint bean name>`, register
 so endpoint beans must be defined in the application's configuration (or an auto-configuration that runs before
 `AasOpenApiAutoConfiguration`). The application's own groups and the default document `/v3/api-docs` are not changed.
 To add an endpoint to a document of your own, use `AasOpenApi.customizer(endpoint)`; `AasOpenApi.group(endpoint)`
-builds the group as above. `aas.server.openapi.enabled=false` switches the groups off.
+builds the group as above; components that a document already has keep their definition, so a document mixing
+endpoints of different API versions keeps the schema descriptions of the first one. Two endpoints whose base paths
+give the same group name (`/a-b` and `/a/b`, `/x` and `/{x}`) fail the startup with an `IllegalStateException`
+naming both. `aas.server.openapi.enabled=false` switches the groups off.
 
 ## Remote submodels
 
@@ -376,8 +383,10 @@ RegistrySynchronizer resourcesRegistration(AasEndpoint resourcesEndpoint, AasReg
 - Descriptors carry the endpoint's URLs (`…/shells/{id}`, `…/aas`, `…/submodels/{id}` and the superpaths) with the
   interface `AAS-<major>.<minor>` / `SUBMODEL-<major>.<minor>` of the endpoint's version (`interfaceNames(...)`
   overrides it).
-- Foreign submodel descriptors and other servers' endpoints in a descriptor are never removed;
-  `removeStaleDescriptors(true)` deletes descriptors of this endpoint whose shell or submodel no longer exists.
+- `register` and `synchronize` keep foreign submodel descriptors and other servers' endpoints in a descriptor;
+  `unregister`, `unregisterAll` and `aas.server.registry.unregister-on-shutdown=true` delete the whole shell
+  descriptor, the submodel descriptors of other servers included. `removeStaleDescriptors(true)` deletes descriptors
+  whose endpoints are all exactly this endpoint's URLs and whose shell or submodel no longer exists.
 - `register` and `unregister` throw on failure; `registerAll`, `synchronize` and `unregisterAll` return a
   `SyncResult` and never throw.
 

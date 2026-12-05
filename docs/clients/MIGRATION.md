@@ -115,10 +115,10 @@ It brought BaSyx, `spring-boot-starter-web`, `swagger-annotations` and `jakarta.
 | `org.eclipse.slm.aas.repositories.exceptions.SubmodelNotFoundException` (thrown by the old `getSubmodelOrThrow`) | `org.eclipse.slm.aas.clients.submodelrepository.SubmodelNotFoundException` |
 
 The `aas.model` types in the rows above are deleted in 1.1.0, and so are those only `aas.repositories` used (`shared.*`, `submodelregistry.respones.GetSubmodelDescriptorsResult`, `submodelrepository.*`; [server migration §7](../server/MIGRATION.md#7-aasmodel)).
-`aas.model` keeps `IDTASubmodelTemplates`, `SubmodelUtils` (moved from `aas.repositories`), `shellrepository.exceptions.ShellNotFoundException` and `submodelregistry.exceptions.SubmodelDescriptorNotFoundException`.
+`aas.model` keeps only `IDTASubmodelTemplates` and `SubmodelUtils` (moved from `aas.repositories`); the server-side `shellrepository.exceptions.ShellNotFoundException` and `submodelregistry.exceptions.SubmodelDescriptorNotFoundException` are deleted too (use `org.eclipse.slm.aas.server.core.error.NotFoundException` on the server side; [server migration §7](../server/MIGRATION.md#7-aasmodel)). `aas.model` no longer brings `spring-web` or `aas4j-dataformat-aasx`.
 
-Watch the simple names: `ShellNotFoundException` and `SubmodelDescriptorNotFoundException` exist both in `aas.model` (server side) and in the client modules, and so did `SubmodelNotFoundException` in the removed `aas.repositories`.
-A `catch` around a client call must import the client's class.
+Watch the simple names: `ShellNotFoundException` and `SubmodelDescriptorNotFoundException` existed server side in `aas.model`, and `SubmodelNotFoundException` in the removed `aas.repositories`; the client modules have classes with the same simple names.
+A `catch` around a client call must import the client's class, and imports of the deleted server-side classes must be replaced.
 
 `FeignResponseException` getters:
 

@@ -154,8 +154,11 @@ Commit, for example `refactor(<module>): Serve the AAS API with aas.server inste
 
 1. Rewrite every old URL form found in step 1 (UI, other services, tests, documentation) to the new one (MIGRATION
    §5). Prefer following registry descriptors or the endpoint's URL builders over string concatenation.
-2. Registry descriptors written by the old code carry the old URLs. Tell the user; they are replaced when the
-   `RegistrySynchronizer` registers the shells again, and old-form descriptors may need a one-time cleanup.
+2. Registry descriptors written by the old code carry the old URLs. Tell the user: when the `RegistrySynchronizer`
+   registers the shells again, submodel descriptors with the same id are replaced, but old-form endpoints in the shell
+   descriptors are foreign to it and kept next to the new ones, and `removeStaleDescriptors(true)` does not remove
+   them. They need a one-time cleanup by hand, or `unregister(id)` followed by `register(id)` per shell (which also
+   deletes the submodel descriptors other servers added to that shell descriptor).
 3. Security configuration: matchers for the old paths (`/resources/*/aas/**`) must cover the new ones
    (`/resources/shells/**`, `/resources/submodels/**`, `/resources/aas/**`, `/resources/description`, …).
 
