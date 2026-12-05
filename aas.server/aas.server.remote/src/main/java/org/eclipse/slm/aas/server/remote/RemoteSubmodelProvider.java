@@ -1,6 +1,10 @@
 package org.eclipse.slm.aas.server.remote;
 
 import org.eclipse.digitaltwin.aas4j.v3.model.Endpoint;
+import org.eclipse.digitaltwin.aas4j.v3.model.File;
+import org.eclipse.digitaltwin.aas4j.v3.model.Operation;
+import org.eclipse.digitaltwin.aas4j.v3.model.OperationRequest;
+import org.eclipse.digitaltwin.aas4j.v3.model.OperationResult;
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelDescriptor;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElement;
@@ -11,10 +15,15 @@ import org.eclipse.slm.aas.clients.shellregistry.AasRegistryClient;
 import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClient;
 import org.eclipse.slm.aas.clients.submodelservice.SubmodelEndpoints;
 import org.eclipse.slm.aas.clients.submodelservice.SubmodelServiceClient;
+import org.eclipse.slm.aas.core.attachment.Attachment;
 import org.eclipse.slm.aas.core.modifier.Modifiers;
+import org.eclipse.slm.aas.server.core.error.BadRequestException;
+import org.eclipse.slm.aas.server.core.error.NotFoundException;
+import org.eclipse.slm.aas.server.core.error.NotImplementedException;
+import org.eclipse.slm.aas.server.core.provider.AttachmentProvider;
 import org.eclipse.slm.aas.server.core.provider.IdShortPath;
+import org.eclipse.slm.aas.server.core.provider.OperationProvider;
 import org.eclipse.slm.aas.server.core.provider.RequestContext;
-import org.eclipse.slm.aas.server.core.provider.SubmodelProvider;
 import org.eclipse.slm.aas.server.remote.internal.RemoteErrors;
 import org.eclipse.slm.aas.server.remote.internal.TtlCache;
 import org.slf4j.Logger;
@@ -31,7 +40,8 @@ import java.util.function.Predicate;
 /**
  * Serves submodels that live on other servers as if they were local: through the superpaths of the shells that
  * reference them ({@code /shells/{aasId}/submodels/{smId}/…}, {@code /aas/submodels/{smId}/…}), on direct access
- * ({@code /submodels/{smId}/…}) with all representations. Register it <b>after</b> the local providers:
+ * ({@code /submodels/{smId}/…}) with all representations, and for operations ({@code invoke}, and
+ * {@code invoke-async} through the SDK's own asynchronous execution). Register it <b>after</b> the local providers:
  * by default it {@link #handles handles} every id, so it serves what no local provider claims.
  *
  * <pre>{@code
@@ -67,9 +77,13 @@ import java.util.function.Predicate;
  * ({@link RemoteAccessException}, logged with the remote URL). A failing AAS Registry does not fail the shell:
  * {@link #submodelIdsOf} then contributes the last known ids (or none) and logs a warning.
  *
- * <p><b>Capabilities.</b> Writes of submodels and elements are not offered (501).
+ * <p><b>Capabilities.</b> Operations are passed on ({@link OperationProvider}); File attachments can be read
+ * ({@link AttachmentProvider}), their upload and deletion answer 501. Writes of submodels and elements are not
+ * offered (501). The provider implements {@code OperationProvider} and {@code AttachmentProvider}, so an endpoint
+ * with it serves the operation and attachment routes; {@code /description} announces the Full profile only if
+ * another provider of the endpoint is writable.
  */
-public final class RemoteSubmodelProvider implements SubmodelProvider {
+public final class RemoteSubmodelProvider implements OperationProvider, AttachmentProvider {
 
     /** The default of {@link Builder#cacheTtl}: 10 seconds. */
     public static final Duration DEFAULT_CACHE_TTL = Duration.ofSeconds(10);
@@ -191,6 +205,58 @@ public final class RemoteSubmodelProvider implements SubmodelProvider {
             }
             throw RemoteErrors.map(what(submodelId), e);
         }
+    }
+
+    /** Invokes the operation on the remote server, synchronously (also for the SDK's {@code invoke-async}). */
+    @Override
+    public OperationResult invokeOperation(String submodelId, IdShortPath path, Operation operation,
+                                           OperationRequest request, RequestContext ctx) {
+        var client = client(requireDescriptor(submodelId, ctx), ctx);
+        try {
+            return client.invokeOperation(path.toString(), request);
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException("The idShort path '" + path + "' cannot be sent to the server of "
+                    + what(submodelId), e);
+        } catch (RuntimeException e) {
+            throw RemoteErrors.map(what(submodelId), e);
+        }
+    }
+
+    @Override
+    public Optional<Attachment> getAttachment(String submodelId, IdShortPath path, File file, RequestContext ctx) {
+        var client = client(requireDescriptor(submodelId, ctx), ctx);
+        try {
+            return Optional.of(client.getAttachment(path.toString()));
+        } catch (IllegalArgumentException e) {
+            return Optional.empty();
+        } catch (RuntimeException e) {
+            if (RemoteErrors.isNotFound(e)) {
+                return Optional.empty();
+            }
+            throw RemoteErrors.map(what(submodelId), e);
+        }
+    }
+
+    /** Not offered: answered with 501. */
+    @Override
+    public void putAttachment(String submodelId, IdShortPath path, File file, Attachment attachment,
+                              RequestContext ctx) {
+        throw readOnly(submodelId);
+    }
+
+    /** Not offered: answered with 501. */
+    @Override
+    public boolean deleteAttachment(String submodelId, IdShortPath path, File file, RequestContext ctx) {
+        throw readOnly(submodelId);
+    }
+
+    private static NotImplementedException readOnly(String submodelId) {
+        return new NotImplementedException("The remote " + what(submodelId) + " is read-only here");
+    }
+
+    private SubmodelDescriptor requireDescriptor(String submodelId, RequestContext ctx) {
+        return descriptor(submodelId, ctx).orElseThrow(() ->
+                new NotFoundException("Submodel '" + submodelId + "' not found"));
     }
 
     /** The usable descriptor of the submodel: from the Submodel Registry, else as last read from the AAS Registry. */
