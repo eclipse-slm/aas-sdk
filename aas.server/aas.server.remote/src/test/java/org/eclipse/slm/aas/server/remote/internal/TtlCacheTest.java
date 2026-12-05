@@ -71,4 +71,15 @@ class TtlCacheTest {
         cache.put("b", "none", Duration.ZERO);
         assertThat(cache.stale("b")).isEmpty();
     }
+
+    @Test
+    void entriesWithTheirOwnTtlAreKeptAlsoWhenCachingIsOff() {
+        var none = new TtlCache<String, String>(Duration.ZERO, clock, 100);
+        none.put("a", "ignored");
+        assertThat(none.stale("a")).isEmpty();
+        none.put("a", "back-off", Duration.ofSeconds(5));
+        assertThat(none.fresh("a")).contains("back-off");
+        clock.advance(Duration.ofSeconds(5));
+        assertThat(none.fresh("a")).isEmpty();
+    }
 }

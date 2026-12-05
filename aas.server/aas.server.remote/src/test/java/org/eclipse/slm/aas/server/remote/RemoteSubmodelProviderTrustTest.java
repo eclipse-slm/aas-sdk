@@ -259,6 +259,51 @@ class RemoteSubmodelProviderTrustTest {
         clock.advance(Duration.ofSeconds(5));
         remote.submodelIdsOf(SHELL, ctx(null));
         wireMock.verify(2, registryCalls);
+
+        // the back-off does not depend on the descriptor cache
+        wireMock.resetRequests();
+        var uncached = provider().trustedHosts("localhost").cacheTtl(Duration.ZERO)
+                .failureBackoff(Duration.ofSeconds(5)).build();
+        uncached.submodelIdsOf(SHELL, ctx(null));
+        uncached.submodelIdsOf(SHELL, ctx(null));
+        wireMock.verify(1, registryCalls);
+    }
+
+    @Test
+    void followsNoRedirectOfATrustedHostWithOrWithoutCredentials() {
+        wireMock.stubFor(get(urlPathEqualTo(remotePath())).willReturn(aResponse().withStatus(302)
+                .withHeader("Location", "http://127.0.0.1:" + wireMock.port() + "/evil")));
+        wireMock.stubFor(get(urlPathEqualTo("/evil")).willReturn(okJson(json(submodel(REMOTE)))));
+        var remote = provider().trustedHosts("localhost").allowInsecureHttp().build();
+        remote.submodelIdsOf(SHELL, ctx(null));
+
+        for (var token : new String[]{null, "caller"}) {
+            assertThatThrownBy(() -> remote.getSubmodel(REMOTE, ctx(token))).as(String.valueOf(token))
+                    .isInstanceOfSatisfying(AasServerException.class, e -> {
+                        assertThat(e.status()).isEqualTo(502);
+                        assertThat(e.getMessage()).doesNotContain("127.0.0.1").doesNotContain("/evil");
+                    });
+        }
+        wireMock.verify(2, getRequestedFor(urlPathEqualTo(remotePath())));
+        wireMock.verify(0, getRequestedFor(urlPathEqualTo("/evil")));
+    }
+
+    @Test
+    void aRemote401IsA502WhenTheCredentialsWereWithheld() {
+        wireMock.stubFor(get(urlPathEqualTo(remotePath())).willReturn(aResponse().withStatus(401)));
+        // trusted, but plain http: the caller's token and the fixed credentials are withheld
+        var forwarding = provider().trustedHosts("localhost").build();
+        forwarding.submodelIdsOf(SHELL, ctx(null));
+        assertThatThrownBy(() -> forwarding.getSubmodel(REMOTE, ctx("caller")))
+                .isInstanceOfSatisfying(AasServerException.class, e -> assertThat(e.status()).isEqualTo(502));
+        assertThatThrownBy(() -> forwarding.getSubmodel(REMOTE, ctx(null)))
+                .isInstanceOfSatisfying(AasServerException.class, e -> assertThat(e.status()).isEqualTo(401));
+        var service = provider().trustedHosts("localhost").serviceAuth(new BearerTokenAuthRequestInterceptor("svc"))
+                .build();
+        service.submodelIdsOf(SHELL, ctx(null));
+        assertThatThrownBy(() -> service.getSubmodel(REMOTE, ctx(null)))
+                .isInstanceOfSatisfying(AasServerException.class, e -> assertThat(e.status()).isEqualTo(502));
+        assertThat(authorization()).isNull();
     }
 
     @Test

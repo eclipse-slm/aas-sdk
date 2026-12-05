@@ -28,7 +28,8 @@ public final class TtlCache<K, V> {
     private final LinkedHashMap<K, Entry<V>> entries;
 
     /**
-     * @param ttl        how long an entry is fresh; {@link Duration#ZERO} disables caching (every get loads)
+     * @param ttl        how long an entry is fresh; {@link Duration#ZERO} disables caching (every get loads), except
+     *                   for entries put with their own TTL
      * @param clock      the time source
      * @param maxEntries the most entries kept; the least recently used one is evicted beyond
      */
@@ -72,15 +73,18 @@ public final class TtlCache<K, V> {
         }
     }
 
-    /** Caches {@code value} for {@code key} as fresh for the cache's TTL. */
+    /** Caches {@code value} for {@code key} as fresh for the cache's TTL; nothing if that is 0. */
     public void put(K key, V value) {
         put(key, value, ttl);
     }
 
-    /** Caches {@code value} for {@code key} as fresh for {@code ttl}; nothing if the cache's TTL or {@code ttl} is 0. */
+    /**
+     * Caches {@code value} for {@code key} as fresh for {@code ttl}, whatever the cache's TTL (so a failure can be
+     * remembered for a back-off also when caching is off); nothing if {@code ttl} is 0.
+     */
     public void put(K key, V value, Duration ttl) {
         Objects.requireNonNull(value, "value");
-        if (this.ttl.isZero() || ttl.isZero() || ttl.isNegative()) {
+        if (ttl.isZero() || ttl.isNegative()) {
             return;
         }
         synchronized (entries) {

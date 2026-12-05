@@ -1,6 +1,7 @@
 package org.eclipse.slm.aas.server.remote.internal;
 
 import org.eclipse.slm.aas.clients.core.error.AasClientException;
+import org.eclipse.slm.aas.clients.core.error.RedirectException;
 import org.eclipse.slm.aas.clients.core.error.ResponseTooLargeException;
 import org.eclipse.slm.aas.core.error.Message;
 import org.eclipse.slm.aas.server.core.error.AasServerException;
@@ -49,6 +50,19 @@ class RemoteErrorsTest {
                 RemoteErrors.Credentials.NONE)).status()).isEqualTo(401);
         assertThat(((AasServerException) RemoteErrors.map("submodel 'urn:x'", remote(403),
                 RemoteErrors.Credentials.SERVICE)).status()).isEqualTo(403);
+        var withheld = RemoteErrors.map("submodel 'urn:x'", remote(401), RemoteErrors.Credentials.WITHHELD);
+        assertThat(((AasServerException) withheld).status()).isEqualTo(502);
+        assertThat(withheld.getMessage()).contains("does not send").doesNotContain("remote.internal");
+    }
+
+    @Test
+    void turnsARedirectInto502WithoutItsTarget() {
+        var redirect = new RedirectException(302, "GET", "http://remote.internal/submodels/eA", List.of(), "",
+                "http://internal-admin.example/secret");
+        var mapped = RemoteErrors.map("submodel 'urn:x'", redirect, RemoteErrors.Credentials.CALLER);
+        assertThat(((AasServerException) mapped).status()).isEqualTo(502);
+        assertThat(mapped.getMessage()).contains("redirect").doesNotContain("internal-admin")
+                .doesNotContain("remote.internal");
     }
 
     @Test

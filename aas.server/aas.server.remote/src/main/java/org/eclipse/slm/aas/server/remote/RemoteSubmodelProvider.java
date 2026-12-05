@@ -76,7 +76,9 @@ import java.util.function.Predicate;
  *
  * <p><b>Loops.</b> Every call to a remote server carries the header {@value #HOP_HEADER}. A request that carries it
  * is not resolved remotely: the provider contributes no ids and finds no submodel (404). So two servers that list
- * each other's submodels never call each other in a loop, and remote resolution is one hop deep.
+ * each other's submodels never call each other in a loop, and remote resolution is one hop deep. This relies on every
+ * intermediary between the servers (reverse proxies, API gateways, ingress controllers, service meshes) passing the
+ * header on; one that strips unknown {@code X-} headers disables the protection, so check their configuration.
  *
  * <p><b>Trust.</b> Descriptors come from registries that others write to, so their hosts are not trusted by default.
  * {@link Builder#build()} requires {@link Builder#trustedHosts}, {@link Builder#allowHref} or
@@ -87,8 +89,10 @@ import java.util.function.Predicate;
  * {@code allowHref} or {@code allowAnyHost} alone is called without credentials, unless
  * {@link Builder#forwardCredentialsToAnyHost} is set.
  *
- * <p><b>Access</b> uses {@link SubmodelEndpoints#forDescriptor(SubmodelDescriptor, AasClientConfig, long)} with the
- * first allowed {@code SUBMODEL-*} endpoint of the descriptor (else the first allowed one). Submodels are read whole
+ * <p><b>Access</b> uses {@link SubmodelEndpoints#forDescriptor(SubmodelDescriptor, AasClientConfig, long, boolean)}
+ * with the first allowed {@code SUBMODEL-*} endpoint of the descriptor (else the first allowed one). Redirects are not
+ * followed (a redirect could lead to a host that is not allowed, with or without credentials): a remote 3xx is a 502
+ * that does not name the target (logged at DEBUG). Submodels are read whole
  * ({@code extent=withBlobValue}) and the SDK applies {@code level}, {@code extent} and the representations itself;
  * elements are read directly ({@code …/submodel-elements/{path}}). Response bodies are bounded:
  * {@link Builder#maxSubmodelSize} for submodels, elements and operation results, {@link Builder#maxAttachmentSize} for
@@ -105,8 +109,10 @@ import java.util.function.Predicate;
  *
  * <p><b>Errors.</b> A remote 404 is a 404 (the submodel or element does not exist); 400, 403, 409 and 501 are
  * answered with the same status and the remote message texts. A remote 401 becomes 403 if the caller's token was
- * meant for the call (the caller is authenticated here; the remote server refuses the token), 502 if fixed
- * credentials were (a configuration problem of this server, logged), and stays 401 if there were none. Other statuses
+ * sent (the caller is authenticated here; the remote server refuses the token), 502 if fixed credentials were sent (a
+ * configuration problem of this server, logged) or if credentials applied but were withheld from the host (not a
+ * trusted host over https: the caller cannot cure that by authenticating; logged), and stays 401 if there were none.
+ * A remote redirect is a 502 (see Access). Other statuses
  * and transport errors become a 500 ({@link RemoteAccessException}, logged with the remote URL). A failing AAS
  * Registry does not fail the shell: {@link #submodelIdsOf} then contributes the last known ids (or none) and logs a
  * warning; the failure is remembered for {@link Builder#failureBackoff} (default 5 s), so a shell list does not wait
@@ -509,19 +515,22 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
         var mayCarry = (forwardCredentialsToAnyHost || trustedHosts.matches(href))
                 && ("https".equalsIgnoreCase(href.getScheme()) || allowInsecureHttp);
         if (serviceAuth != null) {
-            return new Auth(mayCarry ? serviceAuth : null, Credentials.SERVICE);
+            return mayCarry ? new Auth(serviceAuth, Credentials.SERVICE) : withheld(href);
         }
         var token = ctx.bearerToken();
         if (token.isPresent()) {
-            if (!mayCarry) {
-                LOG.debug("Not forwarding the caller's token to {}: not a trusted host over https", href.getAuthority());
-            }
-            return new Auth(mayCarry ? new BearerTokenAuthRequestInterceptor(token.get()) : null, Credentials.CALLER);
+            return mayCarry ? new Auth(new BearerTokenAuthRequestInterceptor(token.get()), Credentials.CALLER)
+                    : withheld(href);
         }
         if (anonymousAuth != null) {
-            return new Auth(mayCarry ? anonymousAuth : null, Credentials.SERVICE);
+            return mayCarry ? new Auth(anonymousAuth, Credentials.SERVICE) : withheld(href);
         }
         return new Auth(null, Credentials.NONE);
+    }
+
+    private static Auth withheld(URI href) {
+        LOG.debug("Not sending credentials to {}: not a trusted host over https", href.getAuthority());
+        return new Auth(null, Credentials.WITHHELD);
     }
 
     private SubmodelServiceClient client(Target target, Auth auth, long maxResponseSize) {
@@ -532,7 +541,7 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
                 clientConfig.disableSslCertificateValidation(), clientConfig.connectTimeout(),
                 clientConfig.readTimeout(), clientConfig.apiVersion(), null);
         try {
-            return SubmodelEndpoints.forDescriptor(target.descriptor(), config, maxResponseSize);
+            return SubmodelEndpoints.forDescriptor(target.descriptor(), config, maxResponseSize, false);
         } catch (IllegalArgumentException e) {
             throw new RemoteAccessException("The descriptor of " + what(target.descriptor().getId())
                     + " has no usable submodel endpoint: " + e.getMessage(), e);

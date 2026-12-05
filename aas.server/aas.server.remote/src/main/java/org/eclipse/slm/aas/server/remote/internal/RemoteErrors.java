@@ -1,6 +1,7 @@
 package org.eclipse.slm.aas.server.remote.internal;
 
 import org.eclipse.slm.aas.clients.core.error.AasClientException;
+import org.eclipse.slm.aas.clients.core.error.RedirectException;
 import org.eclipse.slm.aas.clients.core.error.ResponseTooLargeException;
 import org.eclipse.slm.aas.core.error.Message;
 import org.eclipse.slm.aas.server.core.error.BadGatewayException;
@@ -22,9 +23,12 @@ import java.util.stream.Collectors;
 /**
  * Maps failures of the SDK clients to the exceptions the server answers with. A remote 400, 403, 404, 409 and 501
  * become the server exception of the same status, with the remote message texts but without the remote URL. A remote
- * 401 depends on the credentials that were meant for the call ({@link Credentials}): the caller's token, 403 (the
- * caller is authenticated here, the remote server refuses the token); fixed credentials of this server, 502 (a
- * configuration problem of this server, logged); none, 401 (the caller may authenticate). A body larger than the
+ * 401 depends on the credentials that were meant for the call ({@link Credentials}): the caller's token, sent, 403
+ * (the caller is authenticated here, the remote server refuses the token); fixed credentials of this server, sent,
+ * 502 (a configuration problem of this server, logged); credentials withheld from the host (not trusted with them, or
+ * plain http), 502 (the caller cannot cure it by authenticating; logged); none, 401 (the caller may authenticate). A
+ * redirect (3xx; the provider's clients follow none, so that a redirect cannot lead to a host that is not allowed) is
+ * a 502 whose message does not name the target ({@code Location} is logged at DEBUG only). A body larger than the
  * provider accepts is a 502 (logged). Anything else (other statuses, transport errors such as
  * {@code feign.RetryableException}) becomes a {@link RemoteAccessException} (500, logged with the URL).
  *
@@ -39,10 +43,15 @@ public final class RemoteErrors {
 
     /** Which credentials were meant for a remote call. */
     public enum Credentials {
-        /** The caller's bearer token (forwarded, or withheld because the host is not trusted with it). */
+        /** The caller's bearer token, forwarded. */
         CALLER,
-        /** Fixed credentials of this server ({@code serviceAuth} or {@code anonymousAuth}). */
+        /** Fixed credentials of this server ({@code serviceAuth} or {@code anonymousAuth}), sent. */
         SERVICE,
+        /**
+         * The caller's token or fixed credentials applied, but were not sent: the host is not trusted with
+         * credentials, or the call is plain http.
+         */
+        WITHHELD,
         /** None: the caller had no token and no fixed credentials apply. */
         NONE
     }
@@ -69,6 +78,13 @@ public final class RemoteErrors {
             return new BadGatewayException("The server of " + what + " sent more than "
                     + tooLarge.get().maxBytes() + " bytes, more than this server accepts", failure);
         }
+        if (failure instanceof RedirectException redirect) {
+            LOG.warn("The server of {} answered {} (a redirect), which is not followed", what, redirect.getStatus());
+            LOG.debug("The redirect of the server of {} pointed at {}", what,
+                    redirect.getLocation().orElse("<no Location>"));
+            return new BadGatewayException("The server of " + what + " answered with a redirect ("
+                    + redirect.getStatus() + "), which this server does not follow", failure);
+        }
         if (!(failure instanceof AasClientException remote)) {
             return new RemoteAccessException("Access to " + what + " failed: " + failure, failure);
         }
@@ -83,6 +99,12 @@ public final class RemoteErrors {
                             remote.getMessage());
                     yield new BadGatewayException("The server of " + what
                             + " refused the credentials of this server", remote);
+                }
+                case WITHHELD -> {
+                    LOG.warn("The server of {} requires credentials, which are not sent to it (not a trusted host"
+                            + " over https)", what);
+                    yield new BadGatewayException("The server of " + what + " requires credentials, which this"
+                            + " server does not send to it", remote);
                 }
                 case NONE -> new UnauthorizedException(message, remote);
             };
