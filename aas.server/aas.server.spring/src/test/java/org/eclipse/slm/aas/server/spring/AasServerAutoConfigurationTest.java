@@ -27,6 +27,18 @@ class AasServerAutoConfigurationTest {
     }
 
     @Test
+    void closesTheEndpointHandlersWithTheContext() {
+        var router = new java.util.concurrent.atomic.AtomicReference<Object>();
+        web.withBean("endpoint", AasEndpoint.class, AasServerAutoConfigurationTest::endpoint)
+                .run(context -> {
+                    router.set(context.getBean("aasRouterFunction"));
+                    assertThat(router.get()).isInstanceOf(AutoCloseable.class);
+                    assertThat(((AasRouterFunctions.HandlerRoutes) router.get()).isClosed()).isFalse();
+                });
+        assertThat(((AasRouterFunctions.HandlerRoutes) router.get()).isClosed()).isTrue();
+    }
+
+    @Test
     void backsOffWithoutEndpoints() {
         web.run(context -> assertThat(context).doesNotHaveBean("aasRouterFunction"));
     }
