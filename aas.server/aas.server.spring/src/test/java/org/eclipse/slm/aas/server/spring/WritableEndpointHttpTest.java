@@ -16,8 +16,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The writable endpoints over raw HTTP where the request format matters: {@code multipart/form-data} uploads in the
- * V3.0/V3.1 form (part {@code fileName}) and the V3.2 form (file name in the part), and every route of the
- * capabilities on a read-only endpoint (501).
+ * V3.0/V3.1 form (part {@code fileName}) and the V3.2 form (file name in the part), the {@code invoke-asnyc} path
+ * of the V3.1 AAS Service, and every route of the capabilities on a read-only endpoint (501).
  */
 @SpringBootTest(classes = TestApplication.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class WritableEndpointHttpTest {
@@ -72,6 +72,40 @@ class WritableEndpointHttpTest {
         assertThat(send("GET", "/w32" + MANUAL, null, null).statusCode()).isEqualTo(404);
         assertThat(send("PUT", "/w32" + MANUAL, "application/json", "{}".getBytes(StandardCharsets.UTF_8))
                 .statusCode()).isEqualTo(400);
+    }
+
+    @Test
+    void servesTheInvokeAsyncTypoOfTheV31AasServiceOnly() throws Exception {
+        var add = "/submodels/" + IdEncoder.encode(MemorySubmodelProvider.OPERATIONS_ID) + "/submodel-elements/Add/";
+        var body = ("{\"inputArguments\":[" + argument("a", 2) + "," + argument("b", 3)
+                + "],\"clientTimeoutDuration\":\"PT10S\"}").getBytes(StandardCharsets.UTF_8);
+
+        var started = send("POST", "/w31/aas" + add + "invoke-asnyc", "application/json", body);
+        assertThat(started.statusCode()).isEqualTo(202);
+        var status = started.headers().firstValue("Location").orElseThrow();
+        assertThat(status).startsWith("http://localhost:" + port + "/w31/aas" + add + "operation-status/");
+        var deadline = System.nanoTime() + 10_000_000_000L;
+        HttpResponse<byte[]> polled;
+        do {
+            polled = send("GET", status.substring(("http://localhost:" + port).length()), null, null);
+        } while (polled.statusCode() == 200 && System.nanoTime() < deadline);
+        assertThat(polled.statusCode()).isEqualTo(302);
+        var result = send("GET", polled.headers().firstValue("Location").orElseThrow()
+                .substring(("http://localhost:" + port).length()), null, null);
+        assertThat(new String(result.body(), StandardCharsets.UTF_8)).contains("\"Completed\"").contains("\"5\"");
+
+        assertThat(send("POST", "/w31/aas" + add + "invoke-asnyc/$value", "application/json", body).statusCode())
+                .isEqualTo(404);
+        assertThat(send("POST", "/w31" + add + "invoke-asnyc", "application/json", body).statusCode()).isEqualTo(404);
+        assertThat(send("POST", "/w32/aas" + add + "invoke-asnyc", "application/json", body).statusCode())
+                .isEqualTo(404);
+        assertThat(send("POST", "/w30/tenant-1/aas" + add + "invoke-asnyc", "application/json", body).statusCode())
+                .isEqualTo(404);
+    }
+
+    private static String argument(String idShort, int value) {
+        return "{\"value\":{\"modelType\":\"Property\",\"idShort\":\"" + idShort
+                + "\",\"valueType\":\"xs:int\",\"value\":\"" + value + "\"}}";
     }
 
     @Test

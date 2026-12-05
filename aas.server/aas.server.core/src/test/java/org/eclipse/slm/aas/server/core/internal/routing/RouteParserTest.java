@@ -152,6 +152,24 @@ class RouteParserTest {
     private static final String AAS_ID = "dXJuOmFhcw"; // urn:aas
 
     @Test
+    void servesTheInvokeAsyncTypoOfTheV31AasServiceOnly() {
+        var v31 = new RouteParser(ApiVersion.V3_1);
+        var typo = "aas/submodels/" + ID + "/submodel-elements/Op/invoke-asnyc";
+
+        var route = parse(v31, typo);
+        assertThat(route).isEqualTo(parse(v31, "aas/submodels/" + ID + "/submodel-elements/Op/invoke-async"));
+        assertThat(route.kind()).isEqualTo(RouteKind.INVOKE_ASYNC);
+        assertThat(route.representation()).isEqualTo(Representation.NORMAL);
+        // the V3.1 YAML has the typo only there: not with $value, not in the other APIs, not in V3.0 and V3.2
+        assertThat(v31.parse(path(typo + "/$value"))).isEmpty();
+        assertThat(v31.parse(path("submodels/" + ID + "/submodel-elements/Op/invoke-asnyc"))).isEmpty();
+        assertThat(v31.parse(path("shells/" + AAS_ID + "/submodels/" + ID + "/submodel-elements/Op/invoke-asnyc")))
+                .isEmpty();
+        assertThat(v30.parse(path(typo))).isEmpty();
+        assertThat(v32.parse(path(typo))).isEmpty();
+    }
+
+    @Test
     void parsesTheShellRoutesAndTheirSuperpaths() {
         assertThat(parse(v30, "shells")).isEqualTo(new Route(RouteKind.SHELLS, Representation.NORMAL, null, null));
         assertThat(parse(v30, "shells/$reference").representation()).isEqualTo(Representation.REFERENCE);
