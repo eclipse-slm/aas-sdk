@@ -45,9 +45,22 @@ public final class Descriptors {
     /** The interface names of the endpoints of shell and submodel descriptors. */
     public record InterfaceNames(String aas, String submodel) {
 
+        /** The longest interface name accepted. */
+        public static final int MAX_LENGTH = 128;
+
+        /** @throws IllegalArgumentException if a name is blank or longer than {@value #MAX_LENGTH} characters */
         public InterfaceNames {
-            Objects.requireNonNull(aas, "aas");
-            Objects.requireNonNull(submodel, "submodel");
+            check(aas, "aas");
+            check(submodel, "submodel");
+        }
+
+        private static void check(String name, String what) {
+            Objects.requireNonNull(name, what);
+            if (name.isBlank() || name.length() > MAX_LENGTH) {
+                throw new IllegalArgumentException("The " + what + " interface name must not be blank or longer"
+                        + " than " + MAX_LENGTH + " characters: '" + (name.length() > MAX_LENGTH
+                        ? name.substring(0, 40) + "…" : name) + "'");
+            }
         }
 
         /** {@code AAS-<major>.<minor>} and {@code SUBMODEL-<major>.<minor>}. */
@@ -134,22 +147,109 @@ public final class Descriptors {
                 .filter(h -> h != null && !h.isBlank()).toList();
     }
 
-    /** Whether any endpoint of the descriptor is in one of the own URL forms below {@code serviceUrl}. */
-    public static boolean pointsAt(SubmodelDescriptor descriptor, String serviceUrl) {
-        return hrefs(descriptor.getEndpoints()).stream().anyMatch(h -> Urls.isOwn(h, serviceUrl));
+    /** How many endpoints of a descriptor are in one of the own URL forms below a service URL. */
+    public enum Ownership {
+        /** None (or the descriptor has no endpoint). */
+        NONE,
+        /** Some, next to endpoints of others. */
+        PARTIAL,
+        /** All, and there is at least one (endpoints without {@code href} are not counted). */
+        ALL
     }
 
     /**
-     * Whether the two shell descriptors have the same attributes apart from their submodel descriptors (compared as
-     * JSON, ignoring nulls and empty lists, so that a registry's normalisation does not count as a change).
+     * How many endpoints of the descriptor are in one of the own URL forms below {@code serviceUrl}; endpoints without
+     * {@code href} are not counted.
      */
-    public static boolean sameShellAttributes(AssetAdministrationShellDescriptor a,
-                                              AssetAdministrationShellDescriptor b) {
-        var left = json(a);
-        var right = json(b);
-        left.remove("submodelDescriptors");
-        right.remove("submodelDescriptors");
-        return left.equals(right);
+    public static Ownership ownership(SubmodelDescriptor descriptor, String serviceUrl) {
+        var hrefs = hrefs(descriptor.getEndpoints());
+        var own = hrefs.stream().filter(h -> Urls.isOwn(h, serviceUrl)).count();
+        return own == 0 ? Ownership.NONE : own == hrefs.size() ? Ownership.ALL : Ownership.PARTIAL;
+    }
+
+    /** {@code descriptor} without its endpoints in one of the own URL forms below {@code serviceUrl}. */
+    public static SubmodelDescriptor withoutOwnEndpoints(SubmodelDescriptor descriptor, String serviceUrl) {
+        return new DefaultSubmodelDescriptor.Builder().id(descriptor.getId()).idShort(descriptor.getIdShort())
+                .description(descriptor.getDescription()).displayName(descriptor.getDisplayName())
+                .administration(descriptor.getAdministration()).semanticId(descriptor.getSemanticId())
+                .supplementalSemanticIds(descriptor.getSupplementalSemanticIds())
+                .extensions(descriptor.getExtensions())
+                .endpoints(descriptor.getEndpoints().stream().filter(e -> !isOwn(e, serviceUrl)).toList()).build();
+    }
+
+    private static boolean isOwn(Endpoint endpoint, String serviceUrl) {
+        return endpoint != null && endpoint.getProtocolInformation() != null
+                && endpoint.getProtocolInformation().getHref() != null
+                && Urls.isOwn(endpoint.getProtocolInformation().getHref(), serviceUrl);
+    }
+
+    /** The shell attributes a synchronizer sets; {@link #sameShellAttributes} compares only these. */
+    private static final List<String> SHELL_ATTRIBUTES = List.of("id", "idShort", "description", "displayName",
+            "administration", "assetKind", "assetType", "globalAssetId", "specificAssetIds");
+
+    /** The endpoint attributes a synchronizer sets. */
+    private static final List<String> ENDPOINT_ATTRIBUTES = List.of("interface", "protocolInformation");
+    private static final List<String> PROTOCOL_ATTRIBUTES = List.of("href", "endpointProtocol",
+            "endpointProtocolVersion");
+
+    /**
+     * Whether the registry's descriptor {@code current} has the attributes the synchronizer sets as in
+     * {@code desired}: id, idShort, description, displayName, administration, asset kind and type, globalAssetId,
+     * specificAssetIds, and the endpoints in the own URL forms below {@code serviceUrl} (interface, href, protocol and
+     * its versions). Compared as JSON, ignoring nulls and empty lists; what a registry or another server adds
+     * (extensions, further endpoints, further endpoint attributes such as security attributes) is not compared, so it
+     * causes no {@code PUT}.
+     */
+    public static boolean sameShellAttributes(AssetAdministrationShellDescriptor desired,
+                                              AssetAdministrationShellDescriptor current, String serviceUrl) {
+        return shellAttributes(desired, serviceUrl).equals(shellAttributes(current, serviceUrl));
+    }
+
+    private static ObjectNode shellAttributes(AssetAdministrationShellDescriptor descriptor, String serviceUrl) {
+        var all = json(descriptor);
+        var projected = AasJson.mapper().createObjectNode();
+        for (var name : SHELL_ATTRIBUTES) {
+            if (all.has(name)) {
+                projected.set(name, all.get(name));
+            }
+        }
+        var endpoints = projected.putArray("endpoints");
+        var own = (descriptor.getEndpoints() == null ? List.<Endpoint>of() : descriptor.getEndpoints()).stream()
+                .filter(e -> isOwn(e, serviceUrl)).toList();
+        for (var endpoint : own) {
+            var json = json(endpoint);
+            var projectedEndpoint = endpoints.addObject();
+            for (var name : ENDPOINT_ATTRIBUTES) {
+                if (json.has(name)) {
+                    projectedEndpoint.set(name, json.get(name));
+                }
+            }
+            if (projectedEndpoint.get("protocolInformation") instanceof ObjectNode protocol) {
+                protocol.retain(PROTOCOL_ATTRIBUTES);
+            }
+        }
+        return (ObjectNode) prune(projected);
+    }
+
+    /**
+     * {@code desired} for a {@code PUT} over {@code current}: the attributes and own endpoints of {@code desired},
+     * and what {@code current} has besides (endpoints of others, extensions, the submodel descriptors), so that a
+     * replacement keeps what others added.
+     */
+    public static AssetAdministrationShellDescriptor replacing(AssetAdministrationShellDescriptor desired,
+                                                               AssetAdministrationShellDescriptor current,
+                                                               List<SubmodelDescriptor> currentSubmodels,
+                                                               String serviceUrl) {
+        var endpoints = new ArrayList<Endpoint>(desired.getEndpoints() == null ? List.of() : desired.getEndpoints());
+        if (current.getEndpoints() != null) {
+            current.getEndpoints().stream().filter(e -> e != null && !isOwn(e, serviceUrl)).forEach(endpoints::add);
+        }
+        var merged = withSubmodels(desired, currentSubmodels);
+        merged.setEndpoints(endpoints);
+        if (merged.getExtensions() == null || merged.getExtensions().isEmpty()) {
+            merged.setExtensions(current.getExtensions());
+        }
+        return merged;
     }
 
     /** Whether the two submodel descriptors are equal (as JSON, ignoring nulls and empty lists). */

@@ -145,6 +145,11 @@ class RegistrySynchronizerChangeTest {
     @Test
     void deletesTheDescriptorOfAShellDeletedBeforeThisInstanceRegisteredIt() {
         shells.store.put(SHELL, shell(SHELL));
+        // registered by an earlier run of this application: its only endpoint is this endpoint's URL of the shell
+        wireMock.stubFor(get(urlPathEqualTo(shellDescriptorPath(SHELL))).willReturn(aResponse().withStatus(200)
+                .withHeader("Content-Type", "application/json").withBody("{\"id\":\"" + SHELL + "\",\"endpoints\":"
+                        + "[{\"interface\":\"AAS-3.0\",\"protocolInformation\":{\"href\":\"" + WritableProviders.APP
+                        + "/api/shells/" + IdEncoder.encode(SHELL) + "\"}}]}")));
         try (var sync = synchronizer().changeExecutor(Runnable::run).build();
              var handler = AasEndpointHandler.of(endpoint, List.of(sync.changeListener()))) {
             assertThat(send(handler, "DELETE", SHELLS + "/" + IdEncoder.encode(SHELL), null).status())

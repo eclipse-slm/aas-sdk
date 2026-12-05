@@ -28,6 +28,15 @@ import java.util.concurrent.locks.ReentrantLock;
  * {@code unregisterOnShutdown}, every synchronizer {@linkplain RegistrySynchronizer#unregisterAll() unregisters} its
  * shells (before the web server stops) unless a synchronization is still running then (logged). A stopped lifecycle
  * can be started again: it {@linkplain RegistrySynchronizer#reopen() reopens} the synchronizers and starts anew.
+ *
+ * <p><b>Duration of {@link #stop()}.</b> It blocks the thread that stops the context for up to
+ * {@value #STOP_TIMEOUT_SECONDS} s (the running synchronization), then up to 5 s per synchronizer (its
+ * {@linkplain RegistrySynchronizer#close() change thread}), and with {@code unregisterOnShutdown} for the registry
+ * calls of {@code unregisterAll()}, each bounded by the read timeout of the registry clients. Spring's
+ * {@code spring.lifecycle.timeout-per-shutdown-phase} (default 30 s) does not cut this short: the lifecycle stops
+ * synchronously (the inherited {@code stop(Runnable)} calls {@code stop()} before signalling completion). With many
+ * synchronizers or slow registries, account for it in the platform's shutdown grace period (e.g. Kubernetes'
+ * {@code terminationGracePeriodSeconds}).
  */
 public final class RegistrySynchronizationLifecycle implements SmartLifecycle {
 
@@ -40,7 +49,8 @@ public final class RegistrySynchronizationLifecycle implements SmartLifecycle {
     private final ReentrantLock running = new ReentrantLock();
     private ScheduledExecutorService executor;
     private long generation;
-    private Duration nextRetry;
+    /** The delay of the next retry; written by {@link #start()} and the synchronization thread. */
+    private volatile Duration nextRetry;
 
     /**
      * @throws IllegalArgumentException if {@code retryDelay} or {@code syncInterval} is not positive, or
@@ -118,7 +128,7 @@ public final class RegistrySynchronizationLifecycle implements SmartLifecycle {
         }
     }
 
-    private void scheduleRetry(long run) {
+    private synchronized void scheduleRetry(long run) {
         schedule(run, nextRetry);
         var doubled = nextRetry.multipliedBy(2);
         nextRetry = doubled.compareTo(properties.getMaxRetryDelay()) > 0 ? properties.getMaxRetryDelay() : doubled;

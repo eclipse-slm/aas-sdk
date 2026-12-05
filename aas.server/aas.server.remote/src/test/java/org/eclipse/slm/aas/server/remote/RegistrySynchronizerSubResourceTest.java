@@ -14,6 +14,8 @@ import org.eclipse.slm.aas.core.json.AasJson;
 import org.eclipse.slm.aas.server.core.endpoint.AasChangeEvent;
 import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
 import org.eclipse.slm.aas.server.core.provider.RequestContext;
+import org.eclipse.slm.aas.server.remote.internal.Descriptors;
+import org.eclipse.slm.aas.server.remote.internal.Descriptors.InterfaceNames;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -303,5 +305,176 @@ class RegistrySynchronizerSubResourceTest {
         }
         assertThat(most.get()).isEqualTo(1);
         assertThat(List.copyOf(sync.registeredShellIds())).containsExactly(SHELL);
+    }
+
+    private static SubmodelDescriptor mixedDescriptor(String id, String... hrefs) {
+        var endpoints = new ArrayList<org.eclipse.digitaltwin.aas4j.v3.model.Endpoint>();
+        for (var href : hrefs) {
+            endpoints.add(new DefaultEndpoint.Builder()._interface("SUBMODEL-3.0").protocolInformation(
+                    new DefaultProtocolInformation.Builder().href(href).build()).build());
+        }
+        return new org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSubmodelDescriptor.Builder().id(id)
+                .endpoints(endpoints).build();
+    }
+
+    private static List<String> hrefsOf(String body) throws Exception {
+        return AasJson.mapper().readValue(body, SubmodelDescriptor.class).getEndpoints().stream()
+                .map(e -> e.getProtocolInformation().getHref()).toList();
+    }
+
+    @Test
+    void unregistersADeletedShellItDidNotRegisterOnlyIfTheDescriptorIsThisEndpoints() {
+        var sync = synchronizer().build();
+        wireMock.stubFor(get(urlPathEqualTo(shellPath(SHELL))).willReturn(okJson(json(shellDescriptor(SHELL,
+                "https://other.example/api/shells/" + IdEncoder.encode(SHELL))))));
+        event(sync, AasChangeEvent.Type.SHELL_DELETED, SHELL, null);
+        wireMock.verify(0, deleteRequestedFor(anyUrl()));
+
+        wireMock.stubFor(get(urlPathEqualTo(shellPath(SHELL))).willReturn(okJson(json(shellDescriptor(SHELL,
+                API + "/shells/" + IdEncoder.encode(SHELL), "https://other.example/api/shells/eA")))));
+        event(sync, AasChangeEvent.Type.SHELL_DELETED, SHELL, null);
+        wireMock.verify(0, deleteRequestedFor(anyUrl()));
+
+        wireMock.stubFor(get(urlPathEqualTo(shellPath(SHELL))).willReturn(okJson(json(shellDescriptor(SHELL,
+                API + "/shells/" + IdEncoder.encode(SHELL))))));
+        event(sync, AasChangeEvent.Type.SHELL_DELETED, SHELL, null);
+        wireMock.verify(1, deleteRequestedFor(urlPathEqualTo(shellPath(SHELL))));
+    }
+
+    @Test
+    void removesOnlyItsOwnEndpointsFromADeletedSubmodelsDescriptorWithForeignOnes() throws Exception {
+        var sync = synchronizer().build();
+        wireMock.stubFor(get(urlPathEqualTo(smPath(SM))).willReturn(okJson(json(mixedDescriptor(SM,
+                API + "/submodels/" + IdEncoder.encode(SM), "https://other.example/api/submodels/eA")))));
+        event(sync, AasChangeEvent.Type.SUBMODEL_DELETED, null, SM);
+        wireMock.verify(0, deleteRequestedFor(anyUrl()));
+        var posted = wireMock.findAll(postRequestedFor(urlPathEqualTo("/sm-registry/submodel-descriptors")));
+        assertThat(posted).hasSize(1);
+        assertThat(hrefsOf(posted.get(0).getBodyAsString())).containsExactly("https://other.example/api/submodels/eA");
+    }
+
+    @Test
+    void keepsForeignEndpointsOfASubmodelDescriptorTheShellNoLongerHas() throws Exception {
+        shells.store.put(SHELL, WritableProviders.shell(SHELL));
+        var registered = Descriptors.shell(endpoint, WritableProviders.shell(SHELL), List.of(
+                mixedDescriptor("urn:w:sm:gone", API + "/submodels/" + IdEncoder.encode("urn:w:sm:gone"),
+                        "https://other.example/api/submodels/eA"),
+                mixedDescriptor("urn:w:sm:ours", API + "/submodels/" + IdEncoder.encode("urn:w:sm:ours"))),
+                context(), InterfaceNames.of(endpoint.apiVersion())).orElseThrow();
+        wireMock.stubFor(get(urlPathEqualTo(shellPath(SHELL))).willReturn(okJson(json(registered))));
+
+        assertThat(synchronizer().build().register(SHELL)).isTrue();
+        wireMock.verify(1, deleteRequestedFor(anyUrl()));
+        wireMock.verify(deleteRequestedFor(urlPathEqualTo(shellPath(SHELL) + "/submodel-descriptors/"
+                + IdEncoder.encode("urn:w:sm:ours"))));
+        var posted = wireMock.findAll(postRequestedFor(urlPathEqualTo(shellPath(SHELL) + "/submodel-descriptors")));
+        assertThat(posted).hasSize(1);
+        assertThat(hrefsOf(posted.get(0).getBodyAsString())).containsExactly("https://other.example/api/submodels/eA");
+    }
+
+    @Test
+    void replacesTheShellDescriptorOnlyIfAnAttributeItSetsChangedAndKeepsWhatOthersAdded() throws Exception {
+        shells.store.put(SHELL, WritableProviders.shell(SHELL));
+        var ours = Descriptors.shell(endpoint, WritableProviders.shell(SHELL), List.of(), context(),
+                InterfaceNames.of(endpoint.apiVersion())).orElseThrow();
+        var added = Descriptors.withSubmodels(ours, List.of());
+        var endpoints = new ArrayList<>(ours.getEndpoints());
+        endpoints.add(new DefaultEndpoint.Builder()._interface("AAS-3.0").protocolInformation(
+                new DefaultProtocolInformation.Builder().href("https://mirror.example/shells/eA").build()).build());
+        added.setEndpoints(endpoints);
+        added.setExtensions(List.of(new org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultExtension.Builder()
+                .name("registeredBy").value("registry").build()));
+        wireMock.stubFor(get(urlPathEqualTo(shellPath(SHELL))).willReturn(okJson(json(added))));
+        wireMock.stubFor(com.github.tomakehurst.wiremock.client.WireMock.put(urlPathEqualTo(shellPath(SHELL)))
+                .willReturn(aResponse().withStatus(204)));
+
+        synchronizer().build().register(SHELL);
+        wireMock.verify(0, com.github.tomakehurst.wiremock.client.WireMock.putRequestedFor(anyUrl()));
+
+        shells.store.put(SHELL, new org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultAssetAdministrationShell
+                .Builder().id(SHELL).idShort("Renamed").assetInformation(WritableProviders.shell(SHELL)
+                .getAssetInformation()).build());
+        synchronizer().build().register(SHELL);
+        var put = wireMock.findAll(com.github.tomakehurst.wiremock.client.WireMock.putRequestedFor(
+                urlPathEqualTo(shellPath(SHELL))));
+        assertThat(put).hasSize(1);
+        var replaced = AasJson.mapper().readValue(put.get(0).getBodyAsString(), AssetAdministrationShellDescriptor.class);
+        assertThat(replaced.getIdShort()).isEqualTo("Renamed");
+        assertThat(replaced.getEndpoints()).extracting(e -> e.getProtocolInformation().getHref())
+                .contains("https://mirror.example/shells/eA");
+        assertThat(replaced.getExtensions()).singleElement().satisfies(e -> assertThat(e.getName())
+                .isEqualTo("registeredBy"));
+    }
+
+    @Test
+    void keepsTheSubmodelsOfRegisterSubmodelsUpToDateOnChanges() {
+        var sync = synchronizer().build();
+        assertThat(sync.registerSubmodels()).isEqualTo(new SyncResult(0, 0));
+
+        submodels.store.put(SM, WritableProviders.submodel(SM, "New"));
+        event(sync, AasChangeEvent.Type.SUBMODEL_CREATED, null, SM);
+        wireMock.verify(1, postRequestedFor(urlPathEqualTo("/sm-registry/submodel-descriptors")));
+        event(sync, AasChangeEvent.Type.SUBMODEL_UPDATED, null, SM);
+        wireMock.verify(2, postRequestedFor(urlPathEqualTo("/sm-registry/submodel-descriptors")));
+
+        submodels.store.remove(SM);
+        event(sync, AasChangeEvent.Type.SUBMODEL_DELETED, null, SM);
+        wireMock.verify(1, deleteRequestedFor(urlPathEqualTo(smPath(SM))));
+        assertThat(sync.unregisterAll()).isEqualTo(new SyncResult(0, 0));
+    }
+
+    @Test
+    void repeatsAFailedRegistrationBelowAForeignShell() {
+        submodels.store.put(SM, WritableProviders.submodel(SM, "Foreign"));
+        wireMock.stubFor(post(urlPathEqualTo(shellPath(FOREIGN) + "/submodel-descriptors"))
+                .willReturn(aResponse().withStatus(503)));
+        var sync = synchronizer().build();
+        assertThatThrownBy(() -> sync.registerSubmodel(FOREIGN, SM)).isInstanceOf(RemoteAccessException.class);
+
+        wireMock.stubFor(post(urlPathEqualTo(shellPath(FOREIGN) + "/submodel-descriptors")).willReturn(created()));
+        assertThat(sync.synchronize().isComplete()).isTrue();
+        wireMock.verify(2, postRequestedFor(urlPathEqualTo(shellPath(FOREIGN) + "/submodel-descriptors")));
+        wireMock.verify(1, postRequestedFor(urlPathEqualTo("/sm-registry/submodel-descriptors")));
+    }
+
+    @Test
+    void validatesTheInterfaceNames() {
+        for (var invalid : new String[]{"", "  ", "A".repeat(129)}) {
+            assertThatThrownBy(() -> synchronizer().interfaceNames(invalid, "SUBMODEL-3.0")).as(invalid)
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> synchronizer().interfaceNames("AAS-3.0", invalid)).as(invalid)
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThat(synchronizer().interfaceNames("A".repeat(128), "SUBMODEL-3.0").build()).isNotNull();
+    }
+
+    @Test
+    void aChangeThatRunsWhenTheSynchronizerIsClosedWritesNothingMore() {
+        var holder = new RegistrySynchronizer[1];
+        var closing = new WritableProviders.Shells() {
+            @Override
+            public Optional<AssetAdministrationShell> getShell(String shellId, RequestContext ctx) {
+                holder[0].close();
+                return Optional.of(WritableProviders.shell(shellId));
+            }
+        };
+        var other = WritableProviders.endpoint(closing, submodels);
+        var sync = RegistrySynchronizer.builder(other).externalBaseUrl(WritableProviders.APP)
+                .changeExecutor(Runnable::run)
+                .aasRegistry(AasRegistryClient.builder(wireMock.baseUrl() + "/registry").build()).build();
+        holder[0] = sync;
+        sync.changeListener().onChange(AasChangeEvent.builder(AasChangeEvent.Type.SHELL_UPDATED, other,
+                RequestContext.of(other.apiVersion())).shellId(SHELL).build());
+        wireMock.verify(0, postRequestedFor(anyUrl()));
+        assertThat(sync.registeredShellIds()).isEmpty();
+
+        // direct calls still work after close()
+        assertThat(sync.register(SHELL)).isTrue();
+        wireMock.verify(1, postRequestedFor(urlPathEqualTo("/registry/shell-descriptors")));
+    }
+
+    private RequestContext context() {
+        return RequestContext.builder().apiVersion(endpoint.apiVersion()).externalBaseUrl(WritableProviders.APP)
+                .servicePath("/api").build();
     }
 }
