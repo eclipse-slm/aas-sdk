@@ -2,9 +2,11 @@ package org.eclipse.slm.aas.server.core.internal.routing;
 
 import org.eclipse.slm.aas.core.id.IdEncoder;
 import org.eclipse.slm.aas.core.version.ApiVersion;
+import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
 import org.eclipse.slm.aas.server.core.error.BadRequestException;
 import org.eclipse.slm.aas.server.core.provider.IdShortPath;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -59,6 +61,24 @@ public final class RouteParser {
             throw new IllegalArgumentException("Unknown API in " + apis);
         }
         this.apis = Set.copyOf(apis);
+    }
+
+    /** The parser of an endpoint: its API version and the APIs it has providers (or the AAS Service form) for. */
+    public static RouteParser of(AasEndpoint endpoint) {
+        var apis = new HashSet<String>();
+        if (endpoint.servesShellRepository()) {
+            apis.add(SHELLS);
+        }
+        if (endpoint.hasAasService()) {
+            apis.add(AAS);
+        }
+        if (!endpoint.submodelProviders().isEmpty()) {
+            apis.add(SUBMODELS);
+        }
+        if (!endpoint.conceptDescriptionProviders().isEmpty()) {
+            apis.add(CONCEPT_DESCRIPTIONS);
+        }
+        return new RouteParser(endpoint.apiVersion(), apis);
     }
 
     /**

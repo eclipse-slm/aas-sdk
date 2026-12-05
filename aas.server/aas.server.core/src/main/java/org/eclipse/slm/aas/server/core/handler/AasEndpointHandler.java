@@ -44,10 +44,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -110,7 +108,7 @@ public final class AasEndpointHandler implements AutoCloseable {
         Objects.requireNonNull(listeners, "changeListeners")
                 .forEach(l -> all.add(Objects.requireNonNull(l, "changeListener")));
         this.changeListeners = List.copyOf(all);
-        this.parser = new RouteParser(endpoint.apiVersion(), apis(endpoint));
+        this.parser = RouteParser.of(endpoint);
         this.capabilities = Capabilities.of(endpoint);
         var policy = endpoint.listErrorPolicy();
         var resolver = new SubmodelResolver(endpoint.submodelProviders());
@@ -134,24 +132,6 @@ public final class AasEndpointHandler implements AutoCloseable {
         this.conceptDescriptionWrites = new ConceptDescriptionWrites(endpoint, conceptDescriptionResolver);
         this.serviceReads = new ServiceReads(endpoint, shellReads, shellLister, resolver, lister,
                 conceptDescriptionLister);
-    }
-
-    /** The APIs of the endpoint: those it has providers (or the AAS Service form) for. */
-    private static Set<String> apis(AasEndpoint endpoint) {
-        var apis = new HashSet<String>();
-        if (endpoint.servesShellRepository()) {
-            apis.add(RouteParser.SHELLS);
-        }
-        if (endpoint.hasAasService()) {
-            apis.add(RouteParser.AAS);
-        }
-        if (!endpoint.submodelProviders().isEmpty()) {
-            apis.add(RouteParser.SUBMODELS);
-        }
-        if (!endpoint.conceptDescriptionProviders().isEmpty()) {
-            apis.add(RouteParser.CONCEPT_DESCRIPTIONS);
-        }
-        return apis;
     }
 
     /** The endpoint this handler serves. */
