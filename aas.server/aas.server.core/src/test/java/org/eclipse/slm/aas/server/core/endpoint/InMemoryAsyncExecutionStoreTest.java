@@ -18,8 +18,8 @@ class InMemoryAsyncExecutionStoreTest {
     private static final Instant T0 = Instant.parse("2026-12-05T10:00:00Z");
 
     private static AsyncExecution execution(String handleId) {
-        return AsyncExecution.builder().handleId(handleId).submodelId("urn:sm").idShortPath(IdShortPath.parse("Add"))
-                .principal("alice").createdAt(T0).timeoutAt(T0.plusSeconds(60)).build();
+        return AsyncExecution.builder().handleId(handleId).endpoint("/api").submodelId("urn:sm")
+                .idShortPath(IdShortPath.parse("Add")).principal("alice").createdAt(T0).timeoutAt(T0.plusSeconds(60)).build();
     }
 
     private static AsyncExecution finished(AsyncExecution execution, Instant at, Duration ttl) {
@@ -111,6 +111,9 @@ class InMemoryAsyncExecutionStoreTest {
         var execution = execution("a");
         assertThat(execution.state()).isEqualTo(ExecutionState.INITIATED);
         assertThat(execution.principal()).contains("alice");
+        assertThat(execution.endpoint()).isEqualTo("/api");
+        assertThatThrownBy(() -> execution.toBuilder().endpoint(null).build())
+                .isInstanceOf(NullPointerException.class);
         assertThat(execution.result()).isEmpty();
         assertThat(execution.isFinished()).isFalse();
         assertThat(execution.isExpiredAt(T0.plus(Duration.ofDays(1)))).isFalse();
@@ -123,5 +126,41 @@ class InMemoryAsyncExecutionStoreTest {
         var store = new InMemoryAsyncExecutionStore();
         assertThat(AsyncOperations.builder().store(store).build().store()).containsSame(store);
         assertThatThrownBy(() -> AsyncOperations.builder().store(null)).isInstanceOf(NullPointerException.class);
+    }
+
+    @Test
+    void theCapacityCheckOfAddIsAtomic() throws Exception {
+        var store = new InMemoryAsyncExecutionStore(Clock.fixed(T0, ZoneOffset.UTC));
+        var added = new java.util.concurrent.atomic.AtomicInteger();
+        var start = new java.util.concurrent.CountDownLatch(1);
+        try (var threads = java.util.concurrent.Executors.newFixedThreadPool(16)) {
+            for (var i = 0; i < 200; i++) {
+                var id = "h" + i;
+                threads.execute(() -> {
+                    try {
+                        start.await();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                    if (store.add(execution(id), 50)) {
+                        added.incrementAndGet();
+                    }
+                });
+            }
+            start.countDown();
+        }
+        assertThat(added).hasValue(50);
+        assertThat(store.size()).isEqualTo(50);
+    }
+
+    @Test
+    void asyncOperationsLimitTheTimeoutAClientMayAskFor() {
+        assertThat(AsyncOperations.defaults().maxTimeout()).isEqualTo(Duration.ofHours(24));
+        assertThat(AsyncOperations.builder().maxTimeout(Duration.ofMinutes(5)).defaultTimeout(Duration.ofMinutes(5))
+                .build().maxTimeout()).isEqualTo(Duration.ofMinutes(5));
+        assertThatThrownBy(() -> AsyncOperations.builder().maxTimeout(Duration.ofMinutes(5)).build())
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("defaultTimeout");
+        assertThatThrownBy(() -> AsyncOperations.builder().maxTimeout(Duration.ZERO))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 }

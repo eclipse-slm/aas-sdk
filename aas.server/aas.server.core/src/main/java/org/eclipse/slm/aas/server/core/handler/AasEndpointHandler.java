@@ -47,8 +47,12 @@ import java.util.UUID;
  * to the endpoint, {@link #handle(AasRequest)} answers them. Never throws: every error becomes a response with a
  * specification {@code Result} body (400, 401, 403, 404, 405, 409, 413, 501, 503, or 500 with a correlation id).
  * Thread-safe.
+ *
+ * <p>{@link #close()} stops the timer of asynchronous operation timeouts (a daemon thread, created with the first
+ * {@code invoke-async}); afterwards {@code invoke-async} answers 503, everything else still works. The Spring adapter
+ * closes its handlers with the application context.
  */
-public final class AasEndpointHandler {
+public final class AasEndpointHandler implements AutoCloseable {
 
     private final AasEndpoint endpoint;
     private final RouteParser parser;
@@ -58,6 +62,7 @@ public final class AasEndpointHandler {
     private final AttachmentWrites attachmentWrites;
     private final ShellWrites shellWrites;
     private final Operations operations;
+    private final AsyncExecutions asyncExecutions;
     private final ShellReads shellReads;
     private final ConceptDescriptionReads conceptDescriptionReads;
     private final ConceptDescriptionWrites conceptDescriptionWrites;
@@ -84,8 +89,9 @@ public final class AasEndpointHandler {
         this.submodelWrites = new SubmodelWrites(endpoint, resolver);
         this.attachmentWrites = new AttachmentWrites(resolver, submodelWrites);
         var operationCalls = new OperationCalls(resolver, ValueOnlyMapper.forVersion(endpoint.apiVersion()));
-        this.operations = new Operations(operationCalls,
-                new AsyncExecutions(endpoint.asyncOperations(), () -> UUID.randomUUID().toString()));
+        this.asyncExecutions = new AsyncExecutions(endpoint.asyncOperations(),
+                ctx -> endpoint.basePath().expand(ctx.pathVariables()), () -> UUID.randomUUID().toString());
+        this.operations = new Operations(operationCalls, asyncExecutions);
         var shellResolver = new ShellResolver(endpoint.shellProviders());
         this.shellReads = new ShellReads(endpoint, shellResolver, shellLister,
                 new SubmodelReferences(endpoint.submodelProviders(), policy));
@@ -200,7 +206,7 @@ public final class AasEndpointHandler {
             };
         } catch (AasServerException e) {
             return errors.of(e);
-        } catch (AsyncExecutions.CapacityExceededException e) {
+        } catch (AsyncExecutions.UnavailableException e) {
             return errors.unavailable(e.getMessage());
         } catch (Exception e) {
             // checked exceptions of providers too; Errors (OutOfMemoryError, ...) are left alone
@@ -251,6 +257,15 @@ public final class AasEndpointHandler {
             default -> throw new NotImplementedException(route.describe(method) + " is not implemented by this"
                     + " server");
         };
+    }
+
+    /**
+     * Stops the timer of asynchronous operation timeouts; running calls go on but no longer time out, and new
+     * {@code invoke-async} requests answer 503. Idempotent.
+     */
+    @Override
+    public void close() {
+        asyncExecutions.close();
     }
 
     /**

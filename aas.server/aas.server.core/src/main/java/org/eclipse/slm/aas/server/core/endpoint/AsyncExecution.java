@@ -14,9 +14,9 @@ import java.util.Optional;
  * ({@link #toBuilder()}) and hands it to the store. A final class with accessors rather than a record, so that
  * further properties can be added without breaking stores.
  *
- * <p>The owner binding ({@link #submodelId()}, {@link #idShortPath()}, {@link #principal()}) is checked by the SDK:
- * a status or result request for another operation or by another principal is answered 404, like an unknown handle.
- * A store only keeps the values.
+ * <p>The owner binding ({@link #endpoint()}, {@link #submodelId()}, {@link #idShortPath()}, {@link #principal()}) is
+ * checked by the SDK: a status or result request through another endpoint, for another operation or by another
+ * principal is answered 404, like an unknown handle. A store only keeps the values.
  *
  * <p>{@link #result()} is an AAS4J {@code OperationResult}, which is mutable; the SDK never changes it after handing
  * it to the store, and stores must not change it either. Stores that share executions between JVMs serialize it, e.g.
@@ -25,6 +25,7 @@ import java.util.Optional;
 public final class AsyncExecution {
 
     private final String handleId;
+    private final String endpoint;
     private final String submodelId;
     private final IdShortPath idShortPath;
     private final String principal;
@@ -38,6 +39,7 @@ public final class AsyncExecution {
 
     private AsyncExecution(Builder builder) {
         this.handleId = Objects.requireNonNull(builder.handleId, "handleId");
+        this.endpoint = Objects.requireNonNull(builder.endpoint, "endpoint");
         this.submodelId = Objects.requireNonNull(builder.submodelId, "submodelId");
         this.idShortPath = Objects.requireNonNull(builder.idShortPath, "idShortPath");
         this.principal = builder.principal;
@@ -62,6 +64,7 @@ public final class AsyncExecution {
     public Builder toBuilder() {
         var builder = new Builder();
         builder.handleId = handleId;
+        builder.endpoint = endpoint;
         builder.submodelId = submodelId;
         builder.idShortPath = idShortPath;
         builder.principal = principal;
@@ -78,6 +81,16 @@ public final class AsyncExecution {
     /** The handle id of the {@code Location}s, a random UUID; unique in the store. */
     public String handleId() {
         return handleId;
+    }
+
+    /**
+     * The endpoint that accepted the call (owner binding): its base path with the values of its variables, e.g.
+     * {@code /resources/42} for {@code /resources/{resourceId}}, {@code ""} for the root. A store shared by several
+     * endpoints therefore never answers a handle through another endpoint, nor through the same endpoint for other
+     * path variables.
+     */
+    public String endpoint() {
+        return endpoint;
     }
 
     /** The id of the submodel of the operation (owner binding). */
@@ -153,7 +166,7 @@ public final class AsyncExecution {
     @Override
     public boolean equals(Object o) {
         return o instanceof AsyncExecution other && handleId.equals(other.handleId)
-                && submodelId.equals(other.submodelId) && idShortPath.equals(other.idShortPath)
+                && endpoint.equals(other.endpoint) && submodelId.equals(other.submodelId) && idShortPath.equals(other.idShortPath)
                 && Objects.equals(principal, other.principal) && valueOnly == other.valueOnly
                 && state == other.state && Objects.equals(result, other.result) && createdAt.equals(other.createdAt)
                 && timeoutAt.equals(other.timeoutAt) && Objects.equals(finishedAt, other.finishedAt)
@@ -162,25 +175,26 @@ public final class AsyncExecution {
 
     @Override
     public int hashCode() {
-        return Objects.hash(handleId, submodelId, idShortPath, principal, valueOnly, state, result, createdAt,
+        return Objects.hash(handleId, endpoint, submodelId, idShortPath, principal, valueOnly, state, result, createdAt,
                 timeoutAt, finishedAt, expiresAt);
     }
 
     @Override
     public String toString() {
-        return "AsyncExecution[handleId=" + handleId + ", submodelId=" + submodelId + ", idShortPath=" + idShortPath
+        return "AsyncExecution[handleId=" + handleId + ", endpoint=" + endpoint + ", submodelId=" + submodelId + ", idShortPath=" + idShortPath
                 + ", principal=" + principal + ", valueOnly=" + valueOnly + ", state=" + state + ", createdAt="
                 + createdAt + ", timeoutAt=" + timeoutAt + ", finishedAt=" + finishedAt + ", expiresAt=" + expiresAt
                 + "]";
     }
 
     /**
-     * Builder of {@link AsyncExecution}. Required: handle id, submodel id, idShort path, state, {@code createdAt},
+     * Builder of {@link AsyncExecution}. Required: handle id, endpoint, submodel id, idShort path, state, {@code createdAt},
      * {@code timeoutAt}; {@code result}, {@code finishedAt} and {@code expiresAt} are set together or not at all.
      */
     public static final class Builder {
 
         private String handleId;
+        private String endpoint;
         private String submodelId;
         private IdShortPath idShortPath;
         private String principal;
@@ -197,6 +211,12 @@ public final class AsyncExecution {
 
         public Builder handleId(String handleId) {
             this.handleId = handleId;
+            return this;
+        }
+
+        /** The base path of the accepting endpoint with its variables' values, see {@link AsyncExecution#endpoint()}. */
+        public Builder endpoint(String endpoint) {
+            this.endpoint = endpoint;
             return this;
         }
 

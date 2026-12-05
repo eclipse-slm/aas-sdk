@@ -53,12 +53,16 @@ public final class ErrorResponses {
         return response;
     }
 
+    /** The {@code Retry-After} of {@link #unavailable}, in seconds. */
+    public static final int RETRY_AFTER_SECONDS = 60;
+
     /**
-     * 503 Service Unavailable, e.g. when an endpoint keeps as many asynchronous executions as it may; outside the
-     * statuses of {@code AasServerException}, because a provider has no reason to answer it.
+     * 503 Service Unavailable with {@code Retry-After: 60}, e.g. when an endpoint keeps as many asynchronous
+     * executions as it may; outside the statuses of {@code AasServerException}, because a provider has no reason to
+     * answer it.
      */
     public AasResponse unavailable(String text) {
-        return response(503, "Error", text, null);
+        return response(503, "Error", text, null).withHeader("Retry-After", String.valueOf(RETRY_AFTER_SECONDS));
     }
 
     /**

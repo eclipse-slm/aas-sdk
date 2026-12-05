@@ -11,6 +11,12 @@ import org.eclipse.digitaltwin.aas4j.v3.model.OperationResult;
  * {@link #invokeOperation} on an executor (see {@code AasEndpoint.Builder.asyncOperations}). Without it, these
  * requests answer 501 for the provider's submodels.
  *
+ * <p><b>Asynchronous calls run detached from the request</b> on the executor of {@code AsyncOperations}: thread-bound
+ * context of the request thread (Spring's {@code SecurityContextHolder} and {@code RequestContextHolder}, MDC
+ * entries, transactions) is not there. Use the {@link RequestContext} passed to {@link #invokeOperation} (principal,
+ * bearer token, path variables). Its bearer token is the one of the {@code invoke-async} request and may expire
+ * before a long call ends; such calls need their own credentials for downstream services.
+ *
  * <p>Before the call the SDK has checked that the element exists (404) and is an {@code Operation} (405), and has
  * read the request: for {@code $value} it turns the ValueOnly arguments into {@code OperationVariable}s with the
  * operation's own variables as the template, so the provider always gets the full form.

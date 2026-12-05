@@ -231,6 +231,7 @@ class AsyncOperationHandlerTest {
         assertThat(first.status()).isEqualTo(202);
         var second = send(handler, "POST", "/api" + OPERATIONS + "Add/invoke-async", fullRequest(1, 1), null);
         assertThat(second.status()).isEqualTo(503);
+        assertThat(second.header("Retry-After")).contains("60");
         assertThat(new String(second.bodyBytes(), StandardCharsets.UTF_8)).contains("asynchronous");
         release.countDown();
         awaitFinished(handler, location(first), null);
@@ -302,5 +303,48 @@ class AsyncOperationHandlerTest {
         store.full = true;
         assertThat(send(other, "POST", "/api" + OPERATIONS + "Add/invoke-async", fullRequest(1, 1), null).status())
                 .isEqualTo(503);
+    }
+
+    @Test
+    void clientTimeoutsOverTheMaximumAre400() {
+        var handler = handler(AsyncOperations.builder().clock(clock).defaultTimeout(Duration.ofSeconds(5))
+                .maxTimeout(Duration.ofSeconds(9)).build());
+        var tooLong = send(handler, "POST", "/api" + OPERATIONS + "Add/invoke-async", fullRequest(1, 1), null);
+        assertThat(tooLong.status()).isEqualTo(400);
+        assertThat(new String(tooLong.bodyBytes(), StandardCharsets.UTF_8)).contains("clientTimeoutDuration");
+        // the synchronous invoke does not enforce the timeout and therefore does not limit it
+        assertThat(send(handler, "POST", "/api" + OPERATIONS + "Add/invoke", fullRequest(1, 1), null).status())
+                .isEqualTo(200);
+    }
+
+    @Test
+    void handlesOfOneEndpointAreNotVisibleFromAnotherOneSharingTheStore() throws Exception {
+        var store = new MapStore();
+        var settings = AsyncOperations.builder().clock(clock).store(store).build();
+        var provider = new MemoryProviders.Full("urn:test:", this::add, TestSubmodels.operations());
+        var one = new AasEndpointHandler(AasEndpoint.builder("/one/{tenant}").submodels(provider)
+                .asyncOperations(settings).build(), new ErrorResponses(Clock.systemUTC(), () -> "corr"));
+        var two = new AasEndpointHandler(AasEndpoint.builder("/two").submodels(provider)
+                .asyncOperations(settings).build(), new ErrorResponses(Clock.systemUTC(), () -> "corr"));
+
+        var started = send(one, "POST", "/one/a" + OPERATIONS + "Add/invoke-async", fullRequest(1, 2), null);
+        var redirect = awaitFinished(one, location(started), null);
+        assertThat(store.executions.values().iterator().next().endpoint()).isEqualTo("/one/a");
+        var handle = location(started).substring(location(started).lastIndexOf('/') + 1);
+        assertThat(send(two, "GET", "/two" + OPERATIONS + "Add/operation-status/" + handle, null, null).status())
+                .isEqualTo(404);
+        assertThat(send(one, "GET", "/one/b" + OPERATIONS + "Add/operation-status/" + handle, null, null).status())
+                .isEqualTo(404);
+        assertThat(send(one, "GET", location(redirect), null, null).status()).isEqualTo(200);
+    }
+
+    @Test
+    void aClosedHandlerStartsNoMoreExecutions() {
+        var handler = handler();
+        handler.close();
+        var refused = send(handler, "POST", "/api" + OPERATIONS + "Add/invoke-async", fullRequest(1, 1), null);
+        assertThat(refused.status()).isEqualTo(503);
+        assertThat(send(handler, "POST", "/api" + OPERATIONS + "Add/invoke", fullRequest(1, 1), null).status())
+                .isEqualTo(200);
     }
 }

@@ -25,7 +25,9 @@ import java.util.Optional;
  *   <li>Exceptions of the store are answered with 500 (with a correlation id), like exceptions of providers.</li>
  * </ul>
  *
- * <p>The SDK checks the owner binding of {@link #find}'s result itself; handle ids are random UUIDs.
+ * <p>The SDK checks the owner binding of {@link #find}'s result itself (endpoint, operation, principal, see
+ * {@link AsyncExecution}); handle ids are random UUIDs. A store may be shared by several endpoints: the endpoint
+ * binding keeps their handles apart, and the capacity ({@code maxExecutions}) counts their executions together.
  */
 public interface AsyncExecutionStore {
 

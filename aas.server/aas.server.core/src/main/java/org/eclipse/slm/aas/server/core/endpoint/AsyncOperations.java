@@ -21,6 +21,9 @@ import java.util.concurrent.Executors;
  *   <li>{@link #defaultTimeout()}: for requests without {@code clientTimeoutDuration} (V3.1 and later require it;
  *   the SDK accepts its absence in every version); default 1 hour. When the timeout expires the call is
  *   interrupted and ends in {@code Timeout}.</li>
+ *   <li>{@link #maxTimeout()}: the largest {@code clientTimeoutDuration} a client may ask for; a larger one is
+ *   answered 400; default 24 hours. It bounds how long a call can occupy a thread and a place in the store. Not
+ *   less than {@link #defaultTimeout()}.</li>
  *   <li>{@link #resultTtl()}: how long a finished execution can be queried; afterwards status and result answer
  *   404; default 10 minutes.</li>
  *   <li>{@link #maxOperations()}: how many executions (running or finished and not yet expired) the endpoint keeps;
@@ -29,11 +32,22 @@ import java.util.concurrent.Executors;
  *   <li>{@link #store()}: where the executions are kept; default a new {@link InMemoryAsyncExecutionStore} per
  *   endpoint.</li>
  * </ul>
+ *
+ * <p>The timeouts run on one daemon timer thread per endpoint handler, which {@code AasEndpointHandler.close()}
+ * stops (the Spring adapter closes its handlers with the application context); a finished call cancels its timeout
+ * at once.
+ *
+ * <p><b>Calls run detached from the request.</b> The executor's thread has none of the request thread's bound
+ * context: no Spring {@code SecurityContextHolder}, {@code RequestContextHolder}, MDC or transaction. A provider uses
+ * the {@code RequestContext} it is passed (principal, bearer token, path variables) instead. The bearer token is the
+ * one of the {@code invoke-async} request and may expire while the call runs; long calls that call other services
+ * need their own credentials (e.g. a client credentials grant).
  */
 public final class AsyncOperations {
 
     private final Executor executor;
     private final Duration defaultTimeout;
+    private final Duration maxTimeout;
     private final Duration resultTtl;
     private final int maxOperations;
     private final Clock clock;
@@ -42,6 +56,7 @@ public final class AsyncOperations {
     private AsyncOperations(Builder builder) {
         this.executor = builder.executor != null ? builder.executor : Executors.newVirtualThreadPerTaskExecutor();
         this.defaultTimeout = builder.defaultTimeout;
+        this.maxTimeout = builder.maxTimeout;
         this.resultTtl = builder.resultTtl;
         this.maxOperations = builder.maxOperations;
         this.clock = builder.clock;
@@ -49,8 +64,8 @@ public final class AsyncOperations {
     }
 
     /**
-     * The defaults: virtual threads, 1 hour timeout, 10 minutes result TTL, 1000 executions, in memory per
-     * endpoint.
+     * The defaults: virtual threads, 1 hour default and 24 hours maximum timeout, 10 minutes result TTL, 1000
+     * executions, in memory per endpoint.
      */
     public static AsyncOperations defaults() {
         return builder().build();
@@ -66,6 +81,11 @@ public final class AsyncOperations {
 
     public Duration defaultTimeout() {
         return defaultTimeout;
+    }
+
+    /** The largest {@code clientTimeoutDuration} of an asynchronous call; a larger one is answered 400. */
+    public Duration maxTimeout() {
+        return maxTimeout;
     }
 
     public Duration resultTtl() {
@@ -90,7 +110,7 @@ public final class AsyncOperations {
 
     @Override
     public String toString() {
-        return "AsyncOperations{defaultTimeout=" + defaultTimeout + ", resultTtl=" + resultTtl + ", maxOperations="
+        return "AsyncOperations{defaultTimeout=" + defaultTimeout + ", maxTimeout=" + maxTimeout + ", resultTtl=" + resultTtl + ", maxOperations="
                 + maxOperations + ", store=" + (store != null ? store : "in memory per endpoint") + "}";
     }
 
@@ -99,6 +119,7 @@ public final class AsyncOperations {
 
         private Executor executor;
         private Duration defaultTimeout = Duration.ofHours(1);
+        private Duration maxTimeout = Duration.ofHours(24);
         private Duration resultTtl = Duration.ofMinutes(10);
         private int maxOperations = 1000;
         private Clock clock = Clock.systemUTC();
@@ -115,6 +136,15 @@ public final class AsyncOperations {
 
         public Builder defaultTimeout(Duration defaultTimeout) {
             this.defaultTimeout = positive(defaultTimeout, "defaultTimeout");
+            return this;
+        }
+
+        /**
+         * The largest {@code clientTimeoutDuration} a client may ask for; default 24 hours. A larger one is
+         * answered 400 and not started.
+         */
+        public Builder maxTimeout(Duration maxTimeout) {
+            this.maxTimeout = positive(maxTimeout, "maxTimeout");
             return this;
         }
 
@@ -147,7 +177,12 @@ public final class AsyncOperations {
             return this;
         }
 
+        /** @throws IllegalArgumentException if {@code defaultTimeout} is larger than {@code maxTimeout} */
         public AsyncOperations build() {
+            if (defaultTimeout.compareTo(maxTimeout) > 0) {
+                throw new IllegalArgumentException("defaultTimeout (" + defaultTimeout + ") must not exceed maxTimeout ("
+                        + maxTimeout + ")");
+            }
             return new AsyncOperations(this);
         }
 
