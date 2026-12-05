@@ -12,6 +12,10 @@ Java SDK for working with Asset Administration Shell (AAS).
   - `aas.clients.submodel-repository`, `aas.clients.shell-repository`;
   - `aas.clients.submodel-registry`, `aas.clients.shell-registry`, `aas.clients.discovery`;
   - `aas.clients.aasx-file`, `aas.clients.concept-description-repository`.
+- `aas.server/` – Server modules that publish an application's data over the AAS HTTP API, with the parent POM `aas.server.parent`:
+  - `aas.server.core` – providers, endpoints and request handling, without a web framework;
+  - `aas.server.spring` – Spring MVC adapter, auto-configuration, OpenAPI groups (springdoc);
+  - `aas.server.remote` – submodels of other servers through the registries, and registry synchronization.
 - `aas.test` – Testcontainers for Eclipse BaSyx, used by the tests.
 - `aas.bom` – BOM for `aas.core`, the clients, the server modules and `aas.model`, and the Feign, HttpClient 5 and AAS4J versions they need.
 
@@ -49,6 +53,30 @@ Submodel submodel = repository.getSubmodel("https://example.com/ids/sm/4711");
 
 - [Clients guide](docs/clients/README.md): modules, Spring factories and properties, profiles, API versions, ValueOnly, attachments, asynchronous requests, BaSyx notes.
 - [Migration from `aas.clients`](docs/clients/MIGRATION.md): the old `aas.clients` module was removed in 1.1.0.
+
+## Server
+
+Add `aas.server.spring` (with the BOM as above), implement a provider per kind of submodel and define an endpoint bean:
+
+```java
+@Component
+class DeviceInfoProvider extends TypedSubmodelProvider<UUID> {
+    DeviceInfoProvider() { super("DeviceInfo-"); }
+    protected Optional<UUID> parseKey(String rest) { … }
+    protected String formatKey(UUID key) { return key.toString(); }
+    protected Optional<Submodel> generate(UUID resourceId, RequestContext ctx) { … }
+}
+
+@Bean
+AasEndpoint resources(ResourceShellProvider shells, DeviceInfoProvider deviceInfo) {
+    return AasEndpoint.builder("/resources").shells(shells).submodels(deviceInfo).build();
+}
+```
+
+The endpoint serves `/resources/shells`, `/resources/submodels` (elements, `$value`, `$metadata`, `$path`, paging, …), `/resources/description` and `/resources/serialization`.
+
+- [Server guide](docs/server/README.md): providers, endpoints, capabilities, async operations, Spring properties, OpenAPI, remote submodels, registry synchronization, forwarded headers and limits.
+- [Migration from `aas.repositories`](docs/server/MIGRATION.md): the old module was removed in 1.1.0; [agent instructions](docs/server/MIGRATION-AGENT.md) for automated migrations.
 
 ## Build
 

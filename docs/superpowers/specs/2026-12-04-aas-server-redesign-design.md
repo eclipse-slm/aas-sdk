@@ -1,7 +1,7 @@
 # AAS Server Redesign — Design
 
 **Date:** 2026-12-04
-**Status:** Approved design; phases 1 – 5 implemented (phase 1: `aas.core`, `aas.bom`, final list in §2.1; phases 2 – 4: `aas.server.core`, `aas.server.spring`, notes in §3.2 – §3.7 and §5; phase 5: `aas.server.remote`, decisions in §3.5 and §3.8)
+**Status:** Approved design; phases 1 – 6 implemented (phase 1: `aas.core`, `aas.bom`, final list in §2.1; phases 2 – 4: `aas.server.core`, `aas.server.spring`, notes in §3.2 – §3.7 and §5; phase 5: `aas.server.remote`, decisions in §3.5 and §3.8; phase 6: OpenAPI groups, removal of `aas.repositories`, decisions in §3.7 and §3.9)
 
 ## 1. Goal
 
@@ -322,6 +322,11 @@ AasEndpoint.builder("/services/offerings/{offeringId}/versions")
 - **OpenAPI.** If springdoc is present, there is one group per endpoint with the paths, parameters and schemas actually served:
   - endpoints of missing capabilities are left out;
   - base-path variables are documented as path parameters.
+  Phase 6 decisions:
+  - **Catalog in the core.** `ServedOperations.of(endpoint)` (public, `org.eclipse.slm.aas.server.core.endpoint`) lists every served operation (`ServedOperation`: method, path template below the base path, API, path and query parameters, request and response payload, response media types, statuses). It enumerates the path templates and asks the router (`RouteParser.of(endpoint)`, the same `Route.disposition` as request handling) which methods it serves, and takes the allowed `level`/`extent` from `ModifierRules.allowed`, so documentation and routing cannot drift apart; a test sends every listed operation through `AasEndpointHandler` and expects neither 405 nor 501. Thumbnail `GET` is listed only with a `ThumbnailProvider`. Statuses: 400, 401, 403, 500 always; 404 for addressed resources, `/aas` and `/serialization`; 409 for creating `POST`s and `DELETE` of a submodel reference; 413 with a body; 503 for `invoke-async`; 201/204 for `PUT` as in §3.3.
+  - **springdoc** 3.2.1 (Spring Boot 4) is an optional dependency of `aas.server.spring` (`springdoc-openapi-starter-common`). `AasOpenApi` maps the catalog onto swagger models: `group(endpoint)` is a `GroupedOpenApi` named `aas` plus the base path segments without braces (`aas-resources-resourceId`), whose customizer replaces springdoc's paths with the endpoint's (a method filter that matches nothing keeps the application's controllers out); `customizer(endpoint)` adds an endpoint to any document. Base-path variables are required string path parameters, ids `format: byte` with a Base64URL description, repeatable query parameters arrays with `explode`. Operation ids are method plus path words (`getResourcesSubmodelsSubmodelIdentifierValue`), tags the API names of the specification.
+  - **Schemas.** The paging envelopes (`GetSubmodelsResult`, …), `Result`, `Message`, `PagingMetadata`, `BaseOperationResult` and `ServiceDescription` are described completely; the metamodel types (`Submodel`, `SubmodelElement`, `SubmodelValue`, …) are named object schemas whose description and `externalDocs` point to the specification, instead of a copy of the IDTA JSON schema (thousands of lines per version, to be kept in sync with AAS4J). Names follow the specification's OpenAPI files, so a later full schema can replace them without changing references.
+  - **Registration.** `AasOpenApiAutoConfiguration` (servlet web application, springdoc's `GroupedOpenApi` on the class path, `aas.server.openapi.enabled`, default `true`; ordered before springdoc's `MultipleOpenApiSupportConfiguration`) registers the groups through an `ImportBeanDefinitionRegistrar` as bean definitions `aasOpenApiGroup.<endpoint bean name>`, with instance suppliers that build the group from the endpoint bean. springdoc decides while reading the configuration whether there are groups (`@ConditionalOnBean(GroupedOpenApi)`), so groups created later (e.g. by a `BeanFactoryPostProcessor` or at runtime) would leave `/v3/api-docs/{group}` unserved when the application defines none. Consequence: endpoint beans must be defined by the application's configuration or an auto-configuration ordered before this one. The default document `/v3/api-docs` and the application's own groups are unchanged; the AAS paths are not added to the default document (springdoc does not see router-function routes without annotations).
 
 ### 3.8 Remote and registry (`aas.server.remote`)
 
@@ -369,7 +374,7 @@ Phase 5 decisions:
 |---|---|
 | `SubmodelServiceFactory` + `AbstractSubmodelService` | `TypedSubmodelProvider` / `SubmodelProvider` |
 | `SubmodelRepositoryFactory` + `AbstractSubmodelRepository` | `AasEndpoint` with several submodel providers |
-| `AasFactory` + `AbstractAasService` | `ShellProvider` + `AasEndpoint.aasServiceForm(true)` |
+| `AasFactory` + `AbstractAasService` | `ShellProvider` + `AasEndpoint.Builder.aasService(String | Function<RequestContext, String>)`, with `shellRepository(false)` for the AAS Service alone (phase 3) |
 | `AasRepository`, `AbstractAasRepository` | `ShellProvider` (+ `WritableShellProvider`) |
 | `*HTTPApi`, `*HTTPApiController` | removed; routes come from the adapter |
 | `PathInspector` | `AasEndpoint.shellUrl/submodelUrl` |
@@ -379,6 +384,8 @@ Phase 5 decisions:
 | `AasHttpConfiguration`, `String2Base64UrlEncodedIdentifier`, `SubmodelRepositoryRestControllerExceptionHandler` | removed |
 
 The `aas.model` types that only `aas.repositories` uses are deleted in the last phase.
+
+Phase 6: deleted `aas.repositories` and, of `aas.model`, the types it alone used: `shared.GenericPagedResult`, `shared.PagedResult`, `shared.PagedResultPagingMetadata` (used only by the next three), `submodelregistry.respones.GetSubmodelDescriptorsResult`, `submodelrepository.exceptions.SubmodelNotFoundException` and `submodelrepository.responses.SubmodelQueryResult`. Kept: `IDTASubmodelTemplates`, `SubmodelUtils` (moved, same members, now a final class), `shellrepository.exceptions.ShellNotFoundException` (used by Eclipse SLM) and `submodelregistry.exceptions.SubmodelDescriptorNotFoundException` (used by nobody in the SDK, but not by `aas.repositories` either). `aas.model` no longer depends on `spring-context`, `jakarta.validation-api` and `swagger-annotations`; the root POM drops `basyx.version`, `swagger.version` and the `swagger-annotations` management. The BOM no longer manages `aas.repositories`; its consumer test asserts that. Migration: `docs/server/MIGRATION.md` and `docs/server/MIGRATION-AGENT.md`.
 
 ## 4. Testing
 
@@ -410,7 +417,7 @@ Every phase is planned, implemented with reviews, merged into `main` with `--no-
 | 3 | Shells and concept descriptions, read access: AAS Repository with superpaths, `submodelIdsOf`, `TypedShellProvider`, AAS Service form, Concept Description Repository, `/serialization` with shells and concept descriptions (JSON; XML and AASX moved to phase 4). `RouteParser.isApiRoot` knows `shells`, `aas` and `concept-descriptions`, so that the overlap detection of `AasEndpoint` covers e.g. `/api` vs `/api/shells`. Decisions in §3.3. |
 | 4 | Optional capabilities: writing, operations (sync and SDK-provided async), attachments, thumbnails, `/serialization` as XML and AASX, SSP-001 in `/description`. Decisions in §3.3. |
 | 5 | `aas.server.remote`: `RemoteSubmodelProvider`, `RegistrySynchronizer`, the Spring lifecycle of the synchronizers, registry updates after writes through the endpoints (core SPI `AasChangeListener`); `X-Forwarded-Prefix` verified. Decisions in §3.5 and §3.8. |
-| 6 | OpenAPI groups. Move `SubmodelUtils` to `aas.model`, delete `aas.repositories` and the `aas.model` types only it used. Docs: `docs/server/README.md`, `docs/server/MIGRATION.md` (with the SLM mapping of §3.9 and the URL changes), `docs/server/MIGRATION-AGENT.md`, root README. |
+| 6 | OpenAPI groups. Move `SubmodelUtils` to `aas.model`, delete `aas.repositories` and the `aas.model` types only it used. Docs: `docs/server/README.md`, `docs/server/MIGRATION.md` (with the SLM mapping of §3.9 and the URL changes), `docs/server/MIGRATION-AGENT.md`, root README. **Done** (`docs/superpowers/plans/2026-12-05-server-phase6-finish.md`); decisions in §3.7 and §3.9. |
 
 **URL changes for SLM:**
 
