@@ -26,7 +26,8 @@ import java.time.Instant;
  * {@code t-<user>}. Three writable endpoints ({@code /w30/{tenant}}, {@code /w31}, {@code /w32}) with in-memory
  * providers of every capability ({@link MemorySubmodelProvider}, {@link MemoryShellProvider},
  * {@link MemoryConceptDescriptionProvider}), one set per endpoint, and the AAS Service form for
- * {@link MemoryShellProvider#WRITABLE_SHELL_ID}.
+ * {@link MemoryShellProvider#WRITABLE_SHELL_ID}. A mixed endpoint ({@code /mixed}) with the fixture providers
+ * and in-memory providers side by side.
  */
 @SpringBootApplication
 public class TestApplication {
@@ -99,6 +100,18 @@ public class TestApplication {
         return AasEndpoint.builder("/resources/{resourceId}").apiVersion(ApiVersion.V3_2)
                 .shells(new ResourceShellProvider()).shellRepository(false)
                 .aasService(ctx -> "Resource_" + ctx.pathVariable("resourceId")).submodels(provider).build();
+    }
+
+    /**
+     * A mixed endpoint: the read-only fixture providers first, then an in-memory provider of every capability, which
+     * handles all other ids. It announces the Full profiles; writes of the fixture resources answer 501.
+     */
+    @Bean
+    AasEndpoint mixedEndpoint(FixtureProvider provider, FixtureShellProvider shells,
+                              FixtureConceptDescriptionProvider conceptDescriptions) {
+        return AasEndpoint.builder("/mixed").apiVersion(ApiVersion.V3_2)
+                .shells(shells, new MemoryShellProvider()).submodels(provider, new MemorySubmodelProvider())
+                .conceptDescriptions(conceptDescriptions, new MemoryConceptDescriptionProvider()).build();
     }
 
     @Bean
