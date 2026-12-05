@@ -1,5 +1,12 @@
 package org.eclipse.slm.aas.server.core.endpoint;
 
+import org.eclipse.digitaltwin.aas4j.v3.model.AssetKind;
+import org.eclipse.digitaltwin.aas4j.v3.model.KeyTypes;
+import org.eclipse.digitaltwin.aas4j.v3.model.ReferenceTypes;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultAssetAdministrationShell;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultAssetInformation;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultKey;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultReference;
 import org.eclipse.slm.aas.core.id.IdEncoder;
 import org.eclipse.slm.aas.core.version.ApiVersion;
 import org.eclipse.slm.aas.server.core.endpoint.ServedOperation.Api;
@@ -198,8 +205,36 @@ class ServedOperationsTest {
     }
 
     @Test
-    void theHandlerAnswersEveryServedOperationWithoutRefusingTheMethod() {
-        var endpoint = full(ApiVersion.V3_2);
+    void withoutSubmodelProvidersTheSuperpathsAreLeftOutAndTheHandlerAnswersThem404() {
+        var shell = new DefaultAssetAdministrationShell.Builder().id("urn:aas:1")
+                .assetInformation(new DefaultAssetInformation.Builder().assetKind(AssetKind.INSTANCE).build())
+                .submodels(new DefaultReference.Builder().type(ReferenceTypes.MODEL_REFERENCE)
+                        .keys(new DefaultKey.Builder().type(KeyTypes.SUBMODEL).value("urn:sm:1").build()).build())
+                .build();
+        var endpoint = AasEndpoint.builder("/api").shells(new MemoryProviders.Shells("urn:aas:", shell))
+                .aasService("urn:aas:1").build();
+
+        assertThat(names(endpoint)).noneMatch(name -> name.contains("/submodels"))
+                .contains("GET /shells/{aasIdentifier}/submodel-refs", "POST /shells/{aasIdentifier}/submodel-refs",
+                        "DELETE /shells/{aasIdentifier}/submodel-refs/{submodelIdentifier}", "GET /aas/submodel-refs",
+                        "POST /aas/submodel-refs", "DELETE /aas/submodel-refs/{submodelIdentifier}");
+        var handler = AasEndpointHandler.of(endpoint);
+        try {
+            var id = IdEncoder.encode("urn:sm:1");
+            for (var path : List.of("/api/shells/" + IdEncoder.encode("urn:aas:1") + "/submodels/" + id,
+                    "/api/aas/submodels/" + id, "/api/aas/submodels/" + id + "/submodel-elements/P/$value")) {
+                assertThat(handler.handle(AasRequest.builder().method("GET").rawPath(path).build()).status())
+                        .as(path).isEqualTo(404);
+            }
+        } finally {
+            handler.close();
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ApiVersion.class, names = {"V3_0", "V3_1", "V3_2"})
+    void theHandlerAnswersEveryServedOperationWithoutRefusingTheMethod(ApiVersion version) {
+        var endpoint = full(version);
         var handler = AasEndpointHandler.of(endpoint);
         try {
             for (var operation : ServedOperations.of(endpoint)) {

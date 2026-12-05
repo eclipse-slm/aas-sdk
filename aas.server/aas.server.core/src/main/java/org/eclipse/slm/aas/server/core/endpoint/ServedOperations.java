@@ -27,7 +27,9 @@ import java.util.regex.Pattern;
  * Operations the endpoint answers with 501 whatever the request ({@code $signed}, {@code $history},
  * {@code $recent-changes}, {@code /query/…}, writes without a capable provider, the thumbnail without a
  * {@code ThumbnailProvider}) are left out; so are {@code HEAD} (answered wherever {@code GET} is) and the
- * {@code invoke-asnyc} alias of the V3.0 and V3.1 AAS Service.
+ * {@code invoke-asnyc} alias of the V3.0 and V3.1 AAS Service. Without submodel providers the submodel superpaths
+ * ({@code /shells/{aasIdentifier}/submodels/{submodelIdentifier}/…}, {@code /aas/submodels/…}), which then always
+ * answer 404, are left out too; the {@code submodel-refs} of the shells stay.
  */
 public final class ServedOperations {
 
@@ -48,7 +50,7 @@ public final class ServedOperations {
         var parser = RouteParser.of(endpoint);
         var capabilities = Capabilities.of(endpoint);
         var operations = new ArrayList<ServedOperation>();
-        for (var path : paths()) {
+        for (var path : paths(!endpoint.submodelProviders().isEmpty())) {
             var route = parser.shape(segments(path)).orElse(null);
             if (route == null) {
                 continue;
@@ -64,12 +66,17 @@ public final class ServedOperations {
         return List.copyOf(operations);
     }
 
-    /** Every path template of the APIs, including those of other versions and of APIs the endpoint lacks. */
-    private static List<String> paths() {
+    /**
+     * Every path template of the APIs, including those of other versions and of APIs the endpoint lacks; the
+     * superpaths of submodels only if the endpoint has submodel providers (without one, the handler answers them 404).
+     */
+    private static List<String> paths(boolean superpaths) {
         var paths = new ArrayList<String>(List.of("/description", "/serialization", "/shells", "/shells/$reference"));
         for (var shell : List.of("/shells/{aasIdentifier}", "/aas")) {
             SHELL_SUFFIXES.forEach(suffix -> paths.add(shell + suffix));
-            paths.addAll(submodelPaths(shell + "/submodels/{submodelIdentifier}"));
+            if (superpaths) {
+                paths.addAll(submodelPaths(shell + "/submodels/{submodelIdentifier}"));
+            }
         }
         REPRESENTATIONS.forEach(representation -> paths.add("/submodels" + representation));
         paths.addAll(submodelPaths("/submodels/{submodelIdentifier}"));
