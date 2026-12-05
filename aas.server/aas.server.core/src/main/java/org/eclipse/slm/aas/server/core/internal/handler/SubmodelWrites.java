@@ -8,6 +8,7 @@ import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElementList;
 import org.eclipse.slm.aas.core.valueonly.ValueOnlyMapper;
 import org.eclipse.slm.aas.core.valueonly.ValueOnlyMappingException;
 import org.eclipse.slm.aas.core.version.ApiVersion;
+import org.eclipse.slm.aas.server.core.endpoint.AasChangeEvent;
 import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
 import org.eclipse.slm.aas.server.core.error.BadRequestException;
 import org.eclipse.slm.aas.server.core.error.ConflictException;
@@ -56,13 +57,17 @@ public final class SubmodelWrites {
         this.valueOnly = ValueOnlyMapper.forVersion(endpoint.apiVersion());
     }
 
-    public AasResponse write(Route route, String method, AasRequest request, RequestContext ctx) {
+    /**
+     * Serves the write and records the changes of submodels (not of elements) in {@code changes} once the provider
+     * succeeded.
+     */
+    public AasResponse write(Route route, String method, AasRequest request, RequestContext ctx, Changes changes) {
         return switch (route.kind()) {
-            case SUBMODELS -> createSubmodel(request, ctx);
+            case SUBMODELS -> createSubmodel(request, ctx, changes);
             case SUBMODEL -> switch (method) {
-                case "PUT" -> putSubmodel(route, request, ctx);
-                case "PATCH" -> patchSubmodel(route, request, ctx);
-                case "DELETE" -> deleteSubmodel(route, ctx);
+                case "PUT" -> putSubmodel(route, request, ctx, changes);
+                case "PATCH" -> patchSubmodel(route, request, ctx, changes);
+                case "DELETE" -> deleteSubmodel(route, ctx, changes);
                 default -> throw unexpected(route, method);
             };
             case ELEMENTS -> createElement(route, null, request, ctx);
@@ -92,7 +97,7 @@ public final class SubmodelWrites {
         return writable;
     }
 
-    private AasResponse createSubmodel(AasRequest request, RequestContext ctx) {
+    private AasResponse createSubmodel(AasRequest request, RequestContext ctx, Changes changes) {
         var submodel = RequestBodies.json(request, Submodel.class, "Submodel");
         var id = requireId(submodel.getId());
         var provider = resolver.providerFor(id).orElseThrow(() -> new BadRequestException(
@@ -106,22 +111,25 @@ public final class SubmodelWrites {
             throw new ConflictException("Submodel '" + id + "' already exists");
         }
         var created = writable.createSubmodel(submodel, ctx);
+        changes.submodel(AasChangeEvent.Type.SUBMODEL_CREATED, id);
         return AasResponse.builder(201).header(AasResponse.CONTENT_TYPE, AasResponse.APPLICATION_JSON)
                 .header("Location", endpoint.submodelUrl(ctx, id))
                 .body(json.write(created == null ? submodel : created, Submodel.class)).build();
     }
 
-    private AasResponse putSubmodel(Route route, AasRequest request, RequestContext ctx) {
+    private AasResponse putSubmodel(Route route, AasRequest request, RequestContext ctx, Changes changes) {
         var id = route.submodelId();
         var provider = writable(id);
         var submodel = RequestBodies.json(request, Submodel.class, "Submodel");
         requireSameId(id, submodel.getId());
         IdShortRules.requireStrict(submodel);
-        return put(route, provider.putSubmodel(id, submodel, ctx), json.write(submodel, Submodel.class), request,
-                ctx);
+        var result = provider.putSubmodel(id, submodel, ctx);
+        changes.submodel(result == PutResult.CREATED ? AasChangeEvent.Type.SUBMODEL_CREATED
+                : AasChangeEvent.Type.SUBMODEL_UPDATED, id);
+        return put(route, result, json.write(submodel, Submodel.class), request, ctx);
     }
 
-    private AasResponse patchSubmodel(Route route, AasRequest request, RequestContext ctx) {
+    private AasResponse patchSubmodel(Route route, AasRequest request, RequestContext ctx, Changes changes) {
         var id = route.submodelId();
         var provider = writable(id);
         var current = provider.getSubmodel(id, ctx).orElseThrow(() -> submodelNotFound(id));
@@ -163,14 +171,16 @@ public final class SubmodelWrites {
         };
         IdShortRules.requireStrict(patched);
         provider.putSubmodel(id, patched, ctx);
+        changes.submodel(AasChangeEvent.Type.SUBMODEL_UPDATED, id);
         return AasResponse.builder(204).build();
     }
 
-    private AasResponse deleteSubmodel(Route route, RequestContext ctx) {
+    private AasResponse deleteSubmodel(Route route, RequestContext ctx, Changes changes) {
         var id = route.submodelId();
         if (!writable(id).deleteSubmodel(id, ctx)) {
             throw submodelNotFound(id);
         }
+        changes.submodel(AasChangeEvent.Type.SUBMODEL_DELETED, id);
         return AasResponse.builder(204).build();
     }
 

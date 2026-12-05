@@ -72,6 +72,7 @@ public final class AasEndpoint {
     private final URI externalBaseUrl;
     private final AsyncOperations asyncOperations;
     private final long maxRequestBodySize;
+    private final List<AasChangeListener> changeListeners;
 
     private AasEndpoint(Builder builder) {
         this.basePath = builder.basePath;
@@ -85,6 +86,7 @@ public final class AasEndpoint {
         this.externalBaseUrl = builder.externalBaseUrl;
         this.asyncOperations = builder.asyncOperations != null ? builder.asyncOperations : AsyncOperations.defaults();
         this.maxRequestBodySize = builder.maxRequestBodySize;
+        this.changeListeners = List.copyOf(builder.changeListeners);
     }
 
     /**
@@ -163,6 +165,11 @@ public final class AasEndpoint {
     /** The largest request body the endpoint reads, in bytes (see {@link Builder#maxRequestBodySize}). */
     public long maxRequestBodySize() {
         return maxRequestBodySize;
+    }
+
+    /** The listeners told about the changes of successful writes, in registration order (see {@link AasChangeListener}). */
+    public List<AasChangeListener> changeListeners() {
+        return changeListeners;
     }
 
     /**
@@ -333,6 +340,7 @@ public final class AasEndpoint {
         private URI externalBaseUrl;
         private AsyncOperations asyncOperations;
         private long maxRequestBodySize = DEFAULT_MAX_REQUEST_BODY_SIZE;
+        private final List<AasChangeListener> changeListeners = new ArrayList<>();
 
         private Builder(BasePath basePath) {
             this.basePath = basePath;
@@ -468,6 +476,23 @@ public final class AasEndpoint {
                 throw new IllegalArgumentException("maxRequestBodySize must be positive, was " + bytes);
             }
             this.maxRequestBodySize = bytes;
+            return this;
+        }
+
+        /**
+         * Adds listeners that are told about the changes of successful writes (shells and submodels created, updated
+         * or deleted, submodel references added or removed); see {@link AasChangeListener} for when and how they are
+         * called. A listener that needs the built endpoint, such as {@code RegistrySynchronizer.changeListener()}, is
+         * registered on the handler instead: {@code AasEndpointHandler.of(endpoint, listeners)}, which the Spring
+         * adapter does for every {@code AasChangeListener} bean.
+         */
+        public Builder changeListeners(AasChangeListener... listeners) {
+            return changeListeners(List.of(listeners));
+        }
+
+        /** Adds listeners, see {@link #changeListeners(AasChangeListener...)}. */
+        public Builder changeListeners(List<? extends AasChangeListener> listeners) {
+            listeners.forEach(l -> changeListeners.add(Objects.requireNonNull(l, "listener")));
             return this;
         }
 

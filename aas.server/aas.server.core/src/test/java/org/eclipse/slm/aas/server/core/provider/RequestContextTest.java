@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 
 import java.net.URI;
 import java.security.Principal;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -28,6 +29,26 @@ class RequestContextTest {
         assertThat(minimal.pathVariables()).isEmpty();
         assertThat(minimal.principal()).isEmpty();
         assertThat(minimal.bearerToken()).isEmpty();
+        assertThat(minimal.servicePath()).isEmpty();
+        assertThat(minimal.serviceUrl()).isEqualTo("http://localhost");
+        assertThat(minimal.headers()).isEmpty();
+    }
+
+    @Test
+    void carriesTheServicePathAndTheRequestHeaders() {
+        var ctx = RequestContext.builder().apiVersion(ApiVersion.V3_0).externalBaseUrl(URI.create("https://h/app/"))
+                .servicePath("/api/t1/").headers(Map.of("Accept", List.of("a", "b"))).header("ACCEPT", "c")
+                .header("X-Secret", "s3cr3t").build();
+
+        assertThat(ctx.servicePath()).isEqualTo("/api/t1");
+        assertThat(ctx.serviceUrl()).isEqualTo("https://h/app/api/t1");
+        assertThat(ctx.header("accept")).containsExactly("a", "b", "c");
+        assertThat(ctx.header("X-Missing")).isEmpty();
+        assertThat(ctx.toString()).contains("X-Secret").doesNotContain("s3cr3t");
+        assertThat(ctx).isNotEqualTo(RequestContext.builder().apiVersion(ApiVersion.V3_0)
+                .externalBaseUrl(URI.create("https://h/app/")).servicePath("/api/t1").build());
+        assertThatThrownBy(() -> RequestContext.builder().apiVersion(ApiVersion.V3_0).servicePath("api").build())
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -39,5 +60,14 @@ class RequestContextTest {
         assertThat(RequestContext.of(ApiVersion.V3_2).toString()).contains("apiVersion=" + ApiVersion.V3_2);
         assertThatThrownBy(() -> RequestContext.of(ApiVersion.V3_2).pathVariable("x"))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void leavesOutCookiesAndProxyCredentials() {
+        var ctx = RequestContext.builder().apiVersion(ApiVersion.V3_0).header("cookie", "SESSION=1")
+                .headers(Map.of("Proxy-Authorization", List.of("Basic eA"))).header("Authorization", "Bearer t")
+                .build();
+        assertThat(ctx.headers()).containsOnlyKeys("Authorization");
+        assertThat(ctx.header("Cookie")).isEmpty();
     }
 }

@@ -86,11 +86,41 @@ public final class SubmodelEndpoints {
      *                                  is not one of the supported forms
      */
     public static SubmodelServiceClient forDescriptor(SubmodelDescriptor descriptor, AasClientConfig template) {
+        return forDescriptor(descriptor, template, 0);
+    }
+
+    /**
+     * Like {@link #forDescriptor(SubmodelDescriptor, AasClientConfig)}, but the client refuses response bodies
+     * larger than {@code maxResponseSize} bytes with
+     * {@link org.eclipse.slm.aas.clients.core.error.ResponseTooLargeException} (checked against
+     * {@code Content-Length} and while reading), so that a remote server cannot make the caller read an unbounded
+     * body into memory.
+     *
+     * @param maxResponseSize the largest response body in bytes; 0: unbounded
+     * @throws IllegalArgumentException as above, or if {@code maxResponseSize} is negative
+     */
+    public static SubmodelServiceClient forDescriptor(SubmodelDescriptor descriptor, AasClientConfig template,
+                                                      long maxResponseSize) {
+        return forDescriptor(descriptor, template, maxResponseSize, true);
+    }
+
+    /**
+     * Like {@link #forDescriptor(SubmodelDescriptor, AasClientConfig, long)}; with {@code followRedirects}
+     * {@code false} the client follows no HTTP redirect, and a 3xx answer fails with
+     * {@link org.eclipse.slm.aas.clients.core.error.RedirectException}. A caller that checked the descriptor's host
+     * against an allow-list needs this: a followed redirect would reach a host it never checked (the HTTP client
+     * keeps credentials from other hosts, but not the request itself).
+     *
+     * @param followRedirects whether redirects are followed (as by the other factory methods)
+     * @throws IllegalArgumentException as above
+     */
+    public static SubmodelServiceClient forDescriptor(SubmodelDescriptor descriptor, AasClientConfig template,
+                                                      long maxResponseSize, boolean followRedirects) {
         Objects.requireNonNull(template, "template");
         var endpoint = selectEndpoint(descriptor);
         var fallback = template.apiVersion() != null ? template.apiVersion() : ApiVersion.latest();
         return bind(endpoint.getProtocolInformation().getHref(), template,
-                interfaceVersion(endpoint.get_interface(), fallback));
+                interfaceVersion(endpoint.get_interface(), fallback), maxResponseSize, followRedirects);
     }
 
     /**
@@ -105,7 +135,7 @@ public final class SubmodelEndpoints {
     public static SubmodelServiceClient forUrl(String submodelUrl, ApiVersion apiVersion, AuthRequestInterceptor auth) {
         Objects.requireNonNull(apiVersion, "apiVersion");
         var template = new AasClientConfig("http://placeholder", auth, false, null, null, apiVersion, null);
-        return bind(submodelUrl, template, apiVersion);
+        return bind(submodelUrl, template, apiVersion, 0, true);
     }
 
     /**
@@ -121,10 +151,11 @@ public final class SubmodelEndpoints {
     public static SubmodelServiceClient forUrl(String submodelUrl, AasClientConfig template) {
         Objects.requireNonNull(template, "template");
         return bind(submodelUrl, template,
-                template.apiVersion() != null ? template.apiVersion() : ApiVersion.latest());
+                template.apiVersion() != null ? template.apiVersion() : ApiVersion.latest(), 0, true);
     }
 
-    private static SubmodelServiceClient bind(String submodelUrl, AasClientConfig template, ApiVersion apiVersion) {
+    private static SubmodelServiceClient bind(String submodelUrl, AasClientConfig template, ApiVersion apiVersion,
+                                              long maxResponseSize, boolean followRedirects) {
         Objects.requireNonNull(submodelUrl, "submodelUrl");
         var invalid = "Not a submodel URL: '" + submodelUrl + "'; expected an http(s) URL {root}/submodel,"
                 + " {root}/submodels/{id}, {root}/aas/submodels/{id} or {root}/shells/{id}/submodels/{id}";
@@ -153,7 +184,8 @@ public final class SubmodelEndpoints {
         rootConfig = new AasClientConfig(rootConfig.baseUrl(), rootConfig.auth(),
                 rootConfig.disableSslCertificateValidation(), rootConfig.connectTimeout(), rootConfig.readTimeout(),
                 apiVersion, null);
-        return SubmodelServiceClient.boundTo(rootConfig, matcher.group(2), ActiveProfiles.unrestricted(apiVersion));
+        return SubmodelServiceClient.boundTo(rootConfig, matcher.group(2), ActiveProfiles.unrestricted(apiVersion),
+                maxResponseSize, followRedirects);
     }
 
     private static Endpoint selectEndpoint(SubmodelDescriptor descriptor) {

@@ -18,6 +18,7 @@ class AasServerExceptionTest {
         assertThat(new MethodNotAllowedException("PUT", List.of("GET")).status()).isEqualTo(405);
         assertThat(new ConflictException("m").status()).isEqualTo(409);
         assertThat(new NotImplementedException("m").status()).isEqualTo(501);
+        assertThat(new BadGatewayException("m").status()).isEqualTo(502);
     }
 
     /** A subclass with a status outside the supported set fails when it is created, not when it is answered. */

@@ -1,5 +1,6 @@
 package org.eclipse.slm.aas.server.spring;
 
+import org.eclipse.slm.aas.server.core.endpoint.AasChangeListener;
 import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
 import org.eclipse.slm.aas.server.core.error.BadRequestException;
 import org.eclipse.slm.aas.server.core.handler.AasEndpointHandler;
@@ -42,7 +43,22 @@ public final class AasRouterFunctions {
      *                                  one
      */
     public static RouterFunction<ServerResponse> of(List<AasEndpoint> endpoints) {
+        return of(endpoints, List.of());
+    }
+
+    /**
+     * One route per endpoint, in the given order; every endpoint's handler also tells {@code changeListeners} about
+     * the changes of successful writes (after the endpoint's own listeners, see
+     * {@link AasEndpointHandler#of(AasEndpoint, List)}). A listener that serves one endpoint only tells them apart by
+     * {@code AasChangeEvent.endpoint()}.
+     *
+     * @throws IllegalArgumentException if {@code endpoints} is empty
+     * @throws IllegalStateException    if two endpoints have overlapping base paths, see {@link #of(List)}
+     */
+    public static RouterFunction<ServerResponse> of(List<AasEndpoint> endpoints,
+                                                    List<? extends AasChangeListener> changeListeners) {
         Objects.requireNonNull(endpoints, "endpoints");
+        Objects.requireNonNull(changeListeners, "changeListeners");
         if (endpoints.isEmpty()) {
             throw new IllegalArgumentException("At least one AasEndpoint is required");
         }
@@ -56,7 +72,7 @@ public final class AasRouterFunctions {
                 }
             }
         }
-        var handlers = endpoints.stream().map(AasEndpointHandler::of).toList();
+        var handlers = endpoints.stream().map(endpoint -> AasEndpointHandler.of(endpoint, changeListeners)).toList();
         RouterFunction<ServerResponse> routes = null;
         for (var handler : handlers) {
             var route = of(handler);

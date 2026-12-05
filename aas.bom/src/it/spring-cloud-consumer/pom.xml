@@ -99,6 +99,10 @@
             <artifactId>aas.server.spring</artifactId>
         </dependency>
         <dependency>
+            <groupId>org.eclipse.slm</groupId>
+            <artifactId>aas.server.remote</artifactId>
+        </dependency>
+        <dependency>
             <groupId>io.github.openfeign</groupId>
             <artifactId>feign-core</artifactId>
         </dependency>

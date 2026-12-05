@@ -32,6 +32,7 @@
     <modules>
         <module>aas.server.core</module>
         <module>aas.server.spring</module>
+        <module>aas.server.remote</module>
     </modules>
 
     <!--

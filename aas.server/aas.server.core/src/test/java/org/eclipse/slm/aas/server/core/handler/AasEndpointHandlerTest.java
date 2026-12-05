@@ -460,7 +460,7 @@ class AasEndpointHandlerTest {
         Principal alice = () -> "alice";
         var request = AasRequest.of("GET", "/api/t%C3%BC1/submodels/" + NAMEPLATE)
                 .withBaseUrl(URI.create("https://example.com/app"))
-                .withCaller(alice, "token-1");
+                .withCaller(alice, "token-1").withHeader("X-Test", "one");
 
         assertThat(handler.handle(request).status()).isEqualTo(200);
 
@@ -470,6 +470,9 @@ class AasEndpointHandlerTest {
         assertThat(ctx.principal()).contains(alice);
         assertThat(ctx.bearerToken()).contains("token-1");
         assertThat(ctx.externalBaseUrl()).isEqualTo(URI.create("https://example.com/app"));
+        assertThat(ctx.servicePath()).isEqualTo("/api/t%C3%BC1");
+        assertThat(ctx.serviceUrl()).isEqualTo("https://example.com/app/api/t%C3%BC1");
+        assertThat(ctx.header("x-test")).containsExactly("one");
     }
 
     @Test

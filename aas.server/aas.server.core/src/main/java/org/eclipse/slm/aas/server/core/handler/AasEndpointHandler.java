@@ -1,6 +1,8 @@
 package org.eclipse.slm.aas.server.core.handler;
 
 import org.eclipse.slm.aas.core.valueonly.ValueOnlyMapper;
+import org.eclipse.slm.aas.server.core.endpoint.AasChangeEvent;
+import org.eclipse.slm.aas.server.core.endpoint.AasChangeListener;
 import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
 import org.eclipse.slm.aas.server.core.error.AasServerException;
 import org.eclipse.slm.aas.server.core.error.MethodNotAllowedException;
@@ -17,6 +19,7 @@ import org.eclipse.slm.aas.server.core.internal.handler.ServiceReads;
 import org.eclipse.slm.aas.server.core.internal.handler.ShellReads;
 import org.eclipse.slm.aas.server.core.internal.handler.AsyncExecutions;
 import org.eclipse.slm.aas.server.core.internal.handler.AttachmentWrites;
+import org.eclipse.slm.aas.server.core.internal.handler.Changes;
 import org.eclipse.slm.aas.server.core.internal.handler.ConceptDescriptionWrites;
 import org.eclipse.slm.aas.server.core.internal.handler.OperationCalls;
 import org.eclipse.slm.aas.server.core.internal.handler.Operations;
@@ -37,7 +40,12 @@ import org.eclipse.slm.aas.server.core.internal.routing.SubmodelLister;
 import org.eclipse.slm.aas.server.core.internal.routing.SubmodelReferences;
 import org.eclipse.slm.aas.server.core.internal.routing.SubmodelResolver;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -51,8 +59,13 @@ import java.util.UUID;
  * <p>{@link #close()} stops the timer of asynchronous operation timeouts (a daemon thread, created with the first
  * {@code invoke-async}); afterwards {@code invoke-async} answers 503, everything else still works. The Spring adapter
  * closes its handlers with the application context.
+ *
+ * <p>After a successful write the handler calls the {@link AasChangeListener}s of the endpoint and those given to
+ * {@link #of(AasEndpoint, List)}, see {@link AasChangeListener} for the contract.
  */
 public final class AasEndpointHandler implements AutoCloseable {
+
+    private static final Logger LOG = LoggerFactory.getLogger(AasEndpointHandler.class);
 
     private final AasEndpoint endpoint;
     private final RouteParser parser;
@@ -68,16 +81,35 @@ public final class AasEndpointHandler implements AutoCloseable {
     private final ConceptDescriptionWrites conceptDescriptionWrites;
     private final ServiceReads serviceReads;
     private final ErrorResponses errors;
+    private final List<AasChangeListener> changeListeners;
 
     /** A handler with the system clock and random correlation ids for 500 responses. */
     public static AasEndpointHandler of(AasEndpoint endpoint) {
-        return new AasEndpointHandler(endpoint, new ErrorResponses());
+        return of(endpoint, List.of());
+    }
+
+    /**
+     * A handler that also tells {@code changeListeners} about the changes of successful writes, after the endpoint's
+     * own {@link AasEndpoint#changeListeners()}: for listeners that need the built endpoint, such as the one of a
+     * {@code RegistrySynchronizer}.
+     */
+    public static AasEndpointHandler of(AasEndpoint endpoint, List<? extends AasChangeListener> changeListeners) {
+        return new AasEndpointHandler(endpoint, new ErrorResponses(), changeListeners);
     }
 
     /** For tests (same package): with a fixed clock and correlation ids. */
     AasEndpointHandler(AasEndpoint endpoint, ErrorResponses errors) {
+        this(endpoint, errors, List.of());
+    }
+
+    /** For tests (same package): with a fixed clock and correlation ids, and further change listeners. */
+    AasEndpointHandler(AasEndpoint endpoint, ErrorResponses errors, List<? extends AasChangeListener> listeners) {
         this.endpoint = Objects.requireNonNull(endpoint, "endpoint");
         this.errors = Objects.requireNonNull(errors, "errors");
+        var all = new ArrayList<AasChangeListener>(endpoint.changeListeners());
+        Objects.requireNonNull(listeners, "changeListeners")
+                .forEach(l -> all.add(Objects.requireNonNull(l, "changeListener")));
+        this.changeListeners = List.copyOf(all);
         this.parser = new RouteParser(endpoint.apiVersion(), apis(endpoint));
         this.capabilities = Capabilities.of(endpoint);
         var policy = endpoint.listErrorPolicy();
@@ -175,11 +207,17 @@ public final class AasEndpointHandler implements AutoCloseable {
             var ctx = RequestContext.builder().apiVersion(endpoint.apiVersion())
                     .externalBaseUrl(endpoint.externalBaseUrl().orElse(request.baseUrl()))
                     .pathVariables(match.variables()).principal(request.principal().orElse(null))
-                    .bearerToken(request.bearerToken().orElse(null)).build();
+                    .bearerToken(request.bearerToken().orElse(null)).headers(request.headers())
+                    .servicePath(servicePath(match.variables())).build();
             var method = request.method();
             if (!method.equals("GET") && !method.equals("HEAD")) {
-                return write(route, method, query, RequestBodies.limited(request, endpoint.maxRequestBodySize()),
-                        ctx);
+                var changes = new Changes(endpoint, ctx);
+                var response = write(route, method, query,
+                        RequestBodies.limited(request, endpoint.maxRequestBodySize()), ctx, changes);
+                if (response.status() >= 200 && response.status() < 300) {
+                    notifyListeners(changes.events());
+                }
+                return response;
             }
             return switch (route.kind()) {
                 case DESCRIPTION -> serviceReads.description();
@@ -219,22 +257,25 @@ public final class AasEndpointHandler implements AutoCloseable {
      * 400 first; below the superpaths the shell must exist and reference the submodel (404), as for reads.
      */
     private AasResponse write(Route route, String method, java.util.Map<String, java.util.List<String>> query,
-                              AasRequest request, RequestContext ctx) {
+                              AasRequest request, RequestContext ctx, Changes changes) {
         ModifierRules.parse(route, query, method);
         if (route.kind() == RouteKind.SUBMODEL && method.equals("DELETE")
                 && route.scope() != Route.Scope.REPOSITORY) {
-            return shellWrites.write(route, method, request, ctx);
+            return shellWrites.write(route, method, request, ctx, changes);
         }
         return switch (route.kind()) {
             case SHELLS, SHELL, ASSET_INFORMATION, THUMBNAIL, SUBMODEL_REFS, SUBMODEL_REF ->
-                    shellWrites.write(route, method, request, ctx);
+                    shellWrites.write(route, method, request, ctx, changes);
             case CONCEPT_DESCRIPTIONS, CONCEPT_DESCRIPTION -> conceptDescriptionWrites.write(route, method, request,
                     ctx);
             case SUBMODELS, SUBMODEL, ELEMENTS, ELEMENT -> {
                 if (route.scope() != Route.Scope.REPOSITORY) {
                     shellReads.requireReference(route, ctx);
+                    if (route.kind() == RouteKind.SUBMODEL) {
+                        changes.belowShell(shellReads.shellId(route, ctx));
+                    }
                 }
-                yield submodelWrites.write(route, method, request, ctx);
+                yield submodelWrites.write(route, method, request, ctx, changes);
             }
             case ATTACHMENT -> {
                 if (route.scope() != Route.Scope.REPOSITORY) {
@@ -257,6 +298,28 @@ public final class AasEndpointHandler implements AutoCloseable {
             default -> throw new NotImplementedException(route.describe(method) + " is not implemented by this"
                     + " server");
         };
+    }
+
+    /** The expanded base path of the request, for {@code RequestContext.servicePath()}; empty if it cannot be built. */
+    private String servicePath(java.util.Map<String, String> variables) {
+        try {
+            return endpoint.basePath().expand(variables);
+        } catch (IllegalArgumentException e) {
+            return "";
+        }
+    }
+
+    /** Calls every listener for every event; a failing listener is logged and does not stop the others. */
+    private void notifyListeners(List<AasChangeEvent> events) {
+        for (var event : events) {
+            for (var listener : changeListeners) {
+                try {
+                    listener.onChange(event);
+                } catch (Exception e) {
+                    LOG.warn("The change listener {} failed for {}; the response is not affected", listener, event, e);
+                }
+            }
+        }
     }
 
     /**

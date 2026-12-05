@@ -1,13 +1,21 @@
 package org.eclipse.slm.aas.server.spring;
 
+import org.eclipse.slm.aas.core.id.IdEncoder;
+import org.eclipse.slm.aas.server.core.endpoint.AasChangeEvent;
+import org.eclipse.slm.aas.server.core.endpoint.AasChangeListener;
 import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
+import org.springframework.http.converter.HttpMessageConverter;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.servlet.function.RouterFunction;
 import org.springframework.web.servlet.function.RouterFunctions;
+import org.springframework.web.servlet.function.ServerRequest;
 import org.springframework.web.servlet.function.ServerResponse;
+
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -36,6 +44,27 @@ class AasServerAutoConfigurationTest {
                     assertThat(((AasRouterFunctions.HandlerRoutes) router.get()).isClosed()).isFalse();
                 });
         assertThat(((AasRouterFunctions.HandlerRoutes) router.get()).isClosed()).isTrue();
+    }
+
+    @Test
+    void tellsEveryChangeListenerBeanAboutTheWritesOfTheEndpoints() {
+        var events = new java.util.concurrent.CopyOnWriteArrayList<AasChangeEvent>();
+        web.withBean("endpoint", AasEndpoint.class,
+                        () -> AasEndpoint.builder("/api").submodels(new MemorySubmodelProvider()).build())
+                .withBean("listener", AasChangeListener.class, () -> events::add)
+                .run(context -> {
+                    @SuppressWarnings("unchecked")
+                    var router = (RouterFunction<ServerResponse>) context.getBean("aasRouterFunction");
+                    var request = new MockHttpServletRequest("DELETE", "/api/submodels/"
+                            + IdEncoder.encode(MemorySubmodelProvider.WRITABLE_ID));
+                    var serverRequest = ServerRequest.create(request, List.<HttpMessageConverter<?>>of());
+                    router.route(serverRequest).orElseThrow().handle(serverRequest);
+                    assertThat(events).singleElement().satisfies(event -> {
+                        assertThat(event.type()).isEqualTo(AasChangeEvent.Type.SUBMODEL_DELETED);
+                        assertThat(event.submodelId()).contains(MemorySubmodelProvider.WRITABLE_ID);
+                        assertThat(event.endpoint()).isSameAs(context.getBean(AasEndpoint.class));
+                    });
+                });
     }
 
     @Test
