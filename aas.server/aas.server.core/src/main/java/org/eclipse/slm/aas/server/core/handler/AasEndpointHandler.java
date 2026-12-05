@@ -12,6 +12,7 @@ import org.eclipse.slm.aas.server.core.internal.error.ErrorResponses;
 import org.eclipse.slm.aas.server.core.internal.handler.ConceptDescriptionReads;
 import org.eclipse.slm.aas.server.core.internal.handler.PathSegments;
 import org.eclipse.slm.aas.server.core.internal.handler.QueryParameters;
+import org.eclipse.slm.aas.server.core.internal.handler.RequestBodies;
 import org.eclipse.slm.aas.server.core.internal.handler.ServiceReads;
 import org.eclipse.slm.aas.server.core.internal.handler.ShellReads;
 import org.eclipse.slm.aas.server.core.internal.handler.AsyncExecutions;
@@ -44,7 +45,8 @@ import java.util.UUID;
 /**
  * Serves one {@link AasEndpoint} for any adapter: {@link #matches(String)} tells the adapter which requests belong
  * to the endpoint, {@link #handle(AasRequest)} answers them. Never throws: every error becomes a response with a
- * specification {@code Result} body (400, 401, 403, 404, 405, 409, 501, or 500 with a correlation id). Thread-safe.
+ * specification {@code Result} body (400, 401, 403, 404, 405, 409, 413, 501, 503, or 500 with a correlation id).
+ * Thread-safe.
  */
 public final class AasEndpointHandler {
 
@@ -170,7 +172,8 @@ public final class AasEndpointHandler {
                     .bearerToken(request.bearerToken().orElse(null)).build();
             var method = request.method();
             if (!method.equals("GET") && !method.equals("HEAD")) {
-                return write(route, method, query, request, ctx);
+                return write(route, method, query, RequestBodies.limited(request, endpoint.maxRequestBodySize()),
+                        ctx);
             }
             return switch (route.kind()) {
                 case DESCRIPTION -> serviceReads.description();

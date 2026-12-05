@@ -5,11 +5,14 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.eclipse.slm.aas.core.attachment.Attachment;
 import org.eclipse.slm.aas.core.valueonly.ValueOnly;
 import org.eclipse.slm.aas.server.core.error.BadRequestException;
+import org.eclipse.slm.aas.server.core.error.PayloadTooLargeException;
 import org.eclipse.slm.aas.server.core.http.AasRequest;
 import org.eclipse.slm.aas.server.core.http.FormPart;
 import org.eclipse.slm.aas.server.core.internal.json.AasServerJson;
 
+import java.io.FilterInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
@@ -25,7 +28,91 @@ public final class RequestBodies {
     private RequestBodies() {
     }
 
-    /** The whole body; 400 if it cannot be read. */
+    /**
+     * The request with its body limited to {@code maxBytes} ({@code AasEndpoint.maxRequestBodySize()}): reading more
+     * throws {@link PayloadTooLargeException} (413), and so does opening a body whose {@code Content-Length} is
+     * larger, or reading form parts that are together larger. Nothing is read here.
+     */
+    public static AasRequest limited(AasRequest request, long maxBytes) {
+        var body = request.body();
+        var builder = request.toBuilder().body(() -> {
+            var declared = contentLength(request);
+            if (declared > maxBytes) {
+                throw tooLarge(maxBytes);
+            }
+            return new LimitedInputStream(body.open(), maxBytes);
+        }).formParts(null);
+        builder.formPartsSupplier(() -> {
+            var parts = request.formParts().orElse(null);
+            if (parts != null && parts.stream().mapToLong(FormPart::size).sum() > maxBytes) {
+                throw tooLarge(maxBytes);
+            }
+            return parts;
+        });
+        return builder.build();
+    }
+
+    private static long contentLength(AasRequest request) {
+        for (var value : request.header("Content-Length")) {
+            try {
+                return Long.parseLong(value.strip());
+            } catch (NumberFormatException e) {
+                return -1;
+            }
+        }
+        return -1;
+    }
+
+    private static PayloadTooLargeException tooLarge(long maxBytes) {
+        return new PayloadTooLargeException("The request body exceeds the limit of " + maxBytes + " bytes of this"
+                + " endpoint");
+    }
+
+    /** A stream that throws {@link PayloadTooLargeException} once more than {@code max} bytes are read. */
+    private static final class LimitedInputStream extends FilterInputStream {
+
+        private final long max;
+        private long count;
+
+        LimitedInputStream(InputStream in, long max) {
+            super(in);
+            this.max = max;
+        }
+
+        @Override
+        public int read() throws IOException {
+            var b = super.read();
+            if (b >= 0) {
+                count(1);
+            }
+            return b;
+        }
+
+        @Override
+        public int read(byte[] buffer, int offset, int length) throws IOException {
+            var n = super.read(buffer, offset, (int) Math.min(length, max - count + 1));
+            if (n > 0) {
+                count(n);
+            }
+            return n;
+        }
+
+        @Override
+        public long skip(long n) throws IOException {
+            var skipped = super.skip(Math.min(n, max - count + 1));
+            count(skipped);
+            return skipped;
+        }
+
+        private void count(long n) {
+            count += n;
+            if (count > max) {
+                throw tooLarge(max);
+            }
+        }
+    }
+
+    /** The whole body; 400 if it cannot be read, 413 if it exceeds the endpoint's limit. */
     public static byte[] bytes(AasRequest request) {
         try (var in = request.body().open()) {
             return in.readAllBytes();
@@ -116,7 +203,8 @@ public final class RequestBodies {
                 .map(p -> new String(p.content(), StandardCharsets.UTF_8).strip())
                 .filter(name -> !name.isEmpty())
                 .or(file::fileName).orElse(null);
-        return Attachment.of(file.content(), file.contentType().orElse(null), fileName);
+        // a stream over the part: Attachment reads it once, without the copies of content() and Attachment.of(byte[])
+        return Attachment.of(file.inputStream(), file.contentType().orElse(null), fileName);
     }
 
     private static boolean isBlank(byte[] bytes) {

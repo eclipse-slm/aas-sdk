@@ -1,5 +1,9 @@
 package org.eclipse.slm.aas.server.core.http;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.util.Arrays;
 import java.util.Objects;
 import java.util.Optional;
@@ -21,7 +25,7 @@ public final class FormPart {
         this.name = Objects.requireNonNull(name, "name");
         this.fileName = fileName == null || fileName.isBlank() ? null : fileName;
         this.contentType = contentType == null || contentType.isBlank() ? null : contentType.trim();
-        this.content = Objects.requireNonNull(content, "content").clone();
+        this.content = content;
     }
 
     /**
@@ -31,7 +35,23 @@ public final class FormPart {
      * @param content     the bytes; copied
      */
     public static FormPart of(String name, String fileName, String contentType, byte[] content) {
-        return new FormPart(name, fileName, contentType, content);
+        return new FormPart(name, fileName, contentType, Objects.requireNonNull(content, "content").clone());
+    }
+
+    /**
+     * A part whose content is read from a stream, without the extra copy of {@link #of(String, String, String,
+     * byte[])}; for adapters that get the part content as a stream.
+     *
+     * @param content read completely and closed
+     * @throws UncheckedIOException if the stream cannot be read
+     */
+    public static FormPart of(String name, String fileName, String contentType, InputStream content) {
+        Objects.requireNonNull(content, "content");
+        try (content) {
+            return new FormPart(name, fileName, contentType, content.readAllBytes());
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot read the form part '" + name + "'", e);
+        }
     }
 
     public String name() {
@@ -49,6 +69,16 @@ public final class FormPart {
     /** A copy of the content. */
     public byte[] content() {
         return content.clone();
+    }
+
+    /** A new stream over the content, without copying it. */
+    public InputStream inputStream() {
+        return new ByteArrayInputStream(content);
+    }
+
+    /** The number of bytes of the content. */
+    public int size() {
+        return content.length;
     }
 
     @Override

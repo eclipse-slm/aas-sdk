@@ -12,7 +12,8 @@ import java.util.Locale;
 /**
  * A small {@code multipart/form-data} parser (RFC 7578) for adapters that hand the raw body to the core: the
  * boundary comes from the {@code Content-Type}, each part's name, file name ({@code filename*=UTF-8''…} wins over
- * {@code filename}) and content type from its headers. The whole body is in memory, as for every upload of the SDK.
+ * {@code filename}) and content type from its headers. The whole body is in memory, as for every upload of the SDK;
+ * its size is bounded by the endpoint's {@code maxRequestBodySize}, which also bounds the simple byte search.
  *
  * <p><b>Internal:</b> used by the server core; not part of the public API and may change without notice.
  */
@@ -52,13 +53,12 @@ public final class MultipartForm {
             if (next < 0) {
                 throw malformed("part without closing boundary");
             }
-            var content = java.util.Arrays.copyOfRange(body, contentStart, next);
-            parts.add(part(headers, content));
+            parts.add(part(headers, new java.io.ByteArrayInputStream(body, contentStart, next - contentStart)));
             position = next + 2;
         }
     }
 
-    private static FormPart part(String headers, byte[] content) {
+    private static FormPart part(String headers, java.io.InputStream content) {
         String name = null;
         String fileName = null;
         String fileNameStar = null;
