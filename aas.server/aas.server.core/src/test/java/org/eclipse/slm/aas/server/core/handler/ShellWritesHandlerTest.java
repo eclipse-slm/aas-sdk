@@ -98,6 +98,21 @@ class ShellWritesHandlerTest {
     }
 
     @Test
+    void putShellDropsReferencesThatSubmodelProvidersContribute() {
+        // what a client sends back after GET /shells/{id}: the merged references, including the contributed one
+        var body = TestShells.shell(ROBOT_ID, "Robot", NAMEPLATE_ID, "urn:c:sm:1", "urn:test:sm:new");
+        assertThat(send("PUT", ROBOT, json(body, AssetAdministrationShell.class)).status()).isEqualTo(204);
+        assertThat(shells.store.get(ROBOT_ID).getSubmodels()).extracting(r -> References.submodelIdOf(r)
+                .orElseThrow()).containsExactly(NAMEPLATE_ID, "urn:test:sm:new");
+
+        // a reference the shell stores itself stays, even if a submodel provider contributes the same id
+        shells.store.put(ROBOT_ID, TestShells.shell(ROBOT_ID, "Robot", "urn:c:sm:1"));
+        assertThat(send("PUT", ROBOT, json(body, AssetAdministrationShell.class)).status()).isEqualTo(204);
+        assertThat(shells.store.get(ROBOT_ID).getSubmodels()).extracting(r -> References.submodelIdOf(r)
+                .orElseThrow()).containsExactly(NAMEPLATE_ID, "urn:c:sm:1", "urn:test:sm:new");
+    }
+
+    @Test
     void postsPutsAndDeletesShells() {
         var created = send("POST", "/shells", json(TestShells.shell("urn:test:aas:2", "Second"),
                 AssetAdministrationShell.class));

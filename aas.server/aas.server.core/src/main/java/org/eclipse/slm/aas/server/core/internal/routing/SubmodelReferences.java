@@ -81,6 +81,18 @@ public final class SubmodelReferences {
     }
 
     /**
+     * The ids that submodel providers contribute to the shell through {@code submodelIdsOf}, in provider
+     * registration order; a failing provider fails the call.
+     */
+    public Set<String> contributedIds(String shellId, RequestContext ctx) {
+        var ids = new LinkedHashSet<String>();
+        for (var provider : providers) {
+            ids.addAll(contributed(provider, shellId, ctx, false));
+        }
+        return ids;
+    }
+
+    /**
      * Whether the shell references the submodel, either itself or through a submodel provider. Stops at the first
      * match, so providers after it are not asked. A failing provider fails the call.
      */

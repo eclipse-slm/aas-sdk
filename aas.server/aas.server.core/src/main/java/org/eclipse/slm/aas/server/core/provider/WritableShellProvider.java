@@ -17,7 +17,8 @@ import java.util.Objects;
  *
  * <p><b>Submodel references.</b> The SDK writes the shell's <em>own</em> references only. References that submodel
  * providers contribute through {@code submodelIdsOf} are not part of the shell: they are not passed to
- * {@link #putShell} (the SDK removes them from a {@code PUT} body if the shell does not have them itself), and
+ * {@link #putShell} (the SDK removes a reference from a {@code PUT} body if a submodel provider contributes its id
+ * and the stored shell does not have it itself), and
  * {@code DELETE …/submodel-refs/{id}} of a contributed reference answers 409 (remove it at its submodel provider).
  *
  * <p>As for {@link WritableSubmodelProvider}, only {@link #putShell} and {@link #deleteShell} are abstract; the

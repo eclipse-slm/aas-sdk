@@ -180,6 +180,11 @@ public final class ShellReads {
         return references.of(shell, ctx);
     }
 
+    /** The submodel ids that submodel providers contribute to the shell (see {@link SubmodelReferences#contributedIds}). */
+    public java.util.Set<String> contributedSubmodelIds(String shellId, RequestContext ctx) {
+        return references.contributedIds(shellId, ctx);
+    }
+
     static NotFoundException shellNotFound(String id) {
         return new NotFoundException("Asset Administration Shell '" + id + "' not found");
     }

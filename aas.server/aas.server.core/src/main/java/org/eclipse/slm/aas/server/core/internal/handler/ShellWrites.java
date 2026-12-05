@@ -21,6 +21,10 @@ import org.eclipse.slm.aas.server.core.provider.RequestContext;
 import org.eclipse.slm.aas.server.core.provider.ThumbnailProvider;
 import org.eclipse.slm.aas.server.core.provider.WritableShellProvider;
 
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.stream.Collectors;
+
 /**
  * The writes of the AAS Repository and AAS Service full profiles: {@code POST /shells}; {@code PUT},
  * {@code DELETE /shells/{aasId}} and {@code PUT /aas}; {@code PUT …/asset-information}; {@code PUT},
@@ -29,7 +33,9 @@ import org.eclipse.slm.aas.server.core.provider.WritableShellProvider;
  * {@code /aas/submodels/{smId}}), which deletes the submodel and the shell's own reference to it.
  *
  * <p>The SDK writes only the references the shell provider stores itself: a reference contributed by a submodel
- * provider ({@code submodelIdsOf}) cannot be deleted through the shell (409).
+ * provider ({@code submodelIdsOf}) cannot be deleted through the shell (409), and is removed from the body of a
+ * {@code PUT} of the shell unless the stored shell has it itself (clients typically send back the merged references
+ * of a {@code GET}).
  *
  * <p><b>Internal:</b> used by the server core; not part of the public API and may change without notice.
  */
@@ -84,6 +90,7 @@ public final class ShellWrites {
         var shell = RequestBodies.json(request, AssetAdministrationShell.class, "AssetAdministrationShell");
         SubmodelWrites.requireSameId(id, shell.getId());
         requireStrictIdShort(shell);
+        withoutContributedReferences(writable, id, shell, ctx);
         var result = writable.putShell(id, shell, ctx);
         // 201 only for /shells/{aasId} from V3.1; PUT /aas defines 204 only in every version
         if (result == PutResult.CREATED && route.scope() != Route.Scope.AAS
@@ -93,6 +100,27 @@ public final class ShellWrites {
                     .body(json.write(shell, AssetAdministrationShell.class)).build();
         }
         return AasResponse.builder(204).build();
+    }
+
+    /**
+     * Removes from the body the references to submodels that a submodel provider contributes and that the stored
+     * shell does not have itself, as {@link WritableShellProvider} promises.
+     */
+    private void withoutContributedReferences(WritableShellProvider writable, String id,
+                                              AssetAdministrationShell shell, RequestContext ctx) {
+        if (shell.getSubmodels() == null || shell.getSubmodels().isEmpty()) {
+            return;
+        }
+        var contributed = shellReads.contributedSubmodelIds(id, ctx);
+        if (contributed.isEmpty()) {
+            return;
+        }
+        var own = new HashSet<String>();
+        writable.getShell(id, ctx).map(AssetAdministrationShell::getSubmodels).ifPresent(references ->
+                references.forEach(r -> References.submodelIdOf(r).ifPresent(own::add)));
+        shell.setSubmodels(shell.getSubmodels().stream().filter(r -> References.submodelIdOf(r)
+                .map(submodelId -> own.contains(submodelId) || !contributed.contains(submodelId))
+                .orElse(true)).collect(Collectors.toCollection(ArrayList::new)));
     }
 
     private AasResponse deleteShell(Route route, RequestContext ctx) {
