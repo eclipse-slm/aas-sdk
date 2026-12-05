@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.function.Supplier;
 
 /**
  * A framework-neutral HTTP request, as an adapter (e.g. {@code aas.server.spring}) hands it to
@@ -32,6 +33,9 @@ import java.util.TreeMap;
  *   <li>{@link #principal()}: the authenticated caller, if any</li>
  *   <li>{@link #bearerToken()}: the caller's bearer token, if the adapter knows it</li>
  *   <li>{@link #body()}: opens the request body; read at most once (unused by the read endpoints)</li>
+ *   <li>{@link #formParts()}: the parts of a {@code multipart/form-data} body if the adapter's framework has
+ *   already parsed it (and thereby consumed the body); empty otherwise, and the core parses {@link #body()}. An
+ *   adapter may hand them over lazily ({@link Builder#formPartsSupplier}), so that only uploads read them.</li>
  * </ul>
  */
 public final class AasRequest {
@@ -55,6 +59,9 @@ public final class AasRequest {
     private final Optional<Principal> principal;
     private final Optional<String> bearerToken;
     private final Body body;
+    private final Optional<List<FormPart>> formParts;
+    private final Supplier<List<FormPart>> formPartsSupplier;
+    private volatile Optional<List<FormPart>> suppliedFormParts;
 
     private AasRequest(Builder builder) {
         this.method = Objects.requireNonNull(builder.method, "method").toUpperCase(Locale.ROOT);
@@ -70,6 +77,8 @@ public final class AasRequest {
         this.principal = Optional.ofNullable(builder.principal);
         this.bearerToken = Optional.ofNullable(builder.bearerToken);
         this.body = builder.body == null ? Body.EMPTY : builder.body;
+        this.formParts = Optional.ofNullable(builder.formParts).map(List::copyOf);
+        this.formPartsSupplier = builder.formParts == null ? builder.formPartsSupplier : null;
     }
 
     public static Builder builder() {
@@ -121,6 +130,32 @@ public final class AasRequest {
         return body;
     }
 
+    /**
+     * The parsed parts of a {@code multipart/form-data} body, if the adapter supplied them. A
+     * {@linkplain Builder#formPartsSupplier supplier} is called on the first call only; its exceptions (e.g. an
+     * {@code AasServerException} for a body that is too large) are passed on.
+     */
+    public Optional<List<FormPart>> formParts() {
+        if (formPartsSupplier == null) {
+            return formParts;
+        }
+        var supplied = suppliedFormParts;
+        if (supplied == null) {
+            synchronized (this) {
+                supplied = suppliedFormParts;
+                if (supplied == null) {
+                    supplied = Optional.ofNullable(formPartsSupplier.get()).map(List::copyOf);
+                    suppliedFormParts = supplied;
+                }
+            }
+        }
+        return supplied;
+    }
+
+    private List<FormPart> formParts0() {
+        return formParts().orElse(null);
+    }
+
     /** All values of a header; empty if absent. */
     public List<String> header(String name) {
         return headers.getOrDefault(name, List.of());
@@ -142,7 +177,11 @@ public final class AasRequest {
     /** A builder initialised with this request. */
     public Builder toBuilder() {
         var builder = new Builder().method(method).rawPath(rawPath).rawQuery(rawQuery).baseUrl(baseUrl)
-                .principal(principal.orElse(null)).bearerToken(bearerToken.orElse(null)).body(body);
+                .principal(principal.orElse(null)).bearerToken(bearerToken.orElse(null)).body(body)
+                .formParts(formParts.orElse(null));
+        if (formPartsSupplier != null) {
+            builder.formPartsSupplier(this::formParts0);
+        }
         headers.forEach((name, values) -> values.forEach(value -> builder.header(name, value)));
         return builder;
     }
@@ -152,12 +191,14 @@ public final class AasRequest {
         return o instanceof AasRequest other && method.equals(other.method) && rawPath.equals(other.rawPath)
                 && Objects.equals(rawQuery, other.rawQuery) && headers.equals(other.headers)
                 && baseUrl.equals(other.baseUrl) && principal.equals(other.principal)
-                && bearerToken.equals(other.bearerToken) && body.equals(other.body);
+                && bearerToken.equals(other.bearerToken) && body.equals(other.body)
+                && formParts.equals(other.formParts) && Objects.equals(formPartsSupplier, other.formPartsSupplier);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(method, rawPath, rawQuery, headers, baseUrl, principal, bearerToken, body);
+        return Objects.hash(method, rawPath, rawQuery, headers, baseUrl, principal, bearerToken, body, formParts,
+                formPartsSupplier);
     }
 
     @Override
@@ -179,6 +220,8 @@ public final class AasRequest {
         private Principal principal;
         private String bearerToken;
         private Body body;
+        private List<FormPart> formParts;
+        private Supplier<List<FormPart>> formPartsSupplier;
 
         private Builder() {
         }
@@ -233,6 +276,27 @@ public final class AasRequest {
         /** Default: an empty body. */
         public Builder body(Body body) {
             this.body = body;
+            return this;
+        }
+
+        /**
+         * The parts of a {@code multipart/form-data} body that the adapter's framework has already parsed;
+         * {@code null} (default) lets the core parse {@link #body(Body)}.
+         */
+        public Builder formParts(List<FormPart> formParts) {
+            this.formParts = formParts;
+            return this;
+        }
+
+        /**
+         * The parts of a {@code multipart/form-data} body, read only when the core needs them (an attachment or
+         * thumbnail upload), so that other requests never parse the form. The supplier is called at most once; it
+         * returns {@code null} to let the core parse {@link #body(Body)}, and may throw an
+         * {@code AasServerException}, e.g. a {@code PayloadTooLargeException} when the framework refuses the size.
+         * Ignored if {@link #formParts(List)} is set.
+         */
+        public Builder formPartsSupplier(Supplier<List<FormPart>> formPartsSupplier) {
+            this.formPartsSupplier = formPartsSupplier;
             return this;
         }
 

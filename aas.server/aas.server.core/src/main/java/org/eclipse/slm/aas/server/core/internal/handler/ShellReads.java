@@ -19,6 +19,8 @@ import org.eclipse.slm.aas.server.core.internal.routing.ShellLister;
 import org.eclipse.slm.aas.server.core.internal.routing.ShellResolver;
 import org.eclipse.slm.aas.server.core.internal.routing.SubmodelReferences;
 import org.eclipse.slm.aas.server.core.provider.RequestContext;
+import org.eclipse.slm.aas.server.core.provider.ShellProvider;
+import org.eclipse.slm.aas.server.core.provider.ThumbnailProvider;
 
 import java.util.List;
 import java.util.Map;
@@ -63,7 +65,7 @@ public final class ShellReads {
                     ? AasResponse.json(200, json.write(References.ofShell(shell.getId()), Reference.class))
                     : AasResponse.json(200, json.write(view(shell, ctx), AssetAdministrationShell.class));
             case ASSET_INFORMATION -> AasResponse.json(200, json.write(assetInformation(shell), AssetInformation.class));
-            case THUMBNAIL -> thumbnail(shell);
+            case THUMBNAIL -> thumbnail(shell, ctx);
             case SUBMODEL_REFS -> submodelReferences(shell, query, ctx);
             default -> throw new IllegalStateException("Not a shell read route: " + route);
         };
@@ -104,7 +106,8 @@ public final class ShellReads {
         return resolver.shell(shellId, ctx).orElseThrow(() -> shellNotFound(shellId));
     }
 
-    private String shellId(Route route, RequestContext ctx) {
+    /** The shell id of a shell route: the path's, or for {@code /aas/…} the configured one (404 if none). */
+    public String shellId(Route route, RequestContext ctx) {
         if (route.scope() == Route.Scope.AAS) {
             return endpoint.aasServiceShellId(ctx).orElseThrow(() ->
                     new NotFoundException("This endpoint serves no Asset Administration Shell for this request"));
@@ -130,16 +133,27 @@ public final class ShellReads {
     }
 
     /**
-     * {@code GET …/asset-information/thumbnail}: 404 if the shell has no default thumbnail; otherwise 501, because
-     * serving its content needs the thumbnail provider of phase 4 (the {@code path} may point anywhere).
+     * {@code GET …/asset-information/thumbnail}: the content from the {@link ThumbnailProvider} of the shell (404 if
+     * it has none). Without the capability 404 if the shell has no default thumbnail, otherwise 501: its
+     * {@code path} may point anywhere.
      */
-    private static AasResponse thumbnail(AssetAdministrationShell shell) {
+    private AasResponse thumbnail(AssetAdministrationShell shell, RequestContext ctx) {
         var info = shell.getAssetInformation();
-        if (info == null || info.getDefaultThumbnail() == null) {
-            throw new NotFoundException("Asset Administration Shell '" + shell.getId() + "' has no thumbnail");
+        var path = info == null || info.getDefaultThumbnail() == null ? null : info.getDefaultThumbnail().getPath();
+        if (resolver.providerFor(shell.getId()).orElse(null) instanceof ThumbnailProvider thumbnails) {
+            var thumbnail = thumbnails.getThumbnail(shell.getId(), ctx).orElseThrow(() -> noThumbnail(shell));
+            var fallback = path == null || path.isBlank() ? "thumbnail" : path.substring(path.lastIndexOf('/') + 1);
+            return AttachmentResponses.of(thumbnail, fallback);
         }
-        throw new NotImplementedException("Downloading the thumbnail of Asset Administration Shell '" + shell.getId()
-                + "' needs a thumbnail provider, which this server does not offer yet");
+        if (path == null) {
+            throw noThumbnail(shell);
+        }
+        throw new NotImplementedException("The provider of Asset Administration Shell '" + shell.getId()
+                + "' does not implement ThumbnailProvider: its thumbnail is not served");
+    }
+
+    private static NotFoundException noThumbnail(AssetAdministrationShell shell) {
+        return new NotFoundException("Asset Administration Shell '" + shell.getId() + "' has no thumbnail");
     }
 
     /** The merged references, paged in their order with an offset cursor ({@link OffsetCursor#encodeReferences}). */
@@ -156,7 +170,22 @@ public final class ShellReads {
         return AasResponse.json(200, json.writePage(all.subList(start, end), next, Reference.class));
     }
 
-    private static NotFoundException shellNotFound(String id) {
+    /** The provider of a shell id, if any handles it. */
+    public Optional<ShellProvider> providerFor(String shellId) {
+        return resolver.providerFor(shellId);
+    }
+
+    /** The merged submodel references of the shell (see {@link SubmodelReferences#of}). */
+    public List<Reference> references(AssetAdministrationShell shell, RequestContext ctx) {
+        return references.of(shell, ctx);
+    }
+
+    /** The submodel ids that submodel providers contribute to the shell (see {@link SubmodelReferences#contributedIds}). */
+    public java.util.Set<String> contributedSubmodelIds(String shellId, RequestContext ctx) {
+        return references.contributedIds(shellId, ctx);
+    }
+
+    static NotFoundException shellNotFound(String id) {
         return new NotFoundException("Asset Administration Shell '" + id + "' not found");
     }
 }

@@ -6,6 +6,7 @@ import org.eclipse.slm.aas.server.core.handler.AasEndpointHandler;
 import org.eclipse.slm.aas.server.core.http.AasRequest;
 import org.eclipse.slm.aas.server.core.http.AasResponse;
 import org.springframework.http.HttpMethod;
+import org.springframework.web.servlet.function.HandlerFunction;
 import org.springframework.web.servlet.function.RouterFunction;
 import org.springframework.web.servlet.function.RouterFunctions;
 import org.springframework.web.servlet.function.ServerRequest;
@@ -13,12 +14,18 @@ import org.springframework.web.servlet.function.ServerResponse;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Builds the Spring {@link RouterFunction} of {@link AasEndpoint}s. A route matches only the API roots below an
  * endpoint's base path ({@link AasEndpointHandler#matches(String)}), because router functions take precedence over
  * {@code @RequestMapping} controllers: all other paths stay with the application. {@code OPTIONS} requests are never
  * matched, so that CORS pre-flight handling stays with Spring MVC.
+ *
+ * <p>The function of {@link #of(List)} is also {@link AutoCloseable}: closing it closes the
+ * {@link AasEndpointHandler}s it created (their timers of asynchronous operation timeouts). As a {@code @Bean} it is
+ * closed with the application context (Spring infers the destroy method), which the auto-configured
+ * {@code aasRouterFunction} relies on.
  */
 public final class AasRouterFunctions {
 
@@ -49,12 +56,52 @@ public final class AasRouterFunctions {
                 }
             }
         }
+        var handlers = endpoints.stream().map(AasEndpointHandler::of).toList();
         RouterFunction<ServerResponse> routes = null;
-        for (var endpoint : endpoints) {
-            var route = of(AasEndpointHandler.of(endpoint));
+        for (var handler : handlers) {
+            var route = of(handler);
             routes = routes == null ? route : routes.and(route);
         }
-        return routes;
+        return new HandlerRoutes(routes, handlers);
+    }
+
+    /** The routes of {@link #of(List)} with the handlers they own; closing closes the handlers. */
+    static final class HandlerRoutes implements RouterFunction<ServerResponse>, AutoCloseable {
+
+        private final RouterFunction<ServerResponse> routes;
+        private final List<AasEndpointHandler> handlers;
+        private volatile boolean closed;
+
+        HandlerRoutes(RouterFunction<ServerResponse> routes, List<AasEndpointHandler> handlers) {
+            this.routes = routes;
+            this.handlers = List.copyOf(handlers);
+        }
+
+        @Override
+        public Optional<HandlerFunction<ServerResponse>> route(ServerRequest request) {
+            return routes.route(request);
+        }
+
+        @Override
+        public void accept(RouterFunctions.Visitor visitor) {
+            routes.accept(visitor);
+        }
+
+        boolean isClosed() {
+            return closed;
+        }
+
+        /** Closes every handler; idempotent. */
+        @Override
+        public void close() {
+            closed = true;
+            handlers.forEach(AasEndpointHandler::close);
+        }
+
+        @Override
+        public String toString() {
+            return routes.toString();
+        }
     }
 
     /** The route of one handler. */

@@ -48,9 +48,12 @@ class RouteParserTest {
         var base = "submodels/" + ID + "/submodel-elements/Op";
         assertThat(parse(v30, base + "/attachment").kind()).isEqualTo(RouteKind.ATTACHMENT);
         assertThat(parse(v30, base + "/invoke").kind()).isEqualTo(RouteKind.INVOKE);
-        assertThat(parse(v30, base + "/invoke-async/$value").kind()).isEqualTo(RouteKind.INVOKE);
+        assertThat(parse(v30, base + "/invoke-async/$value").kind()).isEqualTo(RouteKind.INVOKE_ASYNC);
+        assertThat(parse(v30, base + "/invoke-async/$value").representation()).isEqualTo(Representation.VALUE);
         assertThat(parse(v30, base + "/operation-status/h1").kind()).isEqualTo(RouteKind.OPERATION_STATUS);
+        assertThat(parse(v30, base + "/operation-status/h1").handleId()).isEqualTo("h1");
         assertThat(parse(v30, base + "/operation-results/h1/$value").kind()).isEqualTo(RouteKind.OPERATION_RESULT);
+        assertThat(parse(v30, base + "/operation-results/h1/$value").handleId()).isEqualTo("h1");
         assertThat(parse(v32, "submodels/$recent-changes").kind()).isEqualTo(RouteKind.SUBMODELS_RECENT_CHANGES);
         assertThat(parse(v32, "submodels/" + ID + "/$signed").kind()).isEqualTo(RouteKind.SUBMODEL_SIGNED);
         assertThat(parse(v32, "query/submodels").kind()).isEqualTo(RouteKind.QUERY_SUBMODELS);
@@ -98,6 +101,31 @@ class RouteParserTest {
     }
 
     @Test
+    void capabilitiesServeTheirMethodsAndLeaveTheOthersNotImplemented() {
+        var writable = new Capabilities(false, false, true, false, false, false);
+        assertThat(parse(v30, "submodels").disposition("POST", writable)).isEqualTo(Route.Disposition.SERVE);
+        assertThat(parse(v30, "submodels/" + ID + "/$value").disposition("PATCH", writable))
+                .isEqualTo(Route.Disposition.SERVE);
+        assertThat(parse(v30, "submodels/" + ID + "/$value").disposition("PUT", writable))
+                .isEqualTo(Route.Disposition.NOT_ALLOWED);
+        var attachment = parse(v30, "submodels/" + ID + "/submodel-elements/F/attachment");
+        assertThat(attachment.disposition("PUT", writable)).isEqualTo(Route.Disposition.SERVE);
+        var invoke = parse(v30, "submodels/" + ID + "/submodel-elements/F/invoke-async");
+        assertThat(invoke.disposition("POST", writable)).isEqualTo(Route.Disposition.NOT_IMPLEMENTED);
+        var operations = new Capabilities(false, false, false, false, true, false);
+        assertThat(invoke.disposition("POST", operations)).isEqualTo(Route.Disposition.SERVE);
+        assertThat(parse(v30, "submodels/" + ID + "/submodel-elements/F/operation-status/h").disposition("HEAD",
+                operations)).isEqualTo(Route.Disposition.SERVE);
+        var shells = new Capabilities(true, false, false, false, false, false);
+        assertThat(parse(v30, "aas").disposition("PUT", shells)).isEqualTo(Route.Disposition.SERVE);
+        assertThat(parse(v30, "aas").disposition("DELETE", shells)).isEqualTo(Route.Disposition.NOT_ALLOWED);
+        assertThat(parse(v30, "aas/asset-information/thumbnail").disposition("PUT", shells))
+                .isEqualTo(Route.Disposition.NOT_IMPLEMENTED);
+        assertThat(parse(v32, "shells/$recent-changes").disposition("GET", shells))
+                .isEqualTo(Route.Disposition.NOT_IMPLEMENTED);
+    }
+
+    @Test
     void shapeDoesNotDecodeIdsOrPaths() {
         var element = v30.shape(path("submodels/!!!/submodel-elements/a[0")).orElseThrow();
 
@@ -122,6 +150,24 @@ class RouteParserTest {
     }
 
     private static final String AAS_ID = "dXJuOmFhcw"; // urn:aas
+
+    @Test
+    void servesTheInvokeAsyncTypoOfTheV30AndV31AasServiceOnly() {
+        var typo = "aas/submodels/" + ID + "/submodel-elements/Op/invoke-asnyc";
+        for (var version : java.util.List.of(ApiVersion.V3_0, ApiVersion.V3_1)) {
+            var parser = new RouteParser(version);
+            var route = parse(parser, typo);
+            assertThat(route).isEqualTo(parse(parser, "aas/submodels/" + ID + "/submodel-elements/Op/invoke-async"));
+            assertThat(route.kind()).isEqualTo(RouteKind.INVOKE_ASYNC);
+            assertThat(route.representation()).isEqualTo(Representation.NORMAL);
+            // the V3.0 and V3.1 YAMLs have the typo only there: not with $value, not in the other APIs
+            assertThat(parser.parse(path(typo + "/$value"))).isEmpty();
+            assertThat(parser.parse(path("submodels/" + ID + "/submodel-elements/Op/invoke-asnyc"))).isEmpty();
+            assertThat(parser.parse(path("shells/" + AAS_ID + "/submodels/" + ID
+                    + "/submodel-elements/Op/invoke-asnyc"))).isEmpty();
+        }
+        assertThat(v32.parse(path(typo))).isEmpty();
+    }
 
     @Test
     void parsesTheShellRoutesAndTheirSuperpaths() {

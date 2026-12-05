@@ -1,5 +1,6 @@
 package org.eclipse.slm.aas.server.core.handler;
 
+import org.eclipse.slm.aas.core.valueonly.ValueOnlyMapper;
 import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
 import org.eclipse.slm.aas.server.core.error.AasServerException;
 import org.eclipse.slm.aas.server.core.error.MethodNotAllowedException;
@@ -11,16 +12,26 @@ import org.eclipse.slm.aas.server.core.internal.error.ErrorResponses;
 import org.eclipse.slm.aas.server.core.internal.handler.ConceptDescriptionReads;
 import org.eclipse.slm.aas.server.core.internal.handler.PathSegments;
 import org.eclipse.slm.aas.server.core.internal.handler.QueryParameters;
+import org.eclipse.slm.aas.server.core.internal.handler.RequestBodies;
 import org.eclipse.slm.aas.server.core.internal.handler.ServiceReads;
 import org.eclipse.slm.aas.server.core.internal.handler.ShellReads;
+import org.eclipse.slm.aas.server.core.internal.handler.AsyncExecutions;
+import org.eclipse.slm.aas.server.core.internal.handler.AttachmentWrites;
+import org.eclipse.slm.aas.server.core.internal.handler.ConceptDescriptionWrites;
+import org.eclipse.slm.aas.server.core.internal.handler.OperationCalls;
+import org.eclipse.slm.aas.server.core.internal.handler.Operations;
+import org.eclipse.slm.aas.server.core.internal.handler.ShellWrites;
 import org.eclipse.slm.aas.server.core.internal.handler.SubmodelReads;
+import org.eclipse.slm.aas.server.core.internal.handler.SubmodelWrites;
 import org.eclipse.slm.aas.server.core.provider.RequestContext;
+import org.eclipse.slm.aas.server.core.internal.routing.Capabilities;
 import org.eclipse.slm.aas.server.core.internal.routing.ConceptDescriptionLister;
 import org.eclipse.slm.aas.server.core.internal.routing.ConceptDescriptionResolver;
 import org.eclipse.slm.aas.server.core.internal.routing.ModifierRules;
 import org.eclipse.slm.aas.server.core.internal.routing.Route;
 import org.eclipse.slm.aas.server.core.internal.routing.RouteParser;
 import org.eclipse.slm.aas.server.core.internal.routing.ShellLister;
+import org.eclipse.slm.aas.server.core.internal.routing.RouteKind;
 import org.eclipse.slm.aas.server.core.internal.routing.ShellResolver;
 import org.eclipse.slm.aas.server.core.internal.routing.SubmodelLister;
 import org.eclipse.slm.aas.server.core.internal.routing.SubmodelReferences;
@@ -29,19 +40,32 @@ import org.eclipse.slm.aas.server.core.internal.routing.SubmodelResolver;
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * Serves one {@link AasEndpoint} for any adapter: {@link #matches(String)} tells the adapter which requests belong
  * to the endpoint, {@link #handle(AasRequest)} answers them. Never throws: every error becomes a response with a
- * specification {@code Result} body (400, 401, 403, 404, 405, 409, 501, or 500 with a correlation id). Thread-safe.
+ * specification {@code Result} body (400, 401, 403, 404, 405, 409, 413, 501, 503, or 500 with a correlation id).
+ * Thread-safe.
+ *
+ * <p>{@link #close()} stops the timer of asynchronous operation timeouts (a daemon thread, created with the first
+ * {@code invoke-async}); afterwards {@code invoke-async} answers 503, everything else still works. The Spring adapter
+ * closes its handlers with the application context.
  */
-public final class AasEndpointHandler {
+public final class AasEndpointHandler implements AutoCloseable {
 
     private final AasEndpoint endpoint;
     private final RouteParser parser;
+    private final Capabilities capabilities;
     private final SubmodelReads submodelReads;
+    private final SubmodelWrites submodelWrites;
+    private final AttachmentWrites attachmentWrites;
+    private final ShellWrites shellWrites;
+    private final Operations operations;
+    private final AsyncExecutions asyncExecutions;
     private final ShellReads shellReads;
     private final ConceptDescriptionReads conceptDescriptionReads;
+    private final ConceptDescriptionWrites conceptDescriptionWrites;
     private final ServiceReads serviceReads;
     private final ErrorResponses errors;
 
@@ -55,16 +79,27 @@ public final class AasEndpointHandler {
         this.endpoint = Objects.requireNonNull(endpoint, "endpoint");
         this.errors = Objects.requireNonNull(errors, "errors");
         this.parser = new RouteParser(endpoint.apiVersion(), apis(endpoint));
+        this.capabilities = Capabilities.of(endpoint);
         var policy = endpoint.listErrorPolicy();
         var resolver = new SubmodelResolver(endpoint.submodelProviders());
         var lister = new SubmodelLister(endpoint.submodelProviders(), policy);
         var shellLister = new ShellLister(endpoint.shellProviders(), policy);
         var conceptDescriptionLister = new ConceptDescriptionLister(endpoint.conceptDescriptionProviders(), policy);
         this.submodelReads = new SubmodelReads(endpoint.apiVersion(), resolver, lister);
-        this.shellReads = new ShellReads(endpoint, new ShellResolver(endpoint.shellProviders()), shellLister,
+        this.submodelWrites = new SubmodelWrites(endpoint, resolver);
+        this.attachmentWrites = new AttachmentWrites(resolver, submodelWrites);
+        var operationCalls = new OperationCalls(resolver, ValueOnlyMapper.forVersion(endpoint.apiVersion()));
+        this.asyncExecutions = new AsyncExecutions(endpoint.asyncOperations(),
+                ctx -> endpoint.basePath().expand(ctx.pathVariables()), () -> UUID.randomUUID().toString());
+        this.operations = new Operations(operationCalls, asyncExecutions);
+        var shellResolver = new ShellResolver(endpoint.shellProviders());
+        this.shellReads = new ShellReads(endpoint, shellResolver, shellLister,
                 new SubmodelReferences(endpoint.submodelProviders(), policy));
-        this.conceptDescriptionReads = new ConceptDescriptionReads(endpoint.apiVersion(),
-                new ConceptDescriptionResolver(endpoint.conceptDescriptionProviders()), conceptDescriptionLister);
+        this.shellWrites = new ShellWrites(endpoint, shellResolver, shellReads, submodelWrites);
+        var conceptDescriptionResolver = new ConceptDescriptionResolver(endpoint.conceptDescriptionProviders());
+        this.conceptDescriptionReads = new ConceptDescriptionReads(endpoint.apiVersion(), conceptDescriptionResolver,
+                conceptDescriptionLister);
+        this.conceptDescriptionWrites = new ConceptDescriptionWrites(endpoint, conceptDescriptionResolver);
         this.serviceReads = new ServiceReads(endpoint, shellReads, shellLister, resolver, lister,
                 conceptDescriptionLister);
     }
@@ -128,7 +163,7 @@ public final class AasEndpointHandler {
             // the method is checked on the shape of the path, before ids and idShort paths are decoded, so that a
             // method the server does not serve is answered 405/501 even if the ids in the path are malformed
             var shape = parser.shape(below).orElseThrow(() -> notFound);
-            switch (shape.disposition(request.method())) {
+            switch (shape.disposition(request.method(), capabilities)) {
                 case NOT_ALLOWED -> throw new MethodNotAllowedException(request.method(), shape.methods());
                 case NOT_IMPLEMENTED -> throw new NotImplementedException(shape.describe(request.method())
                         + " is not implemented by this server");
@@ -141,11 +176,24 @@ public final class AasEndpointHandler {
                     .externalBaseUrl(endpoint.externalBaseUrl().orElse(request.baseUrl()))
                     .pathVariables(match.variables()).principal(request.principal().orElse(null))
                     .bearerToken(request.bearerToken().orElse(null)).build();
+            var method = request.method();
+            if (!method.equals("GET") && !method.equals("HEAD")) {
+                return write(route, method, query, RequestBodies.limited(request, endpoint.maxRequestBodySize()),
+                        ctx);
+            }
             return switch (route.kind()) {
                 case DESCRIPTION -> serviceReads.description();
                 case SERIALIZATION -> serviceReads.serialization(query, request.header("Accept"), ctx);
                 case SHELLS, SHELL, ASSET_INFORMATION, THUMBNAIL, SUBMODEL_REFS -> shellReads.read(route, query, ctx);
                 case CONCEPT_DESCRIPTIONS, CONCEPT_DESCRIPTION -> conceptDescriptionReads.read(route, query, ctx);
+                case OPERATION_STATUS, OPERATION_RESULT -> {
+                    ModifierRules.parse(route, query, "GET");
+                    if (route.scope() != Route.Scope.REPOSITORY) {
+                        shellReads.requireReference(route, ctx);
+                    }
+                    yield route.kind() == RouteKind.OPERATION_STATUS ? operations.status(route, request, ctx)
+                            : operations.result(route, ctx);
+                }
                 default -> {
                     if (route.scope() != Route.Scope.REPOSITORY) {
                         // superpath: invalid modifiers are 400 before the shell is asked, then 404 unless the shell
@@ -158,10 +206,66 @@ public final class AasEndpointHandler {
             };
         } catch (AasServerException e) {
             return errors.of(e);
+        } catch (AsyncExecutions.UnavailableException e) {
+            return errors.unavailable(e.getMessage());
         } catch (Exception e) {
             // checked exceptions of providers too; Errors (OutOfMemoryError, ...) are left alone
             return errors.internalError(e);
         }
+    }
+
+    /**
+     * {@code POST}, {@code PUT}, {@code PATCH} and {@code DELETE} of the optional capabilities. Invalid modifiers are
+     * 400 first; below the superpaths the shell must exist and reference the submodel (404), as for reads.
+     */
+    private AasResponse write(Route route, String method, java.util.Map<String, java.util.List<String>> query,
+                              AasRequest request, RequestContext ctx) {
+        ModifierRules.parse(route, query, method);
+        if (route.kind() == RouteKind.SUBMODEL && method.equals("DELETE")
+                && route.scope() != Route.Scope.REPOSITORY) {
+            return shellWrites.write(route, method, request, ctx);
+        }
+        return switch (route.kind()) {
+            case SHELLS, SHELL, ASSET_INFORMATION, THUMBNAIL, SUBMODEL_REFS, SUBMODEL_REF ->
+                    shellWrites.write(route, method, request, ctx);
+            case CONCEPT_DESCRIPTIONS, CONCEPT_DESCRIPTION -> conceptDescriptionWrites.write(route, method, request,
+                    ctx);
+            case SUBMODELS, SUBMODEL, ELEMENTS, ELEMENT -> {
+                if (route.scope() != Route.Scope.REPOSITORY) {
+                    shellReads.requireReference(route, ctx);
+                }
+                yield submodelWrites.write(route, method, request, ctx);
+            }
+            case ATTACHMENT -> {
+                if (route.scope() != Route.Scope.REPOSITORY) {
+                    shellReads.requireReference(route, ctx);
+                }
+                yield attachmentWrites.write(route, method, request, ctx);
+            }
+            case INVOKE -> {
+                if (route.scope() != Route.Scope.REPOSITORY) {
+                    shellReads.requireReference(route, ctx);
+                }
+                yield operations.invoke(route, request, ctx);
+            }
+            case INVOKE_ASYNC -> {
+                if (route.scope() != Route.Scope.REPOSITORY) {
+                    shellReads.requireReference(route, ctx);
+                }
+                yield operations.invokeAsync(route, request, ctx);
+            }
+            default -> throw new NotImplementedException(route.describe(method) + " is not implemented by this"
+                    + " server");
+        };
+    }
+
+    /**
+     * Stops the timer of asynchronous operation timeouts; running calls go on but no longer time out, and new
+     * {@code invoke-async} requests answer 503. Idempotent.
+     */
+    @Override
+    public void close() {
+        asyncExecutions.close();
     }
 
     /**

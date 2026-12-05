@@ -58,6 +58,9 @@ import java.util.function.Function;
  */
 public final class AasEndpoint {
 
+    /** The default of {@link Builder#maxRequestBodySize}: 16 MiB. */
+    public static final long DEFAULT_MAX_REQUEST_BODY_SIZE = 16L * 1024 * 1024;
+
     private final BasePath basePath;
     private final ApiVersion apiVersion;
     private final List<ShellProvider> shellProviders;
@@ -67,6 +70,8 @@ public final class AasEndpoint {
     private final boolean shellRepository;
     private final ListErrorPolicy listErrorPolicy;
     private final URI externalBaseUrl;
+    private final AsyncOperations asyncOperations;
+    private final long maxRequestBodySize;
 
     private AasEndpoint(Builder builder) {
         this.basePath = builder.basePath;
@@ -78,6 +83,8 @@ public final class AasEndpoint {
         this.shellRepository = builder.shellRepository;
         this.listErrorPolicy = builder.listErrorPolicy;
         this.externalBaseUrl = builder.externalBaseUrl;
+        this.asyncOperations = builder.asyncOperations != null ? builder.asyncOperations : AsyncOperations.defaults();
+        this.maxRequestBodySize = builder.maxRequestBodySize;
     }
 
     /**
@@ -146,6 +153,16 @@ public final class AasEndpoint {
     /** The configured external base URL; if empty, the adapter derives it from each request. */
     public Optional<URI> externalBaseUrl() {
         return Optional.ofNullable(externalBaseUrl);
+    }
+
+    /** How asynchronous operation calls run (see {@link Builder#asyncOperations}). */
+    public AsyncOperations asyncOperations() {
+        return asyncOperations;
+    }
+
+    /** The largest request body the endpoint reads, in bytes (see {@link Builder#maxRequestBodySize}). */
+    public long maxRequestBodySize() {
+        return maxRequestBodySize;
     }
 
     /**
@@ -314,6 +331,8 @@ public final class AasEndpoint {
         private boolean shellRepository = true;
         private ListErrorPolicy listErrorPolicy = ListErrorPolicy.FAIL;
         private URI externalBaseUrl;
+        private AsyncOperations asyncOperations;
+        private long maxRequestBodySize = DEFAULT_MAX_REQUEST_BODY_SIZE;
 
         private Builder(BasePath basePath) {
             this.basePath = basePath;
@@ -422,6 +441,33 @@ public final class AasEndpoint {
                         + externalBaseUrl);
             }
             this.externalBaseUrl = externalBaseUrl;
+            return this;
+        }
+
+        /**
+         * How asynchronous operation calls of {@code OperationProvider}s run: executor, default timeout, result TTL
+         * and the maximum number of executions; default {@link AsyncOperations#defaults()}.
+         */
+        public Builder asyncOperations(AsyncOperations asyncOperations) {
+            this.asyncOperations = Objects.requireNonNull(asyncOperations, "asyncOperations");
+            return this;
+        }
+
+        /**
+         * The largest request body the endpoint reads, in bytes; default {@value AasEndpoint#DEFAULT_MAX_REQUEST_BODY_SIZE}
+         * (16 MiB). Bodies are held in memory, so this bounds the memory of a write. A larger body is answered with
+         * 413 Payload Too Large in the AAS error format: at once if its {@code Content-Length} says so, otherwise as
+         * soon as more bytes are read. For {@code multipart/form-data} uploads that the adapter's framework parses,
+         * the sum of the part sizes counts, and the framework's own limits apply first (Spring Boot:
+         * {@code spring.servlet.multipart.max-file-size}, default 1 MB, and {@code max-request-size}, default 10 MB).
+         *
+         * @throws IllegalArgumentException if not positive
+         */
+        public Builder maxRequestBodySize(long bytes) {
+            if (bytes < 1) {
+                throw new IllegalArgumentException("maxRequestBodySize must be positive, was " + bytes);
+            }
+            this.maxRequestBodySize = bytes;
             return this;
         }
 

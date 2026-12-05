@@ -23,6 +23,7 @@ import org.eclipse.slm.aas.server.core.internal.json.AasServerJson;
 import org.eclipse.slm.aas.server.core.internal.model.IdShortPaths;
 import org.eclipse.slm.aas.server.core.internal.model.References;
 import org.eclipse.slm.aas.server.core.internal.model.Views;
+import org.eclipse.slm.aas.server.core.provider.AttachmentProvider;
 import org.eclipse.slm.aas.server.core.provider.IdShortPath;
 import org.eclipse.slm.aas.server.core.provider.RequestContext;
 import org.eclipse.slm.aas.server.core.provider.SubmodelFilter;
@@ -194,42 +195,34 @@ public final class SubmodelReads {
                 if (blob.getValue() == null || blob.getValue().length == 0) {
                     throw new NotFoundException("Blob '" + path + "' of submodel '" + id + "' has no content");
                 }
-                var fileName = fileNameOf(blob.getIdShort());
-                return AasResponse.builder(200)
-                        .header(AasResponse.CONTENT_TYPE, blob.getContentType() == null || blob.getContentType().isBlank()
-                                ? "application/octet-stream" : blob.getContentType())
-                        .header("Content-Disposition", "attachment; filename=\"" + asciiFallback(fileName)
-                                + "\"; filename*=UTF-8''" + percentEncode(fileName))
-                        .body(blob.getValue()).build();
+                return AttachmentResponses.of(blob.getValue(), blob.getContentType(), blob.getIdShort());
             }
-            case File file -> throw new NotImplementedException("Downloading the attachment of the File element '"
-                    + path + "' needs an attachment provider, which this server does not offer yet");
+            case File file -> {
+                if (!(resolver.providerFor(id).orElseThrow(() -> submodelNotFound(id))
+                        instanceof AttachmentProvider attachments)) {
+                    throw new NotImplementedException("The provider of submodel '" + id + "' does not implement"
+                            + " AttachmentProvider: the content of the File element '" + path + "' is not served");
+                }
+                var attachment = attachments.getAttachment(id, path, file, ctx).orElseThrow(() ->
+                        new NotFoundException("File '" + path + "' of submodel '" + id + "' has no content"));
+                return AttachmentResponses.of(attachment, fileNameOf(file));
+            }
             default -> throw MethodNotAllowedException.withMessage("Submodel element '" + path
                     + "' is neither a File nor a Blob: an attachment can only be downloaded from those",
                     List.of());
         }
     }
 
-    private static String fileNameOf(String idShort) {
-        return idShort == null || idShort.isBlank() ? "attachment" : idShort;
-    }
-
-    private static String asciiFallback(String name) {
-        return name.replaceAll("[^A-Za-z0-9._-]", "_");
-    }
-
-    private static String percentEncode(String name) {
-        var builder = new StringBuilder();
-        for (var b : name.getBytes(java.nio.charset.StandardCharsets.UTF_8)) {
-            var c = (char) (b & 0xFF);
-            if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '.'
-                    || c == '_' || c == '~') {
-                builder.append(c);
-            } else {
-                builder.append('%').append(String.format("%02X", b & 0xFF));
+    /** The last segment of the File's path or URI, else its idShort. */
+    static String fileNameOf(File file) {
+        var value = file.getValue();
+        if (value != null && !value.isBlank()) {
+            var name = value.substring(value.lastIndexOf('/') + 1);
+            if (!name.isBlank()) {
+                return name;
             }
         }
-        return builder.toString();
+        return file.getIdShort();
     }
 
     private static IdShortPath topLevel(SubmodelElement element) {

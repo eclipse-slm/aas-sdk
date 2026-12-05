@@ -88,6 +88,25 @@
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
+        <!-- The optional serialization formats of the server core, for the XML and AASX tests -->
+        <dependency>
+            <groupId>org.eclipse.digitaltwin.aas4j</groupId>
+            <artifactId>aas4j-dataformat-xml</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.digitaltwin.aas4j</groupId>
+            <artifactId>aas4j-dataformat-aasx</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- poi-ooxml 5.5.1 (AASX) needs commons-compress 1.28; Testcontainers (aas.test) would bring 1.24, which
+             fails with NoSuchMethodError when an AASX package is written -->
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-compress</artifactId>
+            <version>1.28.0</version>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>junit-jupiter</artifactId>

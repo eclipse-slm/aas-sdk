@@ -94,6 +94,21 @@ public final class AasServerJson {
     }
 
     /**
+     * Reads AAS JSON from a request body.
+     *
+     * @throws IllegalArgumentException if the bytes are not valid JSON of that type
+     */
+    public <T> T read(byte[] json, Class<T> type) {
+        try {
+            return mapper.readerFor(type).readValue(json);
+        } catch (IOException e) {
+            throw new IllegalArgumentException("Not a valid " + type.getSimpleName() + " in AAS JSON: "
+                    + (e instanceof com.fasterxml.jackson.core.JsonProcessingException j ? j.getOriginalMessage()
+                    : e.getMessage()), e);
+        }
+    }
+
+    /**
      * Reads a JSON array of AAS objects.
      *
      * @throws IllegalArgumentException if the text is not a valid JSON array of that type
@@ -104,6 +119,44 @@ public final class AasServerJson {
                     .readValue(json);
         } catch (IOException e) {
             throw new IllegalArgumentException("Not a valid list of " + itemType.getSimpleName() + " in AAS JSON", e);
+        }
+    }
+
+    /**
+     * Reads a JSON tree with the server's mapper, e.g. the raw body of a {@code PATCH}, whose absent attributes must
+     * stay absent (an AAS4J object would carry its defaults, such as {@code kind: Instance}).
+     *
+     * @throws IllegalArgumentException if the bytes are not valid JSON
+     */
+    public com.fasterxml.jackson.databind.JsonNode readTree(byte[] json) {
+        try {
+            return mapper.readTree(json);
+        } catch (IOException e) {
+            throw new IllegalArgumentException("Not valid JSON: "
+                    + (e instanceof JsonProcessingException j ? j.getOriginalMessage() : e.getMessage()), e);
+        }
+    }
+
+    /** The JSON tree of an AAS model object written as its declared type (with {@code modelType}). */
+    public <T> com.fasterxml.jackson.databind.node.ObjectNode tree(T value, Class<? super T> declaredType) {
+        try {
+            return (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(
+                    mapper.writerFor(declaredType).writeValueAsBytes(value));
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot convert " + declaredType.getSimpleName(), e);
+        }
+    }
+
+    /**
+     * Reads an AAS model object from a JSON tree.
+     *
+     * @throws IllegalArgumentException if the tree is not valid JSON of that type
+     */
+    public <T> T fromTree(com.fasterxml.jackson.databind.JsonNode tree, Class<T> type) {
+        try {
+            return mapper.readerFor(type).readValue(tree);
+        } catch (IOException e) {
+            throw new IllegalArgumentException("Not a valid " + type.getSimpleName() + " in AAS JSON", e);
         }
     }
 

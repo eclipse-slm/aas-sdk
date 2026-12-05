@@ -1,15 +1,23 @@
 package org.eclipse.slm.aas.server.spring;
 
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import org.eclipse.slm.aas.server.core.error.BadRequestException;
+import org.eclipse.slm.aas.server.core.error.PayloadTooLargeException;
 import org.eclipse.slm.aas.server.core.http.AasRequest;
+import org.eclipse.slm.aas.server.core.http.FormPart;
 import org.springframework.util.ClassUtils;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.function.ServerRequest;
 
+import java.io.IOException;
 import java.net.URI;
 import java.security.Principal;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -54,7 +62,76 @@ final class SpringAasRequests {
                 .principal(principal.orElse(null))
                 .bearerToken(principal.flatMap(SpringAasRequests::bearerToken)
                         .or(() -> bearerTokenHeader(headers)).orElse(null))
-                .body(servlet::getInputStream).build();
+                .body(servlet::getInputStream).formPartsSupplier(() -> formParts(servlet)).build();
+    }
+
+    /**
+     * The parts of a {@code multipart/form-data} request, read through the servlet API: Spring's multipart
+     * resolver (and the servlet container) consume the body of such requests, so the raw stream is empty. Called
+     * lazily by the core, only for attachment and thumbnail uploads, so other requests never parse the form.
+     *
+     * <ul>
+     *   <li>Not {@code multipart/form-data}, or no multipart support ({@code spring.servlet.multipart.enabled=false},
+     *   the container then refuses {@code getParts()} with an {@code IllegalStateException}): {@code null}, and the
+     *   core parses the raw body itself.</li>
+     *   <li>A part or the request exceeds the multipart limits: {@link PayloadTooLargeException} (413). Spring Boot's
+     *   defaults are small: {@code spring.servlet.multipart.max-file-size} 1 MB and {@code max-request-size} 10 MB;
+     *   raise them together with {@code AasEndpoint.Builder.maxRequestBodySize} for larger uploads. With Spring's
+     *   eager multipart resolution (the default), the {@code DispatcherServlet} parses the form before routing, and a
+     *   size failure is answered by Spring MVC itself (413 without an AAS {@code Result} body). For 413 answers with
+     *   an AAS {@code Result} body, set {@code spring.servlet.multipart.resolve-lazily=true}. Only the size
+     *   exceptions {@link #isSizeLimit} knows are 413 (Spring's and Tomcat's); on other containers (Jetty,
+     *   Undertow, ...) a size failure with lazy resolution may be answered 400 instead.</li>
+     *   <li>Any other failure to read the parts: {@link BadRequestException} (400) with the reason.</li>
+     * </ul>
+     */
+    static List<FormPart> formParts(HttpServletRequest servlet) {
+        var contentType = servlet.getContentType();
+        if (contentType == null || !contentType.toLowerCase(Locale.ROOT).startsWith("multipart/form-data")) {
+            return null;
+        }
+        try {
+            var parts = new ArrayList<FormPart>();
+            for (var part : servlet.getParts()) {
+                parts.add(FormPart.of(part.getName(), part.getSubmittedFileName(), part.getContentType(),
+                        part.getInputStream()));
+            }
+            return parts;
+        } catch (IOException | ServletException | RuntimeException e) {
+            if (isSizeLimit(e)) {
+                throw new PayloadTooLargeException("The multipart/form-data body exceeds the upload limits of the"
+                        + " server", e);
+            }
+            if (e instanceof IllegalStateException) {
+                return null; // no multipart configuration: the core reads the raw body
+            }
+            throw new BadRequestException("The multipart/form-data body could not be read: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Whether a failure of {@code getParts()} is a size limit: Spring's {@link MaxUploadSizeExceededException}, or
+     * a size exception of the container in the cause chain (Tomcat's {@code FileSizeLimitExceededException} and
+     * {@code SizeLimitExceededException}, matched by class name so that no container is required).
+     *
+     * <p>Only these map to 413. Other containers (Jetty, Undertow, ...) report their limits with other exceptions
+     * (often a plain {@code IllegalStateException} or {@code IOException}), which this method does not recognise:
+     * with lazy multipart resolution such a request is answered 400 (or the raw body is parsed by the core) rather
+     * than 413. Applications that want AAS-format 413 answers for multipart uploads should run on Tomcat with
+     * {@code spring.servlet.multipart.resolve-lazily=true} (with eager resolution, Spring MVC answers the size
+     * failure itself, before the AAS endpoint is reached).
+     */
+    static boolean isSizeLimit(Throwable failure) {
+        for (var t = failure; t != null; t = t.getCause() == t ? null : t.getCause()) {
+            if (t instanceof MaxUploadSizeExceededException) {
+                return true;
+            }
+            var name = t.getClass().getSimpleName();
+            if (name.endsWith("SizeLimitExceededException") || name.equals("SizeException")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

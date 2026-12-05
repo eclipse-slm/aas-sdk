@@ -28,6 +28,18 @@
             <groupId>org.slf4j</groupId>
             <artifactId>slf4j-api</artifactId>
         </dependency>
+        <!-- GET /serialization as application/xml and as AASX package; optional: without them these formats answer
+             501. An application that wants them adds the two artifacts itself. -->
+        <dependency>
+            <groupId>org.eclipse.digitaltwin.aas4j</groupId>
+            <artifactId>aas4j-dataformat-xml</artifactId>
+            <optional>true</optional>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.digitaltwin.aas4j</groupId>
+            <artifactId>aas4j-dataformat-aasx</artifactId>
+            <optional>true</optional>
+        </dependency>
     </dependencies>
 
     <build>

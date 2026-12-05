@@ -14,7 +14,8 @@ import org.springframework.web.servlet.function.ServerResponse;
 /**
  * Serves every {@link AasEndpoint} bean of a servlet web application through one {@link RouterFunction} bean named
  * {@code aasRouterFunction} (in bean order, see {@link org.springframework.core.annotation.Order}). Define a bean of
- * that name to take over the registration.
+ * that name to take over the registration. The bean is {@link AutoCloseable} and closed with the context, which
+ * stops the timers of asynchronous operation timeouts of its endpoint handlers.
  */
 @AutoConfiguration
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)

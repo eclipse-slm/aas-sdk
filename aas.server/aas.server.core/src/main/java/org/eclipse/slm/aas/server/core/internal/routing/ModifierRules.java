@@ -25,7 +25,13 @@ import java.util.Set;
  *   <tr><td>{@code $path}</td><td>level deep|core</td><td>level deep|core</td></tr>
  * </table>
  *
- * <p>{@code …/attachment} accepts none, and neither do the resources of shells ({@code /shells},
+ * <p><b>Writes</b> ({@code PUT}, {@code POST}, {@code PATCH}, {@code DELETE}): {@code level} (deep|core) is accepted on
+ * {@code PUT} and {@code PATCH} of submodels and elements (including {@code $metadata} and {@code $value}), as the
+ * union of the Submodel Service and Submodel Repository YAMLs, and has no effect; {@code extent} is never accepted;
+ * other writes accept no modifier. The same holds in V3.0, V3.1 and V3.2.
+ *
+ * <p>{@code …/attachment}, {@code invoke}, {@code invoke-async}, {@code operation-status} and
+ * {@code operation-results} accept none, and neither do the resources of shells ({@code /shells},
  * {@code /shells/{aasId}}, {@code asset-information}, {@code submodel-refs}, their {@code $reference}) and of concept
  * descriptions, whose operations define no {@code level} or {@code extent}. Any other modifier, or an unknown value,
  * is answered with 400.
@@ -60,7 +66,15 @@ public final class ModifierRules {
         var modifiers = new Modifiers(level == null ? null : level(level), extent == null ? null : extent(extent));
         var list = route.isList();
         var nested = route.scope() != Route.Scope.REPOSITORY;
-        var noModifiers = route.kind() == RouteKind.ATTACHMENT || !route.kind().isSubmodelResource();
+        var noModifiers = switch (route.kind()) {
+            case ATTACHMENT, INVOKE, INVOKE_ASYNC, OPERATION_STATUS, OPERATION_RESULT -> true;
+            default -> !route.kind().isSubmodelResource();
+        };
+        if (!method.equals("GET") && !method.equals("HEAD")) {
+            var levelAllowed = (method.equals("PUT") || method.equals("PATCH"))
+                    && (route.kind() == RouteKind.SUBMODEL || route.kind() == RouteKind.ELEMENT);
+            return check(modifiers, route, method, levelAllowed ? ALL : NONE, false);
+        }
         var levels = noModifiers ? NONE : switch (route.representation()) {
             case NORMAL, VALUE, PATH -> ALL;
             case METADATA -> NONE;
@@ -69,6 +83,11 @@ public final class ModifierRules {
         var extentAllowed = !noModifiers && (route.representation() == Representation.NORMAL
                 || route.representation() == Representation.VALUE
                 || (nested && route.kind() == RouteKind.ELEMENTS && route.representation() == Representation.PATH));
+        return check(modifiers, route, method, levels, extentAllowed);
+    }
+
+    private static Modifiers check(Modifiers modifiers, Route route, String method, Set<Level> levels,
+                                   boolean extentAllowed) {
         try {
             return ModifierChecks.check(modifiers, route.describe(method), levels, extentAllowed);
         } catch (IllegalArgumentException e) {

@@ -9,12 +9,13 @@ import java.util.Set;
  *
  * <p>The ready-made subclasses cover the statuses the server answers: 400 {@link BadRequestException}, 401
  * {@link UnauthorizedException}, 403 {@link ForbiddenException}, 404 {@link NotFoundException}, 405
- * {@link MethodNotAllowedException}, 409 {@link ConflictException} and 501 {@link NotImplementedException}. An own
+ * {@link MethodNotAllowedException}, 409 {@link ConflictException}, 413 {@link PayloadTooLargeException} and 501
+ * {@link NotImplementedException}. An own
  * subclass must pass one of these statuses; the constructor rejects any other.
  */
 public abstract class AasServerException extends RuntimeException {
 
-    private static final Set<Integer> STATUSES = Set.of(400, 401, 403, 404, 405, 409, 501);
+    private static final Set<Integer> STATUSES = Set.of(400, 401, 403, 404, 405, 409, 413, 501);
 
     private final int status;
 

@@ -30,6 +30,14 @@ public final class RouteParser {
     /** The Concept Description Repository: {@code /concept-descriptions/…}. */
     public static final String CONCEPT_DESCRIPTIONS = "concept-descriptions";
 
+    /**
+     * The V3.0 and V3.1 AAS Service YAMLs (IDTA-01002-3-0, tag v3.0.4, and IDTA-01002-3-1) spell
+     * {@code POST /aas/submodels/{id}/submodel-elements/{idShortPath}/invoke-async} as {@code …/invoke-asnyc};
+     * V3.0 and V3.1 endpoints serve that path as an alias. Its {@code $value} variant ({@code …/invoke-async/$value}
+     * in both YAMLs), the other APIs and V3.2 have no typo.
+     */
+    private static final String INVOKE_ASYNC_TYPO = "invoke-asnyc";
+
     private static final Set<String> ALL = Set.of(SHELLS, AAS, SUBMODELS, CONCEPT_DESCRIPTIONS);
 
     private final ApiVersion apiVersion;
@@ -246,24 +254,34 @@ public final class RouteParser {
                 return element(RouteKind.ATTACHMENT, Representation.NORMAL, scope, shellId, id, path);
             }
             if (next.equals("invoke") || next.equals("invoke-async")) {
-                return element(RouteKind.INVOKE, Representation.NORMAL, scope, shellId, id, path);
+                return element(invokeKind(next), Representation.NORMAL, scope, shellId, id, path);
+            }
+            if (next.equals(INVOKE_ASYNC_TYPO) && scope == Route.Scope.AAS
+                    && !apiVersion.isAtLeast(ApiVersion.V3_2)) {
+                return element(RouteKind.INVOKE_ASYNC, Representation.NORMAL, scope, shellId, id, path);
             }
             return Representation.ofSegment(next)
                     .map(r -> element(RouteKind.ELEMENT, r, scope, shellId, id, path)).orElse(null);
         }
         if (rest.size() == 2 && (next.equals("invoke") || next.equals("invoke-async"))
                 && rest.get(1).equals("$value")) {
-            return element(RouteKind.INVOKE, Representation.VALUE, scope, shellId, id, path);
+            return element(invokeKind(next), Representation.VALUE, scope, shellId, id, path);
         }
         if (rest.size() == 2 && next.equals("operation-status")) {
-            return element(RouteKind.OPERATION_STATUS, Representation.NORMAL, scope, shellId, id, path);
+            return new Route(RouteKind.OPERATION_STATUS, Representation.NORMAL, scope, shellId, id, path, null,
+                    rest.get(1));
         }
         if (next.equals("operation-results") && (rest.size() == 2
                 || (rest.size() == 3 && rest.get(2).equals("$value")))) {
-            return element(RouteKind.OPERATION_RESULT,
-                    rest.size() == 3 ? Representation.VALUE : Representation.NORMAL, scope, shellId, id, path);
+            return new Route(RouteKind.OPERATION_RESULT,
+                    rest.size() == 3 ? Representation.VALUE : Representation.NORMAL, scope, shellId, id, path, null,
+                    rest.get(1));
         }
         return null;
+    }
+
+    private static RouteKind invokeKind(String segment) {
+        return segment.equals("invoke") ? RouteKind.INVOKE : RouteKind.INVOKE_ASYNC;
     }
 
     private static Route element(RouteKind kind, Representation representation, Route.Scope scope, String shellId,
