@@ -128,10 +128,18 @@ public final class SubmodelWrites {
         Submodel patched = switch (route.representation()) {
             case NORMAL -> {
                 var patch = RequestBodies.jsonPatch(request, Submodel.class, "Submodel");
+                // a different id is 400, and so is "id": null, which the merge would apply as removing the id
+                // (like "idShort": null of an element); an absent id keeps the current one
+                var idNode = patch.tree().get("id");
+                if (idNode != null && idNode.isNull()) {
+                    throw new BadRequestException("The id of a submodel cannot be removed (\"id\": null)");
+                }
                 if (patch.value().getId() != null) {
                     requireSameId(id, patch.value().getId());
                 }
-                yield Patches.merge(current, patch.tree());
+                var merged = Patches.merge(current, patch.tree());
+                requireSameId(id, merged.getId());
+                yield merged;
             }
             case METADATA -> {
                 var metadata = RequestBodies.json(request, Submodel.class, "Submodel metadata");

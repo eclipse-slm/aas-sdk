@@ -146,6 +146,19 @@ class SubmodelWritesHandlerTest {
     }
 
     @Test
+    void patchRefusesToRemoveOrChangeTheSubmodelId() {
+        assertThat(send("PATCH", "/submodels/" + NAMEPLATE, "{\"modelType\":\"Submodel\",\"id\":null,"
+                + "\"idShort\":\"Patched\"}").status()).isEqualTo(400);
+        assertThat(send("PATCH", "/submodels/" + NAMEPLATE, "{\"modelType\":\"Submodel\",\"id\":\"urn:other\"}")
+                .status()).isEqualTo(400);
+        assertThat(stored().getId()).isEqualTo(NAMEPLATE_ID);
+        assertThat(stored().getIdShort()).isNotEqualTo("Patched");
+        assertThat(send("PATCH", "/submodels/" + NAMEPLATE, "{\"modelType\":\"Submodel\",\"id\":\""
+                + NAMEPLATE_ID + "\",\"idShort\":\"Patched\"}").status()).isEqualTo(204);
+        assertThat(stored().getId()).isEqualTo(NAMEPLATE_ID);
+    }
+
+    @Test
     void patchKeepsAttributesTheBodyDoesNotNameEvenWhereAas4jHasDefaults() {
         var template = TestSubmodels.nameplate();
         template.setKind(org.eclipse.digitaltwin.aas4j.v3.model.ModellingKind.TEMPLATE);
