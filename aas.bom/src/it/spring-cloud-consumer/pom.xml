@@ -88,10 +88,6 @@
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
-            <artifactId>aas.repositories</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.eclipse.slm</groupId>
             <artifactId>aas.server.core</artifactId>
         </dependency>
         <dependency>

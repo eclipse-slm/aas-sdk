@@ -56,7 +56,6 @@
         <module>aas.core</module>
         <module>aas.clients</module>
         <module>aas.model</module>
-        <module>aas.repositories</module>
         <module>aas.test</module>
         <module>aas.server</module>
         <module>aas.bom</module>
@@ -77,10 +76,8 @@
 
         <spring.boot.version>4.2.0</spring.boot.version>
         <spring-cloud.version>2026.0.0</spring-cloud.version>
-        <basyx.version>2.0.0-milestone-15</basyx.version>
         <aas.aas4j.version>2.0.2</aas.aas4j.version>
         <feign.version>13.19</feign.version>
-        <swagger.version>2.2.22</swagger.version>
         <testcontainers.version>1.21.4</testcontainers.version>
         <assertj.version>3.27.7</assertj.version>
         <wiremock.version>3.13.2</wiremock.version>
@@ -128,12 +125,6 @@
                 <groupId>io.github.openfeign</groupId>
                 <artifactId>feign-form</artifactId>
                 <version>${feign.version}</version>
-            </dependency>
-            <!-- OpenAPI !-->
-            <dependency>
-                <groupId>io.swagger.core.v3</groupId>
-                <artifactId>swagger-annotations</artifactId>
-                <version>${swagger.version}</version>
             </dependency>
             <!-- AAS !-->
             <dependency>

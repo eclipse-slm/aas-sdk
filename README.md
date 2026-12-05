@@ -5,8 +5,7 @@ Java SDK for working with Asset Administration Shell (AAS).
 ## Modules
 
 - `aas.core` – Specification layer shared by the clients and the server: API versions, profiles, ValueOnly, AAS JSON, paging, modifiers, results; no HTTP stack.
-- `aas.model` – Shared model classes for working with AAS.
-- `aas.repositories` – Reusable components to implement AAS repositories.
+- `aas.model` – Helpers and constants for building AAS models (`SubmodelUtils`, `IDTASubmodelTemplates`).
 - `aas.clients/` – Clients for the AAS HTTP APIs (IDTA-01002 Part 2), one module per service, with the parent POM `aas.clients.parent`:
   - `aas.clients.core` – shared client configuration, exceptions, HTTP transport and authentication, on top of `aas.core`;
   - `aas.clients.submodel-service`, `aas.clients.shell-service`;
@@ -14,7 +13,7 @@ Java SDK for working with Asset Administration Shell (AAS).
   - `aas.clients.submodel-registry`, `aas.clients.shell-registry`, `aas.clients.discovery`;
   - `aas.clients.aasx-file`, `aas.clients.concept-description-repository`.
 - `aas.test` – Testcontainers for Eclipse BaSyx, used by the tests.
-- `aas.bom` – BOM for `aas.core`, the clients, `aas.model` and `aas.repositories`, and the Feign, HttpClient 5 and AAS4J versions they need.
+- `aas.bom` – BOM for `aas.core`, the clients, the server modules and `aas.model`, and the Feign, HttpClient 5 and AAS4J versions they need.
 
 ## Clients
 
