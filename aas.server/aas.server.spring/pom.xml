@@ -35,6 +35,12 @@
             <artifactId>jakarta.servlet-api</artifactId>
             <scope>provided</scope>
         </dependency>
+        <!-- OpenAPI groups of the endpoints, if the application uses springdoc (AasOpenApiAutoConfiguration) -->
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-common</artifactId>
+            <optional>true</optional>
+        </dependency>
         <!-- Only to read the bearer token of an OAuth2 resource server; guarded by a class-presence check -->
         <dependency>
             <groupId>org.springframework.security</groupId>
@@ -51,6 +57,11 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-security</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-api</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>

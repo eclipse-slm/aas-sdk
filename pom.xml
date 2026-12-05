@@ -81,6 +81,7 @@
         <testcontainers.version>1.21.4</testcontainers.version>
         <assertj.version>3.27.7</assertj.version>
         <wiremock.version>3.13.2</wiremock.version>
+        <springdoc.version>3.2.1</springdoc.version>
     </properties>
 
     <dependencyManagement>
@@ -125,6 +126,17 @@
                 <groupId>io.github.openfeign</groupId>
                 <artifactId>feign-form</artifactId>
                 <version>${feign.version}</version>
+            </dependency>
+            <!-- OpenAPI: springdoc 3 (Spring Boot 4), optional in aas.server.spring !-->
+            <dependency>
+                <groupId>org.springdoc</groupId>
+                <artifactId>springdoc-openapi-starter-common</artifactId>
+                <version>${springdoc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.springdoc</groupId>
+                <artifactId>springdoc-openapi-starter-webmvc-api</artifactId>
+                <version>${springdoc.version}</version>
             </dependency>
             <!-- AAS !-->
             <dependency>
