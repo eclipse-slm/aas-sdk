@@ -190,7 +190,9 @@ public final class RequestBodies {
     /**
      * The uploaded file of {@code PUT …/attachment} and {@code PUT …/thumbnail}: the part {@code file} (required),
      * named by the part {@code fileName} (V3.0, V3.1) or, without it, by the file part's {@code filename} (V3.2);
-     * its content type is the file part's, {@code application/octet-stream} if none.
+     * its content type is the file part's, {@code application/octet-stream} if none. The name is client input and
+     * sanitized as the client-side {@code Attachment} sanitizes downloaded names ({@link #sanitizeFileName}); a
+     * {@code fileName} part that sanitizes to nothing falls back to the file part's name.
      *
      * @throws BadRequestException if the body is no {@code multipart/form-data} or has no {@code file} part
      */
@@ -200,11 +202,25 @@ public final class RequestBodies {
         var file = parts.stream().filter(p -> p.name().equals("file")).findFirst()
                 .orElseThrow(() -> new BadRequestException("The multipart/form-data body has no 'file' part"));
         var fileName = parts.stream().filter(p -> p.name().equals("fileName")).findFirst()
-                .map(p -> new String(p.content(), StandardCharsets.UTF_8).strip())
-                .filter(name -> !name.isEmpty())
-                .or(file::fileName).orElse(null);
+                .map(p -> sanitizeFileName(new String(p.content(), StandardCharsets.UTF_8)))
+                .or(() -> file.fileName().map(RequestBodies::sanitizeFileName)).orElse(null);
         // a stream over the part: Attachment reads it once, without the copies of content() and Attachment.of(byte[])
         return Attachment.of(file.inputStream(), file.contentType().orElse(null), fileName);
+    }
+
+    /**
+     * The file name of an upload without what could address another file: only the part after the last {@code /}
+     * or {@code \} is kept, control characters are removed and the result is stripped; {@code null} if nothing is
+     * left or it is {@code .} or {@code ..}.
+     */
+    static String sanitizeFileName(String fileName) {
+        if (fileName == null) {
+            return null;
+        }
+        var base = fileName.substring(Math.max(fileName.lastIndexOf('/'), fileName.lastIndexOf('\\')) + 1);
+        var clean = base.codePoints().filter(c -> !Character.isISOControl(c))
+                .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append).toString().strip();
+        return clean.isEmpty() || clean.equals(".") || clean.equals("..") ? null : clean;
     }
 
     private static boolean isBlank(byte[] bytes) {

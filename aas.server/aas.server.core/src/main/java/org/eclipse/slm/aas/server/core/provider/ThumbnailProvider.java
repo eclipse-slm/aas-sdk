@@ -18,7 +18,9 @@ public interface ThumbnailProvider extends ShellProvider {
 
     /**
      * Stores the thumbnail. The provider updates the shell's {@code assetInformation.defaultThumbnail} as it sees
-     * fit. {@code thumbnail.fileName()} is the name the client sent.
+     * fit. {@code thumbnail.fileName()} is the name the client sent; it is client input, sanitized as described at
+     * {@code AttachmentProvider.putAttachment} (last path segment, no control characters, no {@code .}/{@code ..}),
+     * and must not be used as a path without further checks.
      */
     void putThumbnail(String shellId, Attachment thumbnail, RequestContext ctx);
 

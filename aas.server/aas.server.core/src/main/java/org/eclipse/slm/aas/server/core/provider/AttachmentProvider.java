@@ -32,7 +32,10 @@ public interface AttachmentProvider extends SubmodelProvider {
     /**
      * Stores the content of the File element. The provider sets the element's {@code value} (the path under which
      * it serves the content) and {@code contentType} as it sees fit. {@code attachment.fileName()} is the name the
-     * client sent (form field {@code fileName}, or the file part's {@code filename}).
+     * client sent (form field {@code fileName}, or the file part's {@code filename}). It is client input: the SDK
+     * keeps only the part after the last {@code /} or {@code \}, removes control characters and drops {@code .},
+     * {@code ..} and empty names (then the name is absent), but it may still contain any other character. Do not
+     * use it as a path without further checks.
      */
     void putAttachment(String submodelId, IdShortPath path, File file, Attachment attachment, RequestContext ctx);
 

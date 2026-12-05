@@ -71,4 +71,25 @@ class RequestBodiesTest {
         assertThatThrownBy(() -> RequestBodies.file(request("multipart/form-data; boundary=b", "--b\r\nx")))
                 .isInstanceOf(BadRequestException.class).hasMessageContaining("Malformed");
     }
+
+    private static java.util.Optional<String> uploadedName(String fileNamePart, String fileName) {
+        var parts = new java.util.ArrayList<FormPart>();
+        if (fileNamePart != null) {
+            parts.add(FormPart.of("fileName", null, null, fileNamePart.getBytes(StandardCharsets.UTF_8)));
+        }
+        parts.add(FormPart.of("file", fileName, "image/png", new byte[] {1}));
+        return RequestBodies.file(AasRequest.builder().method("PUT").rawPath("/x").formParts(parts).build())
+                .fileName();
+    }
+
+    @Test
+    void uploadedFileNamesAreSanitized() {
+        assertThat(uploadedName("../../etc/passwd", null)).contains("passwd");
+        assertThat(uploadedName(null, "C:\\Users\\me\\photo.png")).contains("photo.png");
+        assertThat(uploadedName("a\u0000b\r\n.pdf", null)).contains("ab.pdf");
+        assertThat(uploadedName("..", "fallback.png")).contains("fallback.png");
+        assertThat(uploadedName("dir/.", null)).isEmpty();
+        assertThat(uploadedName(null, "/")).isEmpty();
+        assertThat(uploadedName(null, "ok name.png")).contains("ok name.png");
+    }
 }
