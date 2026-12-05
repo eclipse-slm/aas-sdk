@@ -339,6 +339,25 @@ class AsyncOperationHandlerTest {
     }
 
     @Test
+    void aSaturatedExecutorIsAnsweredWith503() throws Exception {
+        var pool = new java.util.concurrent.ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS,
+                new java.util.concurrent.SynchronousQueue<>(), new java.util.concurrent.ThreadPoolExecutor.AbortPolicy());
+        try {
+            var handler = handler(AsyncOperations.builder().clock(clock).executor(pool).build());
+            var first = send(handler, "POST", "/api" + OPERATIONS + "Add/invoke-async", fullRequest(-1, 1), null);
+            assertThat(first.status()).isEqualTo(202);
+            var second = send(handler, "POST", "/api" + OPERATIONS + "Add/invoke-async", fullRequest(1, 1), null);
+            assertThat(second.status()).isEqualTo(503);
+            assertThat(second.header("Retry-After")).contains("60");
+            release.countDown();
+            awaitFinished(handler, location(first), null);
+            handler.close();
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
     void aClosedHandlerStartsNoMoreExecutions() {
         var handler = handler();
         handler.close();

@@ -25,6 +25,7 @@ import java.util.UUID;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.FutureTask;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -41,7 +42,9 @@ import java.util.function.Supplier;
  *
  * <p>Timeouts run on a timer of this instance (one daemon thread, created with the first call); the scheduled task
  * of an execution is kept here, never in the store, and cancelled (and removed from the timer's queue) as soon as
- * the execution finishes. A {@code clientTimeoutDuration} over {@link AsyncOperations#maxTimeout()} is a 400.
+ * the final state of the execution has been written. If the store fails to write the final state of the call, the
+ * timeout stays and ends the execution later; if it fails to write the {@code Timeout}, the timeout is retried
+ * with an exponential backoff (1 s, 2 s, ..., five times). A {@code clientTimeoutDuration} over {@link AsyncOperations#maxTimeout()} is a 400.
  * {@link #close()} stops the timer; afterwards no execution starts (503).
  *
  * <p>States: {@code Initiated} until the executor starts the call, {@code Running} while it runs, then the state of
@@ -62,12 +65,22 @@ public final class AsyncExecutions implements AutoCloseable {
     private final Map<String, ScheduledFuture<?>> timeouts = new ConcurrentHashMap<>();
     private ScheduledThreadPoolExecutor timer;
     private boolean closed;
+    private final Duration timeoutRetryBackoff;
+    private final int maxTimeoutRetries;
 
     /**
      * @param endpointOf the endpoint identity of a request for the owner binding, e.g. the expanded base path
      */
     public AsyncExecutions(AsyncOperations settings, Function<RequestContext, String> endpointOf,
                            Supplier<String> correlationIds) {
+        this(settings, endpointOf, correlationIds, Duration.ofSeconds(1), 5);
+    }
+
+    /** With the backoff and the number of retries of a timeout whose store update failed; for tests. */
+    AsyncExecutions(AsyncOperations settings, Function<RequestContext, String> endpointOf,
+                    Supplier<String> correlationIds, Duration timeoutRetryBackoff, int maxTimeoutRetries) {
+        this.timeoutRetryBackoff = timeoutRetryBackoff;
+        this.maxTimeoutRetries = maxTimeoutRetries;
         this.settings = settings;
         this.store = settings.store().orElseGet(() -> new InMemoryAsyncExecutionStore(settings.clock()));
         this.endpointOf = endpointOf;
@@ -76,7 +89,8 @@ public final class AsyncExecutions implements AutoCloseable {
 
     /**
      * Thrown by {@link #start} when no execution can start now: the store keeps
-     * {@link AsyncOperations#maxOperations()} executions, or the handler has been closed. Answered 503.
+     * {@link AsyncOperations#maxOperations()} executions, the executor refused the call (saturated or shut down), or
+     * the handler has been closed. Answered 503 with {@code Retry-After}.
      */
     public static final class UnavailableException extends RuntimeException {
         UnavailableException(String message) {
@@ -89,7 +103,7 @@ public final class AsyncExecutions implements AutoCloseable {
      *
      * @param timeout the timeout of the call, or {@code null} for the configured default
      * @throws BadRequestException  if {@code timeout} exceeds {@link AsyncOperations#maxTimeout()}
-     * @throws UnavailableException if the store is full or this instance is closed
+     * @throws UnavailableException if the store is full, this instance is closed or the executor refuses the call
      */
     public AsyncExecution start(String submodelId, IdShortPath path, boolean value, Duration timeout,
                                 RequestContext ctx, Supplier<OperationResult> call) {
@@ -110,26 +124,14 @@ public final class AsyncExecutions implements AutoCloseable {
         var handleId = execution.handleId();
         var task = new FutureTask<Void>(() -> run(execution, call), null);
         try {
-            var timeoutTask = timer.schedule(() -> {
-                try {
-                    if (finish(execution, failed(ExecutionState.TIMEOUT, "The operation did not finish within "
-                            + effective, null))) {
-                        task.cancel(true);
-                    }
-                } finally {
-                    timeouts.remove(handleId);
-                }
-            }, effective.toNanos(), TimeUnit.NANOSECONDS);
-            timeouts.put(handleId, timeoutTask);
-            if (timeoutTask.isDone()) { // a very short timeout that has already run
-                timeouts.remove(handleId, timeoutTask);
-            }
+            scheduleTimeout(timer, execution, task, effective, effective.toNanos(), 0);
             settings.executor().execute(task);
         } catch (RuntimeException e) {
             cancelTimeout(handleId);
             store.remove(handleId);
-            if (e instanceof java.util.concurrent.RejectedExecutionException && isClosed()) {
-                throw new UnavailableException("This endpoint has been shut down");
+            if (e instanceof RejectedExecutionException) { // shut down or saturated
+                throw new UnavailableException(isClosed() ? "This endpoint has been shut down"
+                        : "This endpoint cannot run another asynchronous operation now; try again later");
             }
             throw e;
         }
@@ -205,6 +207,48 @@ public final class AsyncExecutions implements AutoCloseable {
         }
     }
 
+    /**
+     * Schedules the timeout of the execution after {@code delayNanos}. If the store fails to write the
+     * {@code Timeout} state, the timeout is tried again after a backoff, at most {@link #maxTimeoutRetries} times,
+     * so that a transient store failure neither leaves the execution {@code Running} for ever nor keeps its
+     * capacity slot; after the last attempt the store has to expire it (see {@link AsyncExecutionStore}).
+     */
+    private void scheduleTimeout(ScheduledThreadPoolExecutor timer, AsyncExecution execution, FutureTask<Void> task,
+                                 Duration effective, long delayNanos, int attempt) {
+        var handleId = execution.handleId();
+        var timeoutTask = timer.schedule(() -> {
+            boolean written;
+            try {
+                written = finish(execution, failed(ExecutionState.TIMEOUT, "The operation did not finish within "
+                        + effective, null));
+            } catch (RuntimeException e) {
+                if (attempt < maxTimeoutRetries) {
+                    var backoff = timeoutRetryBackoff.multipliedBy(1L << Math.min(attempt, 10));
+                    LOG.warn("Writing the timeout of asynchronous operation call {} failed, retrying in {}",
+                            handleId, backoff, e);
+                    try {
+                        scheduleTimeout(timer, execution, task, effective, backoff.toNanos(), attempt + 1);
+                    } catch (RejectedExecutionException closing) {
+                        timeouts.remove(handleId);
+                    }
+                } else {
+                    LOG.error("Writing the timeout of asynchronous operation call {} failed {} times; the store "
+                            + "has to expire it", handleId, attempt + 1, e);
+                    timeouts.remove(handleId);
+                }
+                return;
+            }
+            timeouts.remove(handleId);
+            if (written) {
+                task.cancel(true);
+            }
+        }, delayNanos, TimeUnit.NANOSECONDS);
+        timeouts.put(handleId, timeoutTask);
+        if (timeoutTask.isDone()) { // a very short timeout that has already run
+            timeouts.remove(handleId, timeoutTask);
+        }
+    }
+
     private void run(AsyncExecution execution, Supplier<OperationResult> call) {
         store.update(execution.toBuilder().state(ExecutionState.RUNNING).build());
         OperationResult result = null;
@@ -222,12 +266,11 @@ public final class AsyncExecutions implements AutoCloseable {
             }
         } finally {
             // an Error passes, but the execution still ends
-            try {
-                finish(execution, result != null ? result : failed(ExecutionState.FAILED, "Internal server error",
-                        null));
-            } finally {
-                cancelTimeout(execution.handleId());
-            }
+            // the timeout is cancelled only once the final state is written (or another one won); if the store
+            // fails, the timeout stays and ends the execution later
+            finish(execution, result != null ? result : failed(ExecutionState.FAILED, "Internal server error",
+                    null));
+            cancelTimeout(execution.handleId());
         }
     }
     /** Writes the final result unless the execution has finished already; whether it was written. */

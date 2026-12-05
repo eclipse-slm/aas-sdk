@@ -12,7 +12,7 @@ import java.util.Optional;
  * shared between instances (a database, a distributed cache) lets any instance answer
  * {@code GET …/operation-status} and {@code …/operation-results}, so that status requests need not reach the
  * instance that runs the call. Calls are not handed over: if that JVM stops, its running executions stay
- * {@code Initiated}/{@code Running} until the store drops them (see {@link AsyncExecution#timeoutAt()}).
+ * {@code Initiated}/{@code Running} until the store drops them (see the contract below).
  *
  * <p><b>Contract.</b>
  * <ul>
@@ -22,6 +22,12 @@ import java.util.Optional;
  *   ({@link AsyncExecution#isExpiredAt}); when the store removes expired executions is up to it.</li>
  *   <li>{@link #update} is a compare-and-set: it replaces an execution only while the stored one has not finished,
  *   atomically. The SDK relies on it to let the first final state win when the result and the timeout race.</li>
+ *   <li>A store should treat an unfinished execution well past its {@link AsyncExecution#timeoutAt()} (plus a
+ *   grace period of a few minutes) as expired and free its capacity slot. Normally the SDK writes its
+ *   {@code Timeout} state, retrying a failed {@link #update} a few times with a backoff; an execution whose
+ *   updates kept failing, or whose JVM stopped, would otherwise stay {@code Initiated}/{@code Running} and count
+ *   against {@code maxExecutions} for ever. {@link InMemoryAsyncExecutionStore} lives and dies with its JVM and
+ *   its updates do not fail, so it needs no such rule.</li>
  *   <li>Exceptions of the store are answered with 500 (with a correlation id), like exceptions of providers.</li>
  * </ul>
  *
