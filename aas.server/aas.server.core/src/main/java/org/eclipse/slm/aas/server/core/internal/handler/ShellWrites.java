@@ -100,7 +100,8 @@ public final class ShellWrites {
         requireStrictIdShort(shell);
         withoutContributedReferences(writable, id, shell, ctx);
         var result = writable.putShell(id, shell, ctx);
-        // 201 only for /shells/{aasId} from V3.1; PUT /aas defines 204 only in every version
+        // 201 only for /shells/{aasId} from V3.1. PUT /aas is 204 only: the AAS Service SSP-001 YAMLs, which are
+        // authoritative for status codes, list 204 only (the V3.1/V3.2 Entire-API-Collection lists 201 and 204)
         if (result == PutResult.CREATED && route.scope() != Route.Scope.AAS
                 && endpoint.apiVersion().isAtLeast(ApiVersion.V3_1)) {
             return AasResponse.builder(201).header(AasResponse.CONTENT_TYPE, AasResponse.APPLICATION_JSON)

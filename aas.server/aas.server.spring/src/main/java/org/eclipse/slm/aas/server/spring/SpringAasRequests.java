@@ -78,7 +78,10 @@ final class SpringAasRequests {
      *   defaults are small: {@code spring.servlet.multipart.max-file-size} 1 MB and {@code max-request-size} 10 MB;
      *   raise them together with {@code AasEndpoint.Builder.maxRequestBodySize} for larger uploads. With Spring's
      *   eager multipart resolution (the default), the {@code DispatcherServlet} parses the form before routing, and a
-     *   size failure is answered by Spring MVC itself (413 without an AAS {@code Result} body).</li>
+     *   size failure is answered by Spring MVC itself (413 without an AAS {@code Result} body). For 413 answers with
+     *   an AAS {@code Result} body, set {@code spring.servlet.multipart.resolve-lazily=true}. Only the size
+     *   exceptions {@link #isSizeLimit} knows are 413 (Spring's and Tomcat's); on other containers (Jetty,
+     *   Undertow, ...) a size failure with lazy resolution may be answered 400 instead.</li>
      *   <li>Any other failure to read the parts: {@link BadRequestException} (400) with the reason.</li>
      * </ul>
      */
@@ -110,6 +113,13 @@ final class SpringAasRequests {
      * Whether a failure of {@code getParts()} is a size limit: Spring's {@link MaxUploadSizeExceededException}, or
      * a size exception of the container in the cause chain (Tomcat's {@code FileSizeLimitExceededException} and
      * {@code SizeLimitExceededException}, matched by class name so that no container is required).
+     *
+     * <p>Only these map to 413. Other containers (Jetty, Undertow, ...) report their limits with other exceptions
+     * (often a plain {@code IllegalStateException} or {@code IOException}), which this method does not recognise:
+     * with lazy multipart resolution such a request is answered 400 (or the raw body is parsed by the core) rather
+     * than 413. Applications that want AAS-format 413 answers for multipart uploads should run on Tomcat with
+     * {@code spring.servlet.multipart.resolve-lazily=true} (with eager resolution, Spring MVC answers the size
+     * failure itself, before the AAS endpoint is reached).
      */
     static boolean isSizeLimit(Throwable failure) {
         for (var t = failure; t != null; t = t.getCause() == t ? null : t.getCause()) {
