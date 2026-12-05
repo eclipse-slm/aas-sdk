@@ -17,15 +17,10 @@
     <description>Helpers and constants for building Asset Administration Shell models: SubmodelUtils, IDTASubmodelTemplates.</description>
 
     <dependencies>
-        <!-- Spring: @ResponseStatus of the remaining exceptions !-->
-        <dependency>
-            <groupId>org.springframework</groupId>
-            <artifactId>spring-web</artifactId>
-        </dependency>
         <!-- AAS !-->
         <dependency>
             <groupId>org.eclipse.digitaltwin.aas4j</groupId>
-            <artifactId>aas4j-dataformat-aasx</artifactId>
+            <artifactId>aas4j-model</artifactId>
         </dependency>
     </dependencies>
 

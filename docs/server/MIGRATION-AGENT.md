@@ -63,7 +63,7 @@ grep -rn  --include=*.java -E '\bPathInspector\b' .                             
 grep -rn  --include=*.java -E '\b(SubmodelValueOnly|GetSubmodelsValueOnlyResult|MethodNotImplementedException|AasNotFoundException|AasRepositoryNotFoundException)\b' .
 
 # aas.model types that are deleted or moved (MIGRATION §7)
-grep -rn --include=*.java -E 'org\.eclipse\.slm\.aas\.model\.(shared\.|submodelrepository\.|submodelregistry\.respones\.)|SubmodelUtils' .
+grep -rn --include=*.java -E 'org\.eclipse\.slm\.aas\.model\.(shared\.|submodelrepository\.|submodelregistry\.|shellrepository\.)|SubmodelUtils' .
 
 # BaSyx types the old API used
 grep -rn --include=*.java -E 'org\.eclipse\.digitaltwin\.basyx\.' .
@@ -193,6 +193,7 @@ Commit, for example `refactor(<module>): Serve the AAS API with aas.server inste
 | `PathInspector.getRequestPathForMethod(...)` | `AasEndpoint` URL builders |
 | `MethodNotImplementedException` | delete (501 automatic) |
 | `AasNotFoundException`, `SubmodelNotFoundException` (`aas.repositories` or `aas.model`) | `Optional.empty()` / `NotFoundException` |
+| `org.eclipse.slm.aas.model.shellrepository.exceptions.ShellNotFoundException`, `...submodelregistry.exceptions.SubmodelDescriptorNotFoundException` (deleted) | `org.eclipse.slm.aas.server.core.error.NotFoundException` (404) or an exception of your own; `aas.model` no longer brings `spring-web` or `aas4j-dataformat-aasx` (declare the AASX dependency yourself if needed) |
 | `SubmodelValueOnly`, `GetSubmodelsValueOnlyResult` | delete; `$value` is served by the SDK |
 | `org.eclipse.slm.aas.repositories.submodels.SubmodelUtils` | `org.eclipse.slm.aas.model.SubmodelUtils` |
 | `org.eclipse.slm.aas.model.shared.*` paging results | `Page`/`PageRequest` (`aas.core`) |

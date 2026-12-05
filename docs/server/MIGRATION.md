@@ -41,7 +41,7 @@ used (`SubmodelService`, `Base64UrlEncodedIdentifier`, `CursorResult`, `Paginati
 3. `aas.repositories` brought BaSyx (`basyx.submodelrepository-core` and `-http`, with `basyx.core`, `basyx.http`
    and `basyx.submodelservice-core`), `swagger-annotations`, `jakarta.validation-api` and `spring-boot-starter-web`.
    If code outside the migrated classes still uses them, declare them; usually they can go.
-4. `aas.model` no longer depends on `spring-context`, `jakarta.validation-api` and `swagger-annotations` (see §7).
+4. `aas.model` no longer depends on `spring-context`, `spring-web`, `jakarta.validation-api` and `swagger-annotations` (see §7).
 
 ## 3. Type mapping
 
@@ -233,6 +233,10 @@ so automatically.
   `shared.PagedResultPagingMetadata`, `submodelregistry.respones.GetSubmodelDescriptorsResult`,
   `submodelrepository.exceptions.SubmodelNotFoundException`, `submodelrepository.responses.SubmodelQueryResult`.
   Paging is `Page`/`PageRequest` from `aas.core`; not-found is `Optional.empty()` or `NotFoundException`.
-- Kept: `IDTASubmodelTemplates`, `SubmodelUtils`, `shellrepository.exceptions.ShellNotFoundException`,
-  `submodelregistry.exceptions.SubmodelDescriptorNotFoundException`.
-- Dependencies: `aas.model` now depends on AAS4J (`aas4j-dataformat-aasx`) and `spring-web` only.
+- Also deleted: `shellrepository.exceptions.ShellNotFoundException` and
+  `submodelregistry.exceptions.SubmodelDescriptorNotFoundException`. They were Spring `@ResponseStatus` exceptions.
+  Use `org.eclipse.slm.aas.server.core.error.NotFoundException` (`aas.server.core`, answered as 404 by the server)
+  or define an exception of your own.
+- Kept: `IDTASubmodelTemplates`, `SubmodelUtils`.
+- Dependencies: `aas.model` now depends on `aas4j-model` only; it has no Spring dependency. If you relied on `spring-web` arriving
+  through `aas.model`, declare it. `aas.model` no longer brings `aas4j-dataformat-aasx`; declare it yourself if you need it.
