@@ -34,6 +34,10 @@ import org.eclipse.slm.aas.server.core.provider.SubmodelFilter;
 import org.eclipse.slm.aas.server.core.internal.routing.SubmodelLister;
 import org.eclipse.slm.aas.server.core.internal.routing.SubmodelResolver;
 
+import org.eclipse.slm.aas.core.attachment.Attachment;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -41,10 +45,14 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 /** {@code GET /description} and {@code GET /serialization}. */
 public final class ServiceReads {
+
+    private static final Logger LOG = LoggerFactory.getLogger(ServiceReads.class);
 
     private final AasEndpoint endpoint;
     private final ShellReads shells;
@@ -83,7 +91,10 @@ public final class ServiceReads {
      * <p>An AASX package contains, besides the environment, the content of every {@code File} element with an
      * absolute path value (e.g. {@code /aasx/files/manual.pdf}) whose provider is an {@code AttachmentProvider},
      * and the default thumbnail (with such a path) of every shell whose provider is a {@code ThumbnailProvider},
-     * each under its path.
+     * each under its path. AAS4J packs a file only with a content type: a {@code File} or thumbnail without one in the
+     * model gets the content type of its attachment in the package's copy of the environment. If a provider fails to
+     * deliver one attachment or thumbnail (an exception), the file is left out of the package with a warning, so that
+     * one unavailable file does not fail the whole export.
      *
      * <ul>
      *   <li>Without {@code aasIds} and {@code submodelIds}: every listable shell and submodel (all pages of all
@@ -158,12 +169,21 @@ public final class ServiceReads {
             case JSON -> AasResponse.json(200, json.write(environment, Environment.class));
             case XML -> AasResponse.builder(200).header(AasResponse.CONTENT_TYPE, "application/xml")
                     .body(writer.write(environment, List.of())).build();
-            case AASX -> AttachmentResponses.of(writer.write(environment, packagedFiles(environment, ctx)),
-                    SerializationFormat.AASX.mediaType(endpoint.apiVersion()), "environment.aasx");
+            case AASX -> {
+                // a copy: packagedFiles fills missing content types, and the provider's objects stay untouched
+                var packaged = json.copy(environment, Environment.class);
+                var files = packagedFiles(packaged, ctx);
+                yield AttachmentResponses.of(writer.write(packaged, files),
+                        SerializationFormat.AASX.mediaType(endpoint.apiVersion()), "environment.aasx");
+            }
         };
     }
 
-    /** The files of an AASX package: File contents of attachment providers and thumbnails of thumbnail providers. */
+    /**
+     * The files of an AASX package: File contents of attachment providers and thumbnails of thumbnail providers. Sets
+     * the content type of a File or thumbnail of {@code environment} (a copy) that has none from its attachment; a
+     * failing provider call is logged and the file skipped.
+     */
     private List<EnvironmentWriter.PackagedFile> packagedFiles(Environment environment, RequestContext ctx) {
         var files = new LinkedHashMap<String, EnvironmentWriter.PackagedFile>();
         for (var shell : environment.getAssetAdministrationShells()) {
@@ -171,9 +191,14 @@ public final class ServiceReads {
                     : shell.getAssetInformation().getDefaultThumbnail();
             if (thumbnail != null && isPackagePath(thumbnail.getPath())
                     && shells.providerFor(shell.getId()).orElse(null) instanceof ThumbnailProvider thumbnails) {
-                thumbnails.getThumbnail(shell.getId(), ctx).ifPresent(content -> files.putIfAbsent(
-                        thumbnail.getPath(), new EnvironmentWriter.PackagedFile(thumbnail.getPath(),
-                                content.content())));
+                fetch(() -> thumbnails.getThumbnail(shell.getId(), ctx), "thumbnail of shell '" + shell.getId() + "'")
+                        .ifPresent(content -> {
+                            if (thumbnail.getContentType() == null || thumbnail.getContentType().isBlank()) {
+                                thumbnail.setContentType(content.contentType());
+                            }
+                            files.putIfAbsent(thumbnail.getPath(), new EnvironmentWriter.PackagedFile(
+                                    thumbnail.getPath(), content.content()));
+                        });
             }
         }
         for (var submodel : environment.getSubmodels()) {
@@ -189,6 +214,16 @@ public final class ServiceReads {
         return List.copyOf(files.values());
     }
 
+    /** The attachment, or empty with a warning if the provider fails. */
+    private static Optional<Attachment> fetch(Supplier<Optional<Attachment>> attachment, String what) {
+        try {
+            return attachment.get();
+        } catch (RuntimeException e) {
+            LOG.warn("The {} could not be read and is left out of the AASX package", what, e);
+            return Optional.empty();
+        }
+    }
+
     private static IdShortPath topLevel(SubmodelElement element) {
         return new IdShortPath(List.of(new IdShortPath.Key(element.getIdShort())));
     }
@@ -197,8 +232,14 @@ public final class ServiceReads {
                                      AttachmentProvider attachments,
                                      Map<String, EnvironmentWriter.PackagedFile> files, RequestContext ctx) {
         if (element instanceof File file && isPackagePath(file.getValue())) {
-            attachments.getAttachment(submodelId, path, file, ctx).ifPresent(content -> files.putIfAbsent(
-                    file.getValue(), new EnvironmentWriter.PackagedFile(file.getValue(), content.content())));
+            fetch(() -> attachments.getAttachment(submodelId, path, file, ctx), "attachment of File '" + path
+                    + "' of submodel '" + submodelId + "'").ifPresent(content -> {
+                        if (file.getContentType() == null || file.getContentType().isBlank()) {
+                            file.setContentType(content.contentType());
+                        }
+                        files.putIfAbsent(file.getValue(), new EnvironmentWriter.PackagedFile(file.getValue(),
+                                content.content()));
+                    });
         }
         var children = ElementTree.children(element);
         var list = ElementTree.isList(element);
