@@ -84,7 +84,13 @@ public final class AasOpenApi {
                 .build();
     }
 
-    /** Adds the endpoint's operations, schemas and tags to a document; what the document has stays. */
+    /**
+     * Adds the endpoint's operations, schemas and tags to a document; what the document has stays. Components
+     * (schemas) are added by name only when the document has none of that name yet, so an existing component with the
+     * same name wins. Since the AAS schemas have the same names in every API version, a document that mixes endpoints
+     * of different versions keeps the schema descriptions of the first endpoint added (operations are per path and
+     * not affected); document such endpoints in separate documents.
+     */
     public static OpenApiCustomizer customizer(AasEndpoint endpoint) {
         return openApi -> describe(openApi, endpoint);
     }
