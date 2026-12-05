@@ -207,7 +207,8 @@ public final class AasEndpointHandler implements AutoCloseable {
             var ctx = RequestContext.builder().apiVersion(endpoint.apiVersion())
                     .externalBaseUrl(endpoint.externalBaseUrl().orElse(request.baseUrl()))
                     .pathVariables(match.variables()).principal(request.principal().orElse(null))
-                    .bearerToken(request.bearerToken().orElse(null)).build();
+                    .bearerToken(request.bearerToken().orElse(null)).headers(request.headers())
+                    .servicePath(servicePath(match.variables())).build();
             var method = request.method();
             if (!method.equals("GET") && !method.equals("HEAD")) {
                 var changes = new Changes(endpoint, ctx);
@@ -300,6 +301,15 @@ public final class AasEndpointHandler implements AutoCloseable {
     }
 
     /** Calls every listener for every event; a failing listener is logged and does not stop the others. */
+    /** The expanded base path of the request, for {@code RequestContext.servicePath()}; empty if it cannot be built. */
+    private String servicePath(java.util.Map<String, String> variables) {
+        try {
+            return endpoint.basePath().expand(variables);
+        } catch (IllegalArgumentException e) {
+            return "";
+        }
+    }
+
     private void notifyListeners(List<AasChangeEvent> events) {
         for (var event : events) {
             for (var listener : changeListeners) {

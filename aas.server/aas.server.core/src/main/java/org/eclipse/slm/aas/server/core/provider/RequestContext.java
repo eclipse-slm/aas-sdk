@@ -4,9 +4,12 @@ import org.eclipse.slm.aas.core.version.ApiVersion;
 
 import java.net.URI;
 import java.security.Principal;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.TreeMap;
 
 /**
  * What a provider knows about the request it serves. Immutable; created by the SDK (tests use {@link #of} or
@@ -22,6 +25,8 @@ public final class RequestContext {
     private final Map<String, String> pathVariables;
     private final Optional<Principal> principal;
     private final Optional<String> bearerToken;
+    private final String servicePath;
+    private final Map<String, List<String>> headers;
 
     private RequestContext(Builder builder) {
         this.apiVersion = Objects.requireNonNull(builder.apiVersion, "apiVersion");
@@ -29,6 +34,13 @@ public final class RequestContext {
         this.pathVariables = Map.copyOf(builder.pathVariables);
         this.principal = Optional.ofNullable(builder.principal);
         this.bearerToken = Optional.ofNullable(builder.bearerToken);
+        this.servicePath = builder.servicePath == null ? "" : builder.servicePath.replaceAll("/+$", "");
+        if (!servicePath.isEmpty() && !servicePath.startsWith("/")) {
+            throw new IllegalArgumentException("servicePath must start with '/': " + builder.servicePath);
+        }
+        var copy = new TreeMap<String, List<String>>(String.CASE_INSENSITIVE_ORDER);
+        builder.headers.forEach((name, values) -> copy.put(name, List.copyOf(values)));
+        this.headers = Collections.unmodifiableMap(copy);
     }
 
     /** A context without caller and path variables, base URL {@code http://localhost}; for tests. */
@@ -77,6 +89,36 @@ public final class RequestContext {
     }
 
     /**
+     * The endpoint's base path with its variables filled in, percent-encoded, e.g. {@code /api/t1}; empty for an
+     * endpoint at the application root (and in contexts built without it).
+     */
+    public String servicePath() {
+        return servicePath;
+    }
+
+    /**
+     * The URL of the endpoint as the client sees it: {@link #externalBaseUrl()} (without trailing slashes) followed
+     * by {@link #servicePath()}, e.g. {@code https://host/app/api/t1}; the same as
+     * {@code AasEndpoint.serviceUrl(ctx.externalBaseUrl(), ctx.pathVariables())}.
+     */
+    public String serviceUrl() {
+        return externalBaseUrl.toString().replaceAll("/+$", "") + servicePath;
+    }
+
+    /**
+     * The request headers (names case-insensitive); empty for contexts without request, such as those of a
+     * {@code RegistrySynchronizer}. Header values may be secrets (cookies, credentials): never log them.
+     */
+    public Map<String, List<String>> headers() {
+        return headers;
+    }
+
+    /** All values of a request header (name case-insensitive); empty if absent. */
+    public List<String> header(String name) {
+        return headers.getOrDefault(Objects.requireNonNull(name, "name"), List.of());
+    }
+
+    /**
      * The value of a base path variable.
      *
      * @throws IllegalArgumentException if the endpoint's base path has no such variable
@@ -93,20 +135,22 @@ public final class RequestContext {
     public boolean equals(Object o) {
         return o instanceof RequestContext other && apiVersion == other.apiVersion
                 && externalBaseUrl.equals(other.externalBaseUrl) && pathVariables.equals(other.pathVariables)
-                && principal.equals(other.principal) && bearerToken.equals(other.bearerToken);
+                && principal.equals(other.principal) && bearerToken.equals(other.bearerToken)
+                && servicePath.equals(other.servicePath) && headers.equals(other.headers);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(apiVersion, externalBaseUrl, pathVariables, principal, bearerToken);
+        return Objects.hash(apiVersion, externalBaseUrl, pathVariables, principal, bearerToken, servicePath, headers);
     }
 
     @Override
     public String toString() {
-        // the bearer token is a secret and is not printed
+        // the bearer token and header values may be secrets and are not printed
         return "RequestContext[apiVersion=" + apiVersion + ", externalBaseUrl=" + externalBaseUrl
-                + ", pathVariables=" + pathVariables + ", principal=" + principal + ", bearerToken="
-                + (bearerToken.isPresent() ? "<present>" : "<none>") + "]";
+                + ", servicePath=" + servicePath + ", pathVariables=" + pathVariables + ", principal=" + principal
+                + ", bearerToken=" + (bearerToken.isPresent() ? "<present>" : "<none>") + ", headers="
+                + headers.keySet() + "]";
     }
 
     /** Builder of {@link RequestContext}; {@code apiVersion} is required. */
@@ -117,6 +161,8 @@ public final class RequestContext {
         private Map<String, String> pathVariables = Map.of();
         private Principal principal;
         private String bearerToken;
+        private String servicePath;
+        private final Map<String, List<String>> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
 
         private Builder() {
         }
@@ -147,6 +193,33 @@ public final class RequestContext {
         public Builder bearerToken(String bearerToken) {
             this.bearerToken = bearerToken;
             return this;
+        }
+
+        /**
+         * The endpoint's expanded base path, e.g. {@code /api/t1}; default empty (endpoint at the root).
+         *
+         * @throws IllegalArgumentException (from {@link #build()}) if not empty and not starting with {@code /}
+         */
+        public Builder servicePath(String servicePath) {
+            this.servicePath = servicePath;
+            return this;
+        }
+
+        /** Adds the request headers (all values of all names); {@code null}: none. */
+        public Builder headers(Map<String, List<String>> headers) {
+            if (headers != null) {
+                headers.forEach((name, values) -> {
+                    var all = new java.util.ArrayList<>(this.headers.getOrDefault(name, List.of()));
+                    all.addAll(values);
+                    this.headers.put(Objects.requireNonNull(name, "name"), all);
+                });
+            }
+            return this;
+        }
+
+        /** Adds a value to a request header. */
+        public Builder header(String name, String value) {
+            return headers(Map.of(name, List.of(Objects.requireNonNull(value, "value"))));
         }
 
         /**
