@@ -83,18 +83,17 @@ Declare what your code uses directly:
 
 | Was transitive through `aas.clients` | Typical use | Now |
 |---|---|---|
-| `org.eclipse.slm:aas.repositories` | server-side controllers, `org.eclipse.slm.aas.repositories.*` | declare it |
+| `org.eclipse.slm:aas.repositories` | server-side controllers, `org.eclipse.slm.aas.repositories.*` | removed in 1.1.0; migrate to `aas.server.*` ([server migration](../server/MIGRATION.md)) |
 | `org.eclipse.slm:aas.model` | `aas.model` exceptions and results, `IDTASubmodelTemplates` | declare it |
-| BaSyx `basyx.core`, `basyx.http`, `basyx.submodelservice-core` | `Base64UrlEncodedIdentifier`, `ElementDoesNotExistException`, pagination | through `aas.repositories`, or declare them |
+| BaSyx `basyx.core`, `basyx.http`, `basyx.submodelservice-core` | `Base64UrlEncodedIdentifier`, `ElementDoesNotExistException`, pagination | declare them if still needed; the server modules do not use BaSyx |
 | BaSyx client libraries (`basyx.*-client*`) | `ConnectedSubmodelRepository`, `SubmodelValueOnly`, ... | gone; use the new clients |
 | `spring-cloud-starter-openfeign` | your own `@FeignClient`s | declare it |
 | `spring-webflux` | `WebClient` | declare it |
 | `aas4j-dataformat-aasx` | AASX (de)serialization | declare it |
 | `spring-security-oauth2-resource-server`, `-jose` | `JwtAuthenticationToken` | declare them (optional dependencies of core) |
 
-`aas.repositories` 1.1.0 itself no longer depends on `basyx.submodelrepository-client`.
-That removes, among others, Spring Security, the OAuth2 resource server starter, Spring Boot Actuator, `spring-boot-starter-validation`, `jackson-datatype-jsr310` and Apache HttpClient 4 from its transitive dependencies.
-Declare them if your application relied on getting them through `aas.repositories`.
+`aas.repositories` is removed in 1.1.0 (see the [server migration](../server/MIGRATION.md)).
+It brought BaSyx, `spring-boot-starter-web`, `swagger-annotations` and `jakarta.validation-api`; declare them if your application relied on getting them through `aas.repositories`.
 
 ## 3. Renamed and moved types
 
@@ -115,10 +114,10 @@ Declare them if your application relied on getting them through `aas.repositorie
 | `org.eclipse.slm.aas.model.discovery.expcetions.DiscoveryClientRuntimeException` | `AasClientException` |
 | `org.eclipse.slm.aas.repositories.exceptions.SubmodelNotFoundException` (thrown by the old `getSubmodelOrThrow`) | `org.eclipse.slm.aas.clients.submodelrepository.SubmodelNotFoundException` |
 
-The `aas.model` types in the rows above are deleted in 1.1.0.
-`aas.model` keeps `shared.*`, `shellrepository.exceptions.ShellNotFoundException`, `submodelregistry.*`, `submodelrepository.*` and `IDTASubmodelTemplates`.
+The `aas.model` types in the rows above are deleted in 1.1.0, and so are those only `aas.repositories` used (`shared.*`, `submodelregistry.respones.GetSubmodelDescriptorsResult`, `submodelrepository.*`; [server migration §7](../server/MIGRATION.md#7-aasmodel)).
+`aas.model` keeps `IDTASubmodelTemplates`, `SubmodelUtils` (moved from `aas.repositories`), `shellrepository.exceptions.ShellNotFoundException` and `submodelregistry.exceptions.SubmodelDescriptorNotFoundException`.
 
-Watch the simple names: `SubmodelNotFoundException`, `ShellNotFoundException` and `SubmodelDescriptorNotFoundException` exist both in `aas.model`/`aas.repositories` (server side) and in the client modules.
+Watch the simple names: `ShellNotFoundException` and `SubmodelDescriptorNotFoundException` exist both in `aas.model` (server side) and in the client modules, and so did `SubmodelNotFoundException` in the removed `aas.repositories`.
 A `catch` around a client call must import the client's class.
 
 `FeignResponseException` getters:

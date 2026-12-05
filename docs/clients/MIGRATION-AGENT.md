@@ -109,7 +109,7 @@ For every module from step 1:
 2. Import `org.eclipse.slm:aas.bom:1.1.0-SNAPSHOT` (type `pom`, scope `import`) in `<dependencyManagement>`, **before** `spring-cloud-dependencies`. Otherwise Feign 13.17 from Spring Cloud wins over 13.19. Replace an existing import of `aas.clients.bom` by it.
 3. Add the needed `aas.clients.*` modules without versions.
 4. Declare the dependencies that used to come transitively and are used directly (MIGRATION §2). Typical ones:
-   - `aas.repositories`;
+   - `aas.repositories`: removed in 1.1.0; migrate its users with [the server agent instructions](../server/MIGRATION-AGENT.md), in a separate step after the clients;
    - `aas.model`;
    - `spring-cloud-starter-openfeign`, for your own `@FeignClient`s;
    - `spring-webflux`;
@@ -149,7 +149,7 @@ Use MIGRATION §3–§5 as the lookup tables.
       s/\borg\.eclipse\.slm\.aas\.clients\.core\.(error\.(?:Result|Message)|async\.(?:ExecutionState|BaseOperationResult)|description\.ServiceDescription|serialization\.SerializationFormat|profile\.(?:ServiceProfile|ServiceOperation|ProfileUri))\b/org.eclipse.slm.aas.core.$1/g;
       s/\borg\.eclipse\.slm\.aas\.clients\.(?:submodelservice|shellservice|submodelrepository|shellrepository|submodelregistry|shellregistry|discovery|aasxfile|conceptdescriptionrepository)\.((?:Aas|Submodel|ConceptDescription)\w*(?:Profile|Operation))\b/org.eclipse.slm.aas.core.profile.$1/g'
     ```
-- **Same simple names, different packages:** `SubmodelNotFoundException`, `ShellNotFoundException` and `SubmodelDescriptorNotFoundException` exist server side (`aas.model`, `aas.repositories`) and in the client modules. Around client calls, import the client's class. Check every existing `catch` of these names.
+- **Same simple names, different packages:** `ShellNotFoundException` and `SubmodelDescriptorNotFoundException` exist server side (`aas.model`) and in the client modules; `SubmodelNotFoundException` existed in the removed `aas.repositories` too. Around client calls, import the client's class. Check every existing `catch` of these names.
 - **Construction:** replace constructors by `XxxClient.builder(url)...build()` or the Spring factory's `getClient(...)` (MIGRATION §4).
 - **API version:** the old clients spoke API V3.0; the new default is V3.2. If the target servers are V3.0 (BaSyx milestone-15 and older Eclipse SLM deployments), add `.apiVersion(ApiVersion.V3_0)` or `.detectProfile()` everywhere a client is built, or configure it centrally. Ask the user if the server version is unknown.
 - **Descriptor-based access:**
@@ -164,7 +164,7 @@ Use MIGRATION §3–§5 as the lookup tables.
   - Replace `catch (FeignResponseException e)` and status-code checks by `NotFoundException`, `ConflictException`, `BadRequestException` and the other subclasses of `AasClientException`.
   - Use `getStatus()` and `getResponseBody()`.
   - Transport errors (connection refused, timeouts) are `feign.RetryableException`, not `AasClientException`; catch them where the old code expected "server unreachable" to be harmless.
-- **Removed helpers** (`ShellUtils`, `SubmodelUtils`, `SubmodelSanitizer`): copy the replacement code from MIGRATION §7 into the project (for example a `util` class in the module that used it). Do not re-add a sanitizer silently. If the old code relied on `createOrUpdateSubmodel` fixing idShorts, tell the user.
+- **Removed helpers** (`ShellUtils`, `SubmodelUtils` of the old clients, `SubmodelSanitizer`; not `org.eclipse.slm.aas.model.SubmodelUtils`, which stays): copy the replacement code from MIGRATION §7 into the project (for example a `util` class in the module that used it). Do not re-add a sanitizer silently. If the old code relied on `createOrUpdateSubmodel` fixing idShorts, tell the user.
 - **Duplicates on purpose:** `addSubmodelReferenceToAas` ignored duplicates, but `postSubmodelReference` throws `ConflictException`. Catch it where duplicates are expected (MIGRATION §5, AAS repository).
 
 After each client compiles, run `mvn -q -pl <module> -am compile` and commit, for example `refactor(<module>): Migrate <Client> to aas.clients.<module>`.
