@@ -1,5 +1,6 @@
 package org.eclipse.slm.aas.server.remote;
 
+import feign.RequestTemplate;
 import org.eclipse.digitaltwin.aas4j.v3.model.Endpoint;
 import org.eclipse.digitaltwin.aas4j.v3.model.File;
 import org.eclipse.digitaltwin.aas4j.v3.model.Operation;
@@ -8,6 +9,7 @@ import org.eclipse.digitaltwin.aas4j.v3.model.OperationResult;
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelDescriptor;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElement;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSubmodelDescriptor;
 import org.eclipse.slm.aas.clients.core.auth.AuthRequestInterceptor;
 import org.eclipse.slm.aas.clients.core.auth.BearerTokenAuthRequestInterceptor;
 import org.eclipse.slm.aas.clients.core.http.AasClientConfig;
@@ -24,63 +26,100 @@ import org.eclipse.slm.aas.server.core.provider.AttachmentProvider;
 import org.eclipse.slm.aas.server.core.provider.IdShortPath;
 import org.eclipse.slm.aas.server.core.provider.OperationProvider;
 import org.eclipse.slm.aas.server.core.provider.RequestContext;
+import org.eclipse.slm.aas.server.remote.internal.HostTrust;
 import org.eclipse.slm.aas.server.remote.internal.RemoteErrors;
+import org.eclipse.slm.aas.server.remote.internal.RemoteErrors.Credentials;
 import org.eclipse.slm.aas.server.remote.internal.TtlCache;
+import org.eclipse.slm.aas.server.remote.internal.Urls;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 
 /**
  * Serves submodels that live on other servers as if they were local: through the superpaths of the shells that
  * reference them ({@code /shells/{aasId}/submodels/{smId}/…}, {@code /aas/submodels/{smId}/…}), on direct access
- * ({@code /submodels/{smId}/…}) with all representations, and for operations ({@code invoke}, and
- * {@code invoke-async} through the SDK's own asynchronous execution). Register it <b>after</b> the local providers:
- * by default it {@link #handles handles} every id, so it serves what no local provider claims.
+ * ({@code /submodels/{smId}/…}) with all representations, and for operations. Register it <b>after</b> the local
+ * providers: by default it {@link #handles handles} every id, so it serves what no local provider claims.
  *
  * <pre>{@code
  * var remote = RemoteSubmodelProvider.builder()
- *         .aasRegistry(AasRegistryClient.builder("http://registry:8080").build())
- *         .submodelRegistry(SubmodelRegistryClient.builder("http://sm-registry:8080").build())   // optional
+ *         .aasRegistry(AasRegistryClient.builder("https://registry.example.com").build())
+ *         .submodelRegistry(SubmodelRegistryClient.builder("https://sm-registry.example.com").build())  // optional
+ *         .trustedHosts("*.factory.example.com", "legacy-host:8443")       // required: see "Trust" below
+ *         .selfUrls(URI.create("http://resource-management:8080"))       // other names of this application
  *         .build();
  * AasEndpoint.builder("/resources").shells(resourceShells).submodels(deviceInfo, remote).build();
  * }</pre>
  *
  * <p><b>Which submodels.</b> {@link #submodelIdsOf} contributes the submodel descriptors that the AAS Registry holds
  * for the shell (so the shell lists them as submodel references). A submodel is found on access through the Submodel
- * Registry, if one is set, or else through the descriptors last read from the AAS Registry for its shell: without a
- * Submodel Registry, {@code /submodels/{smId}} of a remote submodel works only after one of its shells was read by
- * this instance (superpaths always work, since they read the shell first). Descriptors whose endpoint points at this
- * application (an {@code href} below {@link RequestContext#externalBaseUrl()}, i.e. what the
- * {@code RegistrySynchronizer} registers for it) are left out, so that the server never calls itself; further
- * descriptors can be left out with {@link Builder#exclude}. Remote submodels are not listed in
- * {@code GET /submodels} (they belong to their own repository) and not in {@code /serialization} without ids.
+ * Registry, if one is set, or else through the descriptors last read from the AAS Registry for its shell (kept
+ * {@value #LEARNT_TTL_MINUTES} minutes): without a Submodel Registry, {@code /submodels/{smId}} of a remote submodel
+ * works only after one of its shells was read by this instance (superpaths always work, since they read the shell
+ * first). Left out are descriptors without usable {@code href}, descriptors that point at this application (any
+ * {@code href} in one of the endpoint's own URL forms {@code …/submodels/…}, {@code …/shells/…}, {@code …/aas…} below
+ * {@link RequestContext#serviceUrl()} or below a {@link Builder#selfUrls self URL} with the same service path;
+ * compared normalised: scheme and host case, default ports), those whose hosts are not allowed (see Trust) and those
+ * {@link Builder#exclude} names. Remote submodels are not listed in {@code GET /submodels} (they belong to their own
+ * repository) and not in {@code /serialization} without ids.
  *
- * <p><b>Access</b> uses {@link SubmodelEndpoints#forDescriptor(SubmodelDescriptor, AasClientConfig)}: the first
- * {@code SUBMODEL-*} endpoint of the descriptor, in any of the forms the client supports. Submodels are read whole
+ * <p><b>Loops.</b> Every call to a remote server carries the header {@value #HOP_HEADER}. A request that carries it
+ * is not resolved remotely: the provider contributes no ids and finds no submodel (404). So two servers that list
+ * each other's submodels never call each other in a loop, and remote resolution is one hop deep.
+ *
+ * <p><b>Trust.</b> Descriptors come from registries that others write to, so their hosts are not trusted by default.
+ * {@link Builder#build()} requires {@link Builder#trustedHosts}, {@link Builder#allowHref} or
+ * {@link Builder#allowAnyHost}. A descriptor is fetched only from a trusted host, a URL {@code allowHref} accepts, or
+ * any host with {@code allowAnyHost}; others are skipped (not listed, not fetched; logged once per host at WARN, then
+ * at DEBUG). Credentials (the caller's token or fixed credentials, see Authentication) are sent only to <i>trusted
+ * hosts</i> and only over {@code https} ({@code http} with {@link Builder#allowInsecureHttp}); a host allowed by
+ * {@code allowHref} or {@code allowAnyHost} alone is called without credentials, unless
+ * {@link Builder#forwardCredentialsToAnyHost} is set.
+ *
+ * <p><b>Access</b> uses {@link SubmodelEndpoints#forDescriptor(SubmodelDescriptor, AasClientConfig, long)} with the
+ * first allowed {@code SUBMODEL-*} endpoint of the descriptor (else the first allowed one). Submodels are read whole
  * ({@code extent=withBlobValue}) and the SDK applies {@code level}, {@code extent} and the representations itself;
- * elements are read directly ({@code …/submodel-elements/{path}}). Nothing is cached but the descriptors.
+ * elements are read directly ({@code …/submodel-elements/{path}}). Response bodies are bounded:
+ * {@link Builder#maxSubmodelSize} for submodels, elements and operation results, {@link Builder#maxAttachmentSize} for
+ * attachments (both default {@value #DEFAULT_MAX_SIZE_MIB} MiB, like {@code AasEndpoint}'s request body limit); a
+ * larger body is refused unread (502, logged). Nothing is cached but the descriptors.
  *
  * <p><b>Authentication.</b> By default the caller's {@link RequestContext#bearerToken() bearer token} is forwarded
- * to the remote server (no token: no authentication). {@link Builder#auth} sets fixed credentials instead, for
- * example a service account. The registries are called with the credentials of the given registry clients.
- * Descriptors are cached for all callers; they reveal ids and URLs only, the remote server decides about access.
+ * (see Trust), and callers without token are passed on without credentials. {@link Builder#serviceAuth} sets fixed
+ * credentials for <i>all</i> calls instead (the caller's token is never forwarded). {@link Builder#anonymousAuth} sets
+ * fixed credentials for callers <i>without</i> token only: every anonymous caller then reads with the rights of these
+ * credentials, so use it only if that is intended. {@link Builder#clientConfig} carries no credentials. The registries
+ * are called with the credentials of the given registry clients. Descriptors are cached for all callers; they reveal
+ * ids and URLs only, the remote server decides about access.
  *
- * <p><b>Errors.</b> A remote 404 is a 404 (the submodel or element does not exist); 400, 401, 403, 409 and 501 are
- * answered with the same status and the remote message texts; other statuses and transport errors become a 500
- * ({@link RemoteAccessException}, logged with the remote URL). A failing AAS Registry does not fail the shell:
- * {@link #submodelIdsOf} then contributes the last known ids (or none) and logs a warning.
+ * <p><b>Errors.</b> A remote 404 is a 404 (the submodel or element does not exist); 400, 403, 409 and 501 are
+ * answered with the same status and the remote message texts. A remote 401 becomes 403 if the caller's token was
+ * meant for the call (the caller is authenticated here; the remote server refuses the token), 502 if fixed
+ * credentials were (a configuration problem of this server, logged), and stays 401 if there were none. Other statuses
+ * and transport errors become a 500 ({@link RemoteAccessException}, logged with the remote URL). A failing AAS
+ * Registry does not fail the shell: {@link #submodelIdsOf} then contributes the last known ids (or none) and logs a
+ * warning; the failure is remembered for {@link Builder#failureBackoff} (default 5 s), so a shell list does not wait
+ * for one registry timeout per shell. A failing Submodel Registry falls back to the descriptor learnt from the AAS
+ * Registry, else 500; it too is retried only after the back-off.
  *
- * <p><b>Capabilities.</b> Operations are passed on ({@link OperationProvider}); File attachments can be read
- * ({@link AttachmentProvider}), their upload and deletion answer 501. Writes of submodels and elements are not
- * offered (501). The provider implements {@code OperationProvider} and {@code AttachmentProvider}, so an endpoint
- * with it serves the operation and attachment routes; {@code /description} announces the Full profile only if
+ * <p><b>Capabilities.</b> Operations are passed on ({@link OperationProvider}): {@code invoke} synchronously;
+ * {@code invoke-async} is the SDK's own asynchronous execution <i>around a synchronous remote {@code invoke}</i>, so a
+ * remote operation that runs longer than the read timeout of {@link Builder#clientConfig} (default 60 s) fails even
+ * when called asynchronously. File attachments can be read ({@link AttachmentProvider}), their upload and deletion
+ * answer 501. An idShort path the client refuses (only idShorts of the specification's form are sent) is looked up in
+ * the whole submodel for element reads; for attachments and operations, which have no such fallback, it is a 400.
+ * Writes of submodels and elements are not offered (501). {@code /description} announces the Full profile only if
  * another provider of the endpoint is writable.
  */
 public final class RemoteSubmodelProvider implements OperationProvider, AttachmentProvider {
@@ -88,9 +127,36 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
     /** The default of {@link Builder#cacheTtl}: 10 seconds. */
     public static final Duration DEFAULT_CACHE_TTL = Duration.ofSeconds(10);
 
+    /** The default of {@link Builder#failureBackoff}: 5 seconds. */
+    public static final Duration DEFAULT_FAILURE_BACKOFF = Duration.ofSeconds(5);
+
+    /** The default of {@link Builder#maxSubmodelSize} and {@link Builder#maxAttachmentSize}: 16 MiB. */
+    public static final long DEFAULT_MAX_SIZE = 16L * 1024 * 1024;
+
+    /** The header every call to a remote server carries; requests with it are not resolved remotely. */
+    public static final String HOP_HEADER = "X-AAS-Remote-Hop";
+
+    static final int DEFAULT_MAX_SIZE_MIB = 16;
+    static final int LEARNT_TTL_MINUTES = 10;
+
     private static final Logger LOG = LoggerFactory.getLogger(RemoteSubmodelProvider.class);
     private static final int MAX_CACHE_ENTRIES = 10_000;
+    private static final int MAX_NEGATIVE_ENTRIES = 1_000;
+    private static final int MAX_WARNED_HOSTS = 1_000;
+    private static final Duration LEARNT_TTL = Duration.ofMinutes(LEARNT_TTL_MINUTES);
     private static final Modifiers WHOLE = Modifiers.of(Modifiers.Extent.WITH_BLOB_VALUE);
+
+    /** A lookup in the Submodel Registry: the descriptor (or none), or the failure. */
+    private record Lookup(Optional<SubmodelDescriptor> descriptor, RuntimeException failure) {
+    }
+
+    /** The descriptor reduced to the endpoint that is called, and its URL. */
+    private record Target(SubmodelDescriptor descriptor, URI href) {
+    }
+
+    /** The interceptor of a remote call and which credentials were meant for it. */
+    private record Auth(AuthRequestInterceptor interceptor, Credentials meant) {
+    }
 
     private final AasRegistryClient aasRegistry;
     private final SubmodelRegistryClient submodelRegistry;
@@ -98,11 +164,23 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
     private final Predicate<String> shells;
     private final Predicate<SubmodelDescriptor> exclude;
     private final boolean excludeSelf;
-    private final AuthRequestInterceptor auth;
+    private final List<String> selfUrls;
+    private final HostTrust trustedHosts;
+    private final Predicate<URI> allowHref;
+    private final boolean allowAnyHost;
+    private final boolean allowInsecureHttp;
+    private final boolean forwardCredentialsToAnyHost;
+    private final AuthRequestInterceptor serviceAuth;
+    private final AuthRequestInterceptor anonymousAuth;
     private final AasClientConfig clientConfig;
+    private final long maxSubmodelSize;
+    private final long maxAttachmentSize;
+    private final Duration failureBackoff;
     private final TtlCache<String, List<SubmodelDescriptor>> shellDescriptors;
-    private final TtlCache<String, Optional<SubmodelDescriptor>> registryDescriptors;
-    private final ConcurrentHashMap<String, SubmodelDescriptor> learnt = new ConcurrentHashMap<>();
+    private final TtlCache<String, Lookup> registryFound;
+    private final TtlCache<String, Lookup> registryMissing;
+    private final TtlCache<String, SubmodelDescriptor> learnt;
+    private final Set<String> warnedHosts = ConcurrentHashMap.newKeySet();
 
     private RemoteSubmodelProvider(Builder builder) {
         this.aasRegistry = builder.aasRegistry;
@@ -111,10 +189,22 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
         this.shells = builder.shells;
         this.exclude = builder.exclude;
         this.excludeSelf = builder.excludeSelf;
-        this.auth = builder.auth;
+        this.selfUrls = builder.selfUrls.stream().map(u -> Urls.normalize(u.toString()).orElseThrow()).toList();
+        this.trustedHosts = HostTrust.of(builder.trustedHosts);
+        this.allowHref = builder.allowHref;
+        this.allowAnyHost = builder.allowAnyHost;
+        this.allowInsecureHttp = builder.allowInsecureHttp;
+        this.forwardCredentialsToAnyHost = builder.forwardCredentialsToAnyHost;
+        this.serviceAuth = builder.serviceAuth;
+        this.anonymousAuth = builder.anonymousAuth;
         this.clientConfig = builder.clientConfig;
+        this.maxSubmodelSize = builder.maxSubmodelSize;
+        this.maxAttachmentSize = builder.maxAttachmentSize;
+        this.failureBackoff = builder.failureBackoff;
         this.shellDescriptors = new TtlCache<>(builder.cacheTtl, builder.clock, MAX_CACHE_ENTRIES);
-        this.registryDescriptors = new TtlCache<>(builder.cacheTtl, builder.clock, MAX_CACHE_ENTRIES);
+        this.registryFound = new TtlCache<>(builder.cacheTtl, builder.clock, MAX_CACHE_ENTRIES);
+        this.registryMissing = new TtlCache<>(builder.cacheTtl, builder.clock, MAX_NEGATIVE_ENTRIES);
+        this.learnt = new TtlCache<>(LEARNT_TTL, builder.clock, MAX_CACHE_ENTRIES);
     }
 
     public static Builder builder() {
@@ -129,24 +219,30 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
 
     /**
      * The ids of the submodel descriptors that the AAS Registry holds for the shell, without those that point at
-     * this application or are {@link Builder#exclude excluded}; cached for {@link Builder#cacheTtl}. A shell without
-     * descriptor, or one the {@link Builder#shells} predicate refuses, has none. If the registry fails, the last
-     * known ids (or none) are returned and a warning is logged.
+     * this application, have no allowed host or are {@link Builder#exclude excluded}; cached for
+     * {@link Builder#cacheTtl}. A shell without descriptor, one the {@link Builder#shells} predicate refuses, and a
+     * request that carries {@value #HOP_HEADER} have none. If the registry fails, the last known ids (or none) are
+     * returned for {@link Builder#failureBackoff} and a warning is logged.
      */
     @Override
     public List<String> submodelIdsOf(String shellId, RequestContext ctx) {
-        if (aasRegistry == null || !shells.test(shellId)) {
+        if (aasRegistry == null || !shells.test(shellId) || isHop(ctx)) {
             return List.of();
         }
-        List<SubmodelDescriptor> descriptors;
-        try {
-            descriptors = shellDescriptors.get(shellId, () -> loadShellDescriptors(shellId));
-        } catch (RuntimeException e) {
-            descriptors = shellDescriptors.stale(shellId).orElse(List.of());
-            LOG.warn("The AAS Registry failed for the submodel descriptors of shell '{}'; using the {} last known: {}",
-                    shellId, descriptors.size(), e.toString());
-        }
-        return descriptors.stream().filter(d -> usable(d, ctx)).map(SubmodelDescriptor::getId)
+        var descriptors = shellDescriptors.fresh(shellId).orElseGet(() -> {
+            try {
+                var loaded = loadShellDescriptors(shellId);
+                shellDescriptors.put(shellId, loaded);
+                return loaded;
+            } catch (RuntimeException e) {
+                var known = shellDescriptors.stale(shellId).orElse(List.of());
+                shellDescriptors.put(shellId, known, failureBackoff);
+                LOG.warn("The AAS Registry failed for the submodel descriptors of shell '{}'; using the {} last known"
+                        + " for {}: {}", shellId, known.size(), failureBackoff, e.toString());
+                return known;
+            }
+        });
+        return descriptors.stream().filter(d -> target(d, ctx).isPresent()).map(SubmodelDescriptor::getId)
                 .filter(handles).distinct().toList();
     }
 
@@ -161,26 +257,24 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
             }
             throw e;
         }
-        if (learnt.size() + descriptors.size() > MAX_CACHE_ENTRIES) {
-            learnt.clear();
-        }
         descriptors.forEach(d -> learnt.put(d.getId(), d));
         return descriptors;
     }
 
     @Override
     public Optional<Submodel> getSubmodel(String submodelId, RequestContext ctx) {
-        var descriptor = descriptor(submodelId, ctx);
-        if (descriptor.isEmpty()) {
+        var target = target(submodelId, ctx);
+        if (target.isEmpty()) {
             return Optional.empty();
         }
+        var auth = auth(target.get(), ctx);
         try {
-            return Optional.of(client(descriptor.get(), ctx).getSubmodel(WHOLE));
+            return Optional.of(client(target.get(), auth, maxSubmodelSize).getSubmodel(WHOLE));
         } catch (RuntimeException e) {
             if (RemoteErrors.isNotFound(e)) {
                 return Optional.empty();
             }
-            throw RemoteErrors.map(what(submodelId), e);
+            throw RemoteErrors.map(what(submodelId), e, auth.meant());
         }
     }
 
@@ -190,11 +284,12 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
      */
     @Override
     public Optional<SubmodelElement> getSubmodelElement(String submodelId, IdShortPath path, RequestContext ctx) {
-        var descriptor = descriptor(submodelId, ctx);
-        if (descriptor.isEmpty()) {
+        var target = target(submodelId, ctx);
+        if (target.isEmpty()) {
             return Optional.empty();
         }
-        var client = client(descriptor.get(), ctx);
+        var auth = auth(target.get(), ctx);
+        var client = client(target.get(), auth, maxSubmodelSize);
         try {
             return Optional.of(client.getSubmodelElement(path.toString(), WHOLE));
         } catch (IllegalArgumentException e) {
@@ -203,37 +298,44 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
             if (RemoteErrors.isNotFound(e)) {
                 return Optional.empty();
             }
-            throw RemoteErrors.map(what(submodelId), e);
+            throw RemoteErrors.map(what(submodelId), e, auth.meant());
         }
     }
 
-    /** Invokes the operation on the remote server, synchronously (also for the SDK's {@code invoke-async}). */
+    /**
+     * Invokes the operation on the remote server, synchronously. The SDK's {@code invoke-async} runs this call on its
+     * own executor, so it is bound by the read timeout of {@link Builder#clientConfig} like {@code invoke}.
+     */
     @Override
     public OperationResult invokeOperation(String submodelId, IdShortPath path, Operation operation,
                                            OperationRequest request, RequestContext ctx) {
-        var client = client(requireDescriptor(submodelId, ctx), ctx);
+        var target = requireTarget(submodelId, ctx);
+        var auth = auth(target, ctx);
+        var client = client(target, auth, maxSubmodelSize);
         try {
             return client.invokeOperation(path.toString(), request);
         } catch (IllegalArgumentException e) {
-            throw new BadRequestException("The idShort path '" + path + "' cannot be sent to the server of "
-                    + what(submodelId), e);
+            throw unsendable(path, submodelId, e);
         } catch (RuntimeException e) {
-            throw RemoteErrors.map(what(submodelId), e);
+            throw RemoteErrors.map(what(submodelId), e, auth.meant());
         }
     }
 
+    /** Reads the attachment from the remote server, at most {@link Builder#maxAttachmentSize} bytes. */
     @Override
     public Optional<Attachment> getAttachment(String submodelId, IdShortPath path, File file, RequestContext ctx) {
-        var client = client(requireDescriptor(submodelId, ctx), ctx);
+        var target = requireTarget(submodelId, ctx);
+        var auth = auth(target, ctx);
+        var client = client(target, auth, maxAttachmentSize);
         try {
             return Optional.of(client.getAttachment(path.toString()));
         } catch (IllegalArgumentException e) {
-            return Optional.empty();
+            throw unsendable(path, submodelId, e);
         } catch (RuntimeException e) {
             if (RemoteErrors.isNotFound(e)) {
                 return Optional.empty();
             }
-            throw RemoteErrors.map(what(submodelId), e);
+            throw RemoteErrors.map(what(submodelId), e, auth.meant());
         }
     }
 
@@ -250,80 +352,189 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
         throw readOnly(submodelId);
     }
 
+    private static BadRequestException unsendable(IdShortPath path, String submodelId, IllegalArgumentException e) {
+        return new BadRequestException("The idShort path '" + path + "' cannot be sent to the server of "
+                + what(submodelId), e);
+    }
+
     private static NotImplementedException readOnly(String submodelId) {
         return new NotImplementedException("The remote " + what(submodelId) + " is read-only here");
     }
 
-    private SubmodelDescriptor requireDescriptor(String submodelId, RequestContext ctx) {
-        return descriptor(submodelId, ctx).orElseThrow(() ->
+    private Target requireTarget(String submodelId, RequestContext ctx) {
+        return target(submodelId, ctx).orElseThrow(() ->
                 new NotFoundException("Submodel '" + submodelId + "' not found"));
     }
 
-    /** The usable descriptor of the submodel: from the Submodel Registry, else as last read from the AAS Registry. */
-    private Optional<SubmodelDescriptor> descriptor(String submodelId, RequestContext ctx) {
-        Optional<SubmodelDescriptor> found = Optional.empty();
+    /**
+     * Where the submodel is read: the usable descriptor from the Submodel Registry, else the one last read from the
+     * AAS Registry (also when the Submodel Registry's is not usable or the registry fails).
+     */
+    private Optional<Target> target(String submodelId, RequestContext ctx) {
+        if (isHop(ctx)) {
+            return Optional.empty();
+        }
+        Optional<Target> target = Optional.empty();
+        RuntimeException failure = null;
         if (submodelRegistry != null) {
-            try {
-                found = registryDescriptors.get(submodelId, () -> findInSubmodelRegistry(submodelId));
-            } catch (RuntimeException e) {
-                if (!learnt.containsKey(submodelId)) {
-                    throw RemoteErrors.map("the Submodel Registry", e);
-                }
-                LOG.warn("The Submodel Registry failed for submodel '{}'; using its descriptor from the AAS"
-                        + " Registry: {}", submodelId, e.toString());
+            var lookup = lookUp(submodelId);
+            if (lookup.failure() != null) {
+                failure = lookup.failure();
+            } else {
+                target = lookup.descriptor().flatMap(d -> target(d, ctx));
             }
         }
-        if (found.isEmpty()) {
-            found = Optional.ofNullable(learnt.get(submodelId));
+        if (target.isEmpty()) {
+            target = learnt.fresh(submodelId).flatMap(d -> target(d, ctx));
+            if (target.isPresent() && failure != null) {
+                LOG.warn("The Submodel Registry failed for submodel '{}'; using its descriptor from the AAS"
+                        + " Registry: {}", submodelId, failure.toString());
+            }
         }
-        return found.filter(d -> usable(d, ctx));
+        if (target.isEmpty() && failure != null) {
+            throw new RemoteAccessException("The Submodel Registry failed for submodel '" + submodelId + "': "
+                    + failure, failure);
+        }
+        return target;
     }
 
-    private Optional<SubmodelDescriptor> findInSubmodelRegistry(String submodelId) {
+    private Lookup lookUp(String submodelId) {
+        var cached = registryFound.fresh(submodelId).or(() -> registryMissing.fresh(submodelId));
+        if (cached.isPresent()) {
+            return cached.get();
+        }
         try {
-            return submodelRegistry.findSubmodelDescriptor(submodelId);
+            var lookup = new Lookup(submodelRegistry.findSubmodelDescriptor(submodelId), null);
+            (lookup.descriptor().isPresent() ? registryFound : registryMissing).put(submodelId, lookup);
+            return lookup;
         } catch (RuntimeException e) {
             if (RemoteErrors.isNotFound(e)) {
-                return Optional.empty();
+                var lookup = new Lookup(Optional.empty(), null);
+                registryMissing.put(submodelId, lookup);
+                return lookup;
             }
-            throw e;
+            var lookup = new Lookup(Optional.empty(), e);
+            registryMissing.put(submodelId, lookup, failureBackoff);
+            return lookup;
         }
     }
 
-    /** A descriptor with an {@code href} that neither points at this application nor is excluded. */
-    private boolean usable(SubmodelDescriptor descriptor, RequestContext ctx) {
-        var hrefs = hrefs(descriptor);
-        if (hrefs.isEmpty()) {
-            return false;
+    /** The endpoint of the descriptor that is called, unless the descriptor is left out (see the class comment). */
+    private Optional<Target> target(SubmodelDescriptor descriptor, RequestContext ctx) {
+        var endpoints = (descriptor.getEndpoints() == null ? List.<Endpoint>of() : descriptor.getEndpoints())
+                .stream().filter(e -> e != null && e.getProtocolInformation() != null
+                        && e.getProtocolInformation().getHref() != null
+                        && !e.getProtocolInformation().getHref().isBlank()).toList();
+        if (endpoints.isEmpty() || exclude.test(descriptor)) {
+            return Optional.empty();
         }
-        if (excludeSelf) {
-            var self = ctx.externalBaseUrl().toString().replaceAll("/+$", "") + "/";
-            if (hrefs.stream().anyMatch(href -> href.startsWith(self))) {
-                return false;
+        if (excludeSelf && endpoints.stream().anyMatch(e -> isSelf(e.getProtocolInformation().getHref(), ctx))) {
+            return Optional.empty();
+        }
+        Endpoint chosen = null;
+        URI href = null;
+        for (var endpoint : endpoints) {
+            var uri = uri(endpoint.getProtocolInformation().getHref());
+            if (uri.isEmpty() || !allowed(uri.get())) {
+                continue;
+            }
+            var submodelInterface = endpoint.get_interface() != null
+                    && endpoint.get_interface().trim().toUpperCase(Locale.ROOT).matches("^SUBMODEL(-REPOSITORY)?-\\d.*");
+            if (chosen == null || submodelInterface) {
+                chosen = endpoint;
+                href = uri.get();
+                if (submodelInterface) {
+                    break;
+                }
             }
         }
-        return !exclude.test(descriptor);
+        if (chosen == null) {
+            untrusted(descriptor, endpoints);
+            return Optional.empty();
+        }
+        var single = new DefaultSubmodelDescriptor.Builder().id(descriptor.getId()).idShort(descriptor.getIdShort())
+                .endpoints(List.of(chosen)).build();
+        return Optional.of(new Target(single, href));
     }
 
-    private static List<String> hrefs(SubmodelDescriptor descriptor) {
-        var endpoints = descriptor.getEndpoints() == null ? List.<Endpoint>of() : descriptor.getEndpoints();
-        return endpoints.stream().filter(Objects::nonNull).map(Endpoint::getProtocolInformation)
-                .filter(Objects::nonNull).map(p -> p.getHref()).filter(h -> h != null && !h.isBlank()).toList();
+    private static Optional<URI> uri(String href) {
+        try {
+            var uri = URI.create(href.trim());
+            var scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+            return (scheme.equals("http") || scheme.equals("https")) && uri.getHost() != null
+                    ? Optional.of(uri) : Optional.empty();
+        } catch (IllegalArgumentException e) {
+            return Optional.empty();
+        }
     }
 
-    private SubmodelServiceClient client(SubmodelDescriptor descriptor, RequestContext ctx) {
-        var credentials = auth != null ? auth
-                : ctx.bearerToken().<AuthRequestInterceptor>map(BearerTokenAuthRequestInterceptor::new)
-                .orElse(clientConfig == null ? null : clientConfig.auth());
+    private boolean allowed(URI href) {
+        return allowAnyHost || trustedHosts.matches(href) || (allowHref != null && allowHref.test(href));
+    }
+
+    private void untrusted(SubmodelDescriptor descriptor, List<Endpoint> endpoints) {
+        var hosts = endpoints.stream().map(e -> uri(e.getProtocolInformation().getHref()).map(URI::getAuthority)
+                .orElse("<invalid>")).distinct().toList();
+        var fresh = warnedHosts.size() < MAX_WARNED_HOSTS && hosts.stream().anyMatch(warnedHosts::add);
+        if (fresh) {
+            LOG.warn("Skipping the descriptor of submodel '{}': its hosts {} are not allowed (trustedHosts,"
+                    + " allowHref, allowAnyHost); further descriptors of these hosts are logged at DEBUG",
+                    descriptor.getId(), hosts);
+        } else {
+            LOG.debug("Skipping the descriptor of submodel '{}': its hosts {} are not allowed", descriptor.getId(),
+                    hosts);
+        }
+    }
+
+    /** Whether the href is one of the own URL forms of the request's endpoint, below its URL or a self URL. */
+    private boolean isSelf(String href, RequestContext ctx) {
+        if (Urls.isOwn(href, ctx.serviceUrl())) {
+            return true;
+        }
+        for (var self : selfUrls) {
+            if (Urls.isOwn(href, self + ctx.servicePath())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isHop(RequestContext ctx) {
+        return !ctx.header(HOP_HEADER).isEmpty();
+    }
+
+    /** The credentials for the call (see the class comment): only to trusted hosts, only over https. */
+    private Auth auth(Target target, RequestContext ctx) {
+        var href = target.href();
+        var mayCarry = (forwardCredentialsToAnyHost || trustedHosts.matches(href))
+                && ("https".equalsIgnoreCase(href.getScheme()) || allowInsecureHttp);
+        if (serviceAuth != null) {
+            return new Auth(mayCarry ? serviceAuth : null, Credentials.SERVICE);
+        }
+        var token = ctx.bearerToken();
+        if (token.isPresent()) {
+            if (!mayCarry) {
+                LOG.debug("Not forwarding the caller's token to {}: not a trusted host over https", href.getAuthority());
+            }
+            return new Auth(mayCarry ? new BearerTokenAuthRequestInterceptor(token.get()) : null, Credentials.CALLER);
+        }
+        if (anonymousAuth != null) {
+            return new Auth(mayCarry ? anonymousAuth : null, Credentials.SERVICE);
+        }
+        return new Auth(null, Credentials.NONE);
+    }
+
+    private SubmodelServiceClient client(Target target, Auth auth, long maxResponseSize) {
+        var outgoing = new Outgoing(auth.interceptor());
         var config = clientConfig == null
-                ? new AasClientConfig("http://remote", credentials, false, null, null, null, null)
-                : new AasClientConfig(clientConfig.baseUrl(), credentials,
+                ? new AasClientConfig("http://remote", outgoing, false, null, null, null, null)
+                : new AasClientConfig(clientConfig.baseUrl(), outgoing,
                 clientConfig.disableSslCertificateValidation(), clientConfig.connectTimeout(),
                 clientConfig.readTimeout(), clientConfig.apiVersion(), null);
         try {
-            return SubmodelEndpoints.forDescriptor(descriptor, config);
+            return SubmodelEndpoints.forDescriptor(target.descriptor(), config, maxResponseSize);
         } catch (IllegalArgumentException e) {
-            throw new RemoteAccessException("The descriptor of " + what(descriptor.getId())
+            throw new RemoteAccessException("The descriptor of " + what(target.descriptor().getId())
                     + " has no usable submodel endpoint: " + e.getMessage(), e);
         }
     }
@@ -338,7 +549,33 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
                 + ", submodelRegistry=" + (submodelRegistry == null ? "none" : submodelRegistry.baseUrl()) + "]";
     }
 
-    /** Builder of {@link RemoteSubmodelProvider}; at least one registry is required. */
+    /** Sets {@value #HOP_HEADER} and, if any, the credentials of the call. */
+    private static final class Outgoing extends AuthRequestInterceptor {
+
+        private final AuthRequestInterceptor auth;
+
+        Outgoing(AuthRequestInterceptor auth) {
+            this.auth = auth;
+        }
+
+        @Override
+        public void apply(RequestTemplate template) {
+            template.header(HOP_HEADER, "1");
+            if (auth != null) {
+                auth.apply(template);
+            }
+        }
+
+        @Override
+        public String getAuthorizationHeaderValue() {
+            return auth == null ? null : auth.getAuthorizationHeaderValue();
+        }
+    }
+
+    /**
+     * Builder of {@link RemoteSubmodelProvider}; at least one registry, and {@link #trustedHosts},
+     * {@link #allowHref} or {@link #allowAnyHost}, are required.
+     */
     public static final class Builder {
 
         private AasRegistryClient aasRegistry;
@@ -347,9 +584,19 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
         private Predicate<String> shells = id -> true;
         private Predicate<SubmodelDescriptor> exclude = d -> false;
         private boolean excludeSelf = true;
-        private AuthRequestInterceptor auth;
+        private final List<URI> selfUrls = new ArrayList<>();
+        private final List<String> trustedHosts = new ArrayList<>();
+        private Predicate<URI> allowHref;
+        private boolean allowAnyHost;
+        private boolean allowInsecureHttp;
+        private boolean forwardCredentialsToAnyHost;
+        private AuthRequestInterceptor serviceAuth;
+        private AuthRequestInterceptor anonymousAuth;
         private AasClientConfig clientConfig;
         private Duration cacheTtl = DEFAULT_CACHE_TTL;
+        private Duration failureBackoff = DEFAULT_FAILURE_BACKOFF;
+        private long maxSubmodelSize = DEFAULT_MAX_SIZE;
+        private long maxAttachmentSize = DEFAULT_MAX_SIZE;
         private Clock clock = Clock.systemUTC();
 
         private Builder() {
@@ -392,54 +639,183 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
         }
 
         /**
-         * Whether descriptors with an {@code href} below the request's external base URL are left out; default
-         * {@code true}. Switch it off only if this application really serves remote submodels below its own URL
-         * (e.g. a gateway that routes another service below the same host and path).
+         * Whether descriptors with an {@code href} in one of the endpoint's own URL forms (below the request's
+         * service URL or a {@link #selfUrls self URL}) are left out; default {@code true}. Switch it off only if this
+         * application really serves remote submodels below its own URLs (e.g. a gateway that routes another service
+         * below the same host and path).
          */
         public Builder excludeSelf(boolean excludeSelf) {
             this.excludeSelf = excludeSelf;
             return this;
         }
 
-        /** Fixed credentials for the remote servers instead of the caller's bearer token. */
-        public Builder auth(AuthRequestInterceptor auth) {
-            this.auth = Objects.requireNonNull(auth, "auth");
+        /**
+         * Further application roots (as in {@code RegistrySynchronizer.Builder.externalBaseUrl}) under which this
+         * application is reachable, e.g. its internal service name; descriptors in the endpoint's own URL forms below
+         * them are left out like those below the request's {@link RequestContext#externalBaseUrl()}. Pass the
+         * synchronizer's {@code externalBaseUrl()} if the requests may arrive under another name than registered.
+         *
+         * @throws IllegalArgumentException if a URL is not an absolute http(s) URL
+         */
+        public Builder selfUrls(URI... selfUrls) {
+            for (var url : selfUrls) {
+                if (Urls.normalize(Objects.requireNonNull(url, "selfUrl").toString()).isEmpty()) {
+                    throw new IllegalArgumentException("Not an absolute http(s) URL: " + url);
+                }
+                this.selfUrls.add(url);
+            }
+            return this;
+        }
+
+        /**
+         * Hosts whose descriptors are fetched and that may receive credentials (over https): {@code host},
+         * {@code host:port}, or {@code *.domain[:port]} for any subdomain; compared in lower case, a pattern without
+         * port matches every port.
+         *
+         * @throws IllegalArgumentException if a pattern is not a host or host:port
+         */
+        public Builder trustedHosts(String... hosts) {
+            var patterns = List.of(hosts);
+            HostTrust.of(patterns);
+            this.trustedHosts.addAll(patterns);
+            return this;
+        }
+
+        /**
+         * Further descriptor URLs that may be fetched, <i>without</i> credentials (unless their host is also a
+         * {@link #trustedHosts trusted host} or {@link #forwardCredentialsToAnyHost} is set).
+         */
+        public Builder allowHref(Predicate<URI> allowHref) {
+            this.allowHref = Objects.requireNonNull(allowHref, "allowHref");
+            return this;
+        }
+
+        /**
+         * Fetches descriptors from any host, <i>without</i> credentials except to {@link #trustedHosts trusted
+         * hosts} (or to all with {@link #forwardCredentialsToAnyHost}). Use it only with registries whose writers you
+         * trust: a descriptor can name any URL, including internal ones (SSRF).
+         */
+        public Builder allowAnyHost() {
+            this.allowAnyHost = true;
+            return this;
+        }
+
+        /** Sends credentials to trusted hosts also over plain {@code http}; default only over {@code https}. */
+        public Builder allowInsecureHttp() {
+            this.allowInsecureHttp = true;
+            return this;
+        }
+
+        /**
+         * Sends credentials (the caller's token or fixed credentials) to every host that may be fetched, not only to
+         * {@link #trustedHosts trusted hosts}; still only over https unless {@link #allowInsecureHttp}. Anyone who can
+         * write to the registries can then receive them.
+         */
+        public Builder forwardCredentialsToAnyHost() {
+            this.forwardCredentialsToAnyHost = true;
+            return this;
+        }
+
+        /**
+         * Fixed credentials for <i>all</i> calls to the remote servers, e.g. a service account; the caller's token is
+         * never forwarded. A remote 401 then becomes 502. Excludes {@link #anonymousAuth}.
+         */
+        public Builder serviceAuth(AuthRequestInterceptor serviceAuth) {
+            this.serviceAuth = Objects.requireNonNull(serviceAuth, "serviceAuth");
+            return this;
+        }
+
+        /**
+         * Fixed credentials for calls on behalf of callers <i>without</i> bearer token (callers with one have it
+         * forwarded). Every anonymous caller then reads with the rights of these credentials: use it only if that is
+         * intended. A remote 401 on such a call becomes 502. Excludes {@link #serviceAuth}.
+         */
+        public Builder anonymousAuth(AuthRequestInterceptor anonymousAuth) {
+            this.anonymousAuth = Objects.requireNonNull(anonymousAuth, "anonymousAuth");
             return this;
         }
 
         /**
          * Timeouts, SSL validation and the API version to assume when an endpoint names none, for the clients of
-         * the remote servers; its base URL and profile selection are not used. Its {@code auth} is used for
-         * requests without bearer token when {@link #auth} is not set.
+         * the remote servers; its base URL and profile selection are not used. It must not carry credentials: use
+         * {@link #serviceAuth} or {@link #anonymousAuth}.
+         *
+         * @throws IllegalArgumentException if it has an {@code auth}
          */
         public Builder clientConfig(AasClientConfig clientConfig) {
-            this.clientConfig = Objects.requireNonNull(clientConfig, "clientConfig");
+            Objects.requireNonNull(clientConfig, "clientConfig");
+            if (clientConfig.auth() != null) {
+                throw new IllegalArgumentException("The clientConfig of a RemoteSubmodelProvider must not carry auth;"
+                        + " use serviceAuth(...) or anonymousAuth(...)");
+            }
+            this.clientConfig = clientConfig;
             return this;
         }
 
         /** How long descriptors are cached; default {@link #DEFAULT_CACHE_TTL}; {@link Duration#ZERO}: not cached. */
         public Builder cacheTtl(Duration cacheTtl) {
-            Objects.requireNonNull(cacheTtl, "cacheTtl");
-            if (cacheTtl.isNegative()) {
-                throw new IllegalArgumentException("cacheTtl must not be negative: " + cacheTtl);
-            }
-            this.cacheTtl = cacheTtl;
-            return this;
-        }
-
-        /** The clock of the cache; for tests. */
-        public Builder clock(Clock clock) {
-            this.clock = Objects.requireNonNull(clock, "clock");
+            this.cacheTtl = nonNegative(cacheTtl, "cacheTtl");
             return this;
         }
 
         /**
-         * @throws IllegalStateException if neither an AAS Registry nor a Submodel Registry is set
+         * How long a registry failure is remembered (the last known descriptors, or the failure, are used without
+         * asking the registry again); default {@link #DEFAULT_FAILURE_BACKOFF}; {@link Duration#ZERO}: ask every time.
+         */
+        public Builder failureBackoff(Duration failureBackoff) {
+            this.failureBackoff = nonNegative(failureBackoff, "failureBackoff");
+            return this;
+        }
+
+        /** The largest body of a remote submodel, element or operation result; default {@link #DEFAULT_MAX_SIZE}. */
+        public Builder maxSubmodelSize(long bytes) {
+            this.maxSubmodelSize = positive(bytes, "maxSubmodelSize");
+            return this;
+        }
+
+        /** The largest remote attachment; default {@link #DEFAULT_MAX_SIZE}. */
+        public Builder maxAttachmentSize(long bytes) {
+            this.maxAttachmentSize = positive(bytes, "maxAttachmentSize");
+            return this;
+        }
+
+        /** The clock of the caches; for tests of this package. */
+        Builder clock(Clock clock) {
+            this.clock = Objects.requireNonNull(clock, "clock");
+            return this;
+        }
+
+        private static Duration nonNegative(Duration duration, String name) {
+            Objects.requireNonNull(duration, name);
+            if (duration.isNegative()) {
+                throw new IllegalArgumentException(name + " must not be negative: " + duration);
+            }
+            return duration;
+        }
+
+        private static long positive(long bytes, String name) {
+            if (bytes < 1) {
+                throw new IllegalArgumentException(name + " must be positive, was " + bytes);
+            }
+            return bytes;
+        }
+
+        /**
+         * @throws IllegalStateException if neither an AAS Registry nor a Submodel Registry is set, if none of
+         *                               {@link #trustedHosts}, {@link #allowHref} and {@link #allowAnyHost} is set,
+         *                               or if both {@link #serviceAuth} and {@link #anonymousAuth} are set
          */
         public RemoteSubmodelProvider build() {
             if (aasRegistry == null && submodelRegistry == null) {
                 throw new IllegalStateException(
                         "A RemoteSubmodelProvider needs an AAS Registry or a Submodel Registry");
+            }
+            if (trustedHosts.isEmpty() && allowHref == null && !allowAnyHost) {
+                throw new IllegalStateException("A RemoteSubmodelProvider needs to know which hosts it may call:"
+                        + " set trustedHosts(...), allowHref(...) or allowAnyHost()");
+            }
+            if (serviceAuth != null && anonymousAuth != null) {
+                throw new IllegalStateException("serviceAuth and anonymousAuth exclude each other");
             }
             return new RemoteSubmodelProvider(this);
         }

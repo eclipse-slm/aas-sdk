@@ -51,12 +51,24 @@ class TtlCacheTest {
 
         var bounded = new TtlCache<Integer, String>(Duration.ofSeconds(10), clock, 2);
         bounded.put(1, "one");
-        clock.advance(Duration.ofSeconds(11));
         bounded.put(2, "two");
+        assertThat(bounded.stale(1)).contains("one"); // 1 is now the most recently used
         bounded.put(3, "three");
         assertThat(bounded.size()).isEqualTo(2);
-        assertThat(bounded.stale(1)).isEmpty();
-        bounded.put(4, "four");
-        assertThat(bounded.size()).isZero();
+        assertThat(bounded.stale(2)).isEmpty();
+        assertThat(bounded.stale(1)).contains("one");
+        assertThat(bounded.stale(3)).contains("three");
+    }
+
+    @Test
+    void entriesCanHaveTheirOwnTtl() {
+        var cache = new TtlCache<String, String>(Duration.ofSeconds(10), clock, 100);
+        cache.put("a", "short", Duration.ofSeconds(2));
+        assertThat(cache.fresh("a")).contains("short");
+        clock.advance(Duration.ofSeconds(2));
+        assertThat(cache.fresh("a")).isEmpty();
+        assertThat(cache.stale("a")).contains("short");
+        cache.put("b", "none", Duration.ZERO);
+        assertThat(cache.stale("b")).isEmpty();
     }
 }

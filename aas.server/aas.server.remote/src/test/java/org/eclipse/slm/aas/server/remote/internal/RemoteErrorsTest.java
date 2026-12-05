@@ -1,6 +1,7 @@
 package org.eclipse.slm.aas.server.remote.internal;
 
 import org.eclipse.slm.aas.clients.core.error.AasClientException;
+import org.eclipse.slm.aas.clients.core.error.ResponseTooLargeException;
 import org.eclipse.slm.aas.core.error.Message;
 import org.eclipse.slm.aas.server.core.error.AasServerException;
 import org.eclipse.slm.aas.server.remote.RemoteAccessException;
@@ -35,6 +36,36 @@ class RemoteErrorsTest {
         var mapped = RemoteErrors.map("submodel 'urn:x'", remote(status));
         assertThat(mapped).isInstanceOf(RemoteAccessException.class).hasMessageContaining("remote.internal")
                 .cause().isInstanceOf(AasClientException.class);
+    }
+
+    @Test
+    void mapsA401AccordingToTheCredentialsMeantForTheCall() {
+        assertThat(((AasServerException) RemoteErrors.map("submodel 'urn:x'", remote(401),
+                RemoteErrors.Credentials.CALLER)).status()).isEqualTo(403);
+        var service = RemoteErrors.map("submodel 'urn:x'", remote(401), RemoteErrors.Credentials.SERVICE);
+        assertThat(((AasServerException) service).status()).isEqualTo(502);
+        assertThat(service.getMessage()).doesNotContain("remote.internal");
+        assertThat(((AasServerException) RemoteErrors.map("submodel 'urn:x'", remote(401),
+                RemoteErrors.Credentials.NONE)).status()).isEqualTo(401);
+        assertThat(((AasServerException) RemoteErrors.map("submodel 'urn:x'", remote(403),
+                RemoteErrors.Credentials.SERVICE)).status()).isEqualTo(403);
+    }
+
+    @Test
+    void turnsBodiesThatAreTooLargeInto502AndClassifiesPermanentFailures() {
+        var request = feign.Request.create(feign.Request.HttpMethod.GET, "http://remote.internal/x", java.util.Map.of(),
+                null, java.nio.charset.StandardCharsets.UTF_8, null);
+        var tooLarge = new ResponseTooLargeException(200, 10, 20L, request);
+        var mapped = RemoteErrors.map("submodel 'urn:x'", new RuntimeException("wrapped", tooLarge));
+        assertThat(((AasServerException) mapped).status()).isEqualTo(502);
+        assertThat(mapped.getMessage()).contains("10 bytes").doesNotContain("remote.internal");
+
+        assertThat(RemoteErrors.isPermanent(new RemoteAccessException("x", remote(400)))).isTrue();
+        assertThat(RemoteErrors.isPermanent(remote(422))).isTrue();
+        assertThat(RemoteErrors.isPermanent(remote(429))).isFalse();
+        assertThat(RemoteErrors.isPermanent(remote(401))).isFalse();
+        assertThat(RemoteErrors.isPermanent(remote(500))).isFalse();
+        assertThat(RemoteErrors.isPermanent(new IllegalStateException())).isFalse();
     }
 
     @Test

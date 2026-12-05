@@ -29,6 +29,7 @@ import java.util.Optional;
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
@@ -107,7 +108,8 @@ class RemoteEndpointTest {
                 .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/pdf")
                         .withBody("%PDF-remote")));
         var remote = RemoteSubmodelProvider.builder()
-                .aasRegistry(AasRegistryClient.builder(wireMock.baseUrl() + "/registry").build()).build();
+                .aasRegistry(AasRegistryClient.builder(wireMock.baseUrl() + "/registry").build())
+                .trustedHosts("localhost").allowInsecureHttp().build();
         handler = AasEndpointHandler.of(AasEndpoint.builder("/api").apiVersion(ApiVersion.V3_0)
                 .shells(new LocalShells()).submodels(remote).build());
     }
@@ -180,6 +182,18 @@ class RemoteEndpointTest {
         assertThat(text(finished)).contains("\"executionState\":\"Completed\"").contains("\"value\":\"hello\"");
         wireMock.verify(2, postRequestedFor(urlPathEqualTo("/remote/submodels/" + IdEncoder.encode(REMOTE)
                 + "/submodel-elements/Echo/invoke")).withHeader("Authorization", equalTo("Bearer caller-token")));
+    }
+
+    @Test
+    void doesNotResolveRemoteSubmodelsForRequestsOfAnotherServersProvider() {
+        var hop = AasRequest.builder().method("GET").rawPath(superpath()).baseUrl(URI.create("http://app.example"))
+                .header(RemoteSubmodelProvider.HOP_HEADER, "1").build();
+        assertThat(handler.handle(hop).status()).isEqualTo(404);
+        var refs = handler.handle(AasRequest.builder().method("GET").rawPath("/api/shells/" + IdEncoder.encode(SHELL)
+                + "/submodel-refs").baseUrl(URI.create("http://app.example"))
+                .header(RemoteSubmodelProvider.HOP_HEADER, "1").build());
+        assertThat(text(refs)).doesNotContain(REMOTE);
+        wireMock.verify(0, getRequestedFor(urlPathEqualTo("/remote/submodels/" + IdEncoder.encode(REMOTE))));
     }
 
     @Test

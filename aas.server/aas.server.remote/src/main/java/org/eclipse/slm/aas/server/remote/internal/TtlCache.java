@@ -3,15 +3,18 @@ package org.eclipse.slm.aas.server.remote.internal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
 /**
- * A small thread-safe cache whose entries are fresh for a fixed time. Expired entries stay until they are replaced or
- * evicted, so that a caller can fall back to the last known value when loading fails ({@link #stale}). With more
- * than {@code maxEntries} entries the expired ones are removed, and if that is not enough, all of them.
+ * A small thread-safe cache whose entries are fresh for a time (the cache's TTL, or one given per entry). Expired
+ * entries stay until they are replaced or evicted, so that a caller can fall back to the last known value when
+ * loading fails ({@link #stale}). At most {@code maxEntries} entries are kept; beyond that the least recently used one
+ * is evicted (LRU), so a flood of new keys only displaces old ones. Loading runs outside the lock (two threads may
+ * load the same key at once).
  *
  * <p>Internal: not API.
  */
@@ -22,13 +25,12 @@ public final class TtlCache<K, V> {
 
     private final Duration ttl;
     private final Clock clock;
-    private final int maxEntries;
-    private final ConcurrentHashMap<K, Entry<V>> entries = new ConcurrentHashMap<>();
+    private final LinkedHashMap<K, Entry<V>> entries;
 
     /**
      * @param ttl        how long an entry is fresh; {@link Duration#ZERO} disables caching (every get loads)
      * @param clock      the time source
-     * @param maxEntries the size above which entries are evicted
+     * @param maxEntries the most entries kept; the least recently used one is evicted beyond
      */
     public TtlCache(Duration ttl, Clock clock, int maxEntries) {
         this.ttl = Objects.requireNonNull(ttl, "ttl");
@@ -39,7 +41,12 @@ public final class TtlCache<K, V> {
         if (maxEntries < 1) {
             throw new IllegalArgumentException("maxEntries must be positive: " + maxEntries);
         }
-        this.maxEntries = maxEntries;
+        this.entries = new LinkedHashMap<>(16, 0.75f, true) {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<K, Entry<V>> eldest) {
+                return size() > maxEntries;
+            }
+        };
     }
 
     /**
@@ -47,42 +54,58 @@ public final class TtlCache<K, V> {
      * of the loader is passed on and leaves the cache unchanged.
      */
     public V get(K key, Supplier<V> loader) {
-        var entry = entries.get(key);
-        if (entry != null && clock.instant().isBefore(entry.expiresAt())) {
-            return entry.value();
+        var fresh = fresh(key);
+        if (fresh.isPresent()) {
+            return fresh.get();
         }
         var value = loader.get();
         put(key, value);
         return value;
     }
 
-    /** Caches {@code value} for {@code key} as fresh. */
+    /** The value of {@code key} if it is still fresh. */
+    public Optional<V> fresh(K key) {
+        synchronized (entries) {
+            var entry = entries.get(key);
+            return entry != null && clock.instant().isBefore(entry.expiresAt())
+                    ? Optional.of(entry.value()) : Optional.empty();
+        }
+    }
+
+    /** Caches {@code value} for {@code key} as fresh for the cache's TTL. */
     public void put(K key, V value) {
-        if (ttl.isZero()) {
+        put(key, value, ttl);
+    }
+
+    /** Caches {@code value} for {@code key} as fresh for {@code ttl}; nothing if the cache's TTL or {@code ttl} is 0. */
+    public void put(K key, V value, Duration ttl) {
+        Objects.requireNonNull(value, "value");
+        if (this.ttl.isZero() || ttl.isZero() || ttl.isNegative()) {
             return;
         }
-        entries.put(key, new Entry<>(Objects.requireNonNull(value, "value"), clock.instant().plus(ttl)));
-        if (entries.size() > maxEntries) {
-            var now = clock.instant();
-            entries.values().removeIf(e -> !now.isBefore(e.expiresAt()));
-            if (entries.size() > maxEntries) {
-                entries.clear();
-            }
+        synchronized (entries) {
+            entries.put(key, new Entry<>(value, clock.instant().plus(ttl)));
         }
     }
 
     /** The last cached value of {@code key}, fresh or expired. */
     public Optional<V> stale(K key) {
-        return Optional.ofNullable(entries.get(key)).map(Entry::value);
+        synchronized (entries) {
+            return Optional.ofNullable(entries.get(key)).map(Entry::value);
+        }
     }
 
     /** Removes {@code key}. */
     public void invalidate(K key) {
-        entries.remove(key);
+        synchronized (entries) {
+            entries.remove(key);
+        }
     }
 
     /** The number of entries, fresh or expired. */
     public int size() {
-        return entries.size();
+        synchronized (entries) {
+            return entries.size();
+        }
     }
 }

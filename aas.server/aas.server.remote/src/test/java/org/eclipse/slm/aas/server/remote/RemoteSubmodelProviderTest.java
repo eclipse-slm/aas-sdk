@@ -75,7 +75,8 @@ class RemoteSubmodelProviderTest {
 
     private RemoteSubmodelProvider.Builder provider() {
         return RemoteSubmodelProvider.builder()
-                .aasRegistry(AasRegistryClient.builder(wireMock.baseUrl() + "/registry").build()).clock(clock);
+                .aasRegistry(AasRegistryClient.builder(wireMock.baseUrl() + "/registry").build()).clock(clock)
+                .trustedHosts("localhost").allowInsecureHttp();
     }
 
     private static void stubShell(String shellId, String body) {
@@ -108,7 +109,7 @@ class RemoteSubmodelProviderTest {
 
         assertThat(remote.submodelIdsOf("urn:unknown", ctx(null))).isEmpty();
         assertThat(provider().shells(id -> false).build().submodelIdsOf(SHELL, ctx(null))).isEmpty();
-        assertThat(provider().excludeSelf(false).build().submodelIdsOf(SHELL, ctx(null)))
+        assertThat(provider().excludeSelf(false).allowAnyHost().build().submodelIdsOf(SHELL, ctx(null)))
                 .containsExactly(REMOTE, SELF, OTHER);
         assertThat(remote.getSubmodel(SELF, ctx(null))).isEmpty();
     }
@@ -150,14 +151,16 @@ class RemoteSubmodelProviderTest {
         stubRemoteSubmodel(REMOTE);
         var remote = RemoteSubmodelProvider.builder()
                 .submodelRegistry(SubmodelRegistryClient.builder(wireMock.baseUrl() + "/sm-registry").build())
-                .auth(new BearerTokenAuthRequestInterceptor("service-token")).clock(clock).build();
+                .serviceAuth(new BearerTokenAuthRequestInterceptor("service-token")).trustedHosts("localhost")
+                .allowInsecureHttp().clock(clock).build();
 
         assertThat(remote.getSubmodel(REMOTE, ctx("caller-token"))).isPresent();
         wireMock.verify(getRequestedFor(urlPathEqualTo("/remote/submodels/" + IdEncoder.encode(REMOTE)))
                 .withHeader("Authorization", equalTo("Bearer service-token")));
         assertThat(remote.getSubmodel(OTHER, ctx(null))).isEmpty();
         assertThat(remote.submodelIdsOf(SHELL, ctx(null))).isEmpty();
-        assertThatThrownBy(() -> RemoteSubmodelProvider.builder().build()).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> RemoteSubmodelProvider.builder().allowAnyHost().build())
+                .isInstanceOf(IllegalStateException.class);
     }
 
     @Test
