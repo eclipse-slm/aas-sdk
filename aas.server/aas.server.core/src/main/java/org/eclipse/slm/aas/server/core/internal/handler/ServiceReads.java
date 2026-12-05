@@ -85,8 +85,9 @@ public final class ServiceReads {
      * {@code aas4j-dataformat-xml}) or AASX package ({@code application/asset-administration-shell-package+xml} or
      * {@code application/aas+zip}, with {@code aas4j-dataformat-aasx}; answered with the media type of the
      * endpoint's version). {@code Accept} is weighed by quality values (see {@link #format}; {@code *}{@code /*} and
-     * none mean JSON, {@code q=0} refuses a type); no acceptable format, or a format whose module is missing, is
-     * 501.
+     * none mean JSON, {@code q=0} refuses a type). Formats whose AAS4J module is missing are dropped before the
+     * ranking, so another acceptable format (e.g. JSON) is answered instead; 501 only if no acceptable format is
+     * available.
      *
      * <p>An AASX package contains, besides the environment, the content of every {@code File} element with an
      * absolute path value (e.g. {@code /aasx/files/manual.pdf}) whose provider is an {@code AttachmentProvider},
@@ -113,14 +114,18 @@ public final class ServiceReads {
      * {@code submodelIdsOf} fails requests for given ids and follows the list error policy for everything.
      */
     public AasResponse serialization(Map<String, List<String>> query, List<String> accept, RequestContext ctx) {
-        var format = format(accept).orElseThrow(() -> new NotImplementedException("This server serializes as"
-                + " application/json, application/xml and AASX only; requested: " + String.join(", ", accept)));
+        // formats whose AAS4J module is missing are dropped before the ranking, so that e.g. "application/xml,
+        // application/json;q=0.5" falls back to JSON without aas4j-dataformat-xml
+        var format = format(accept, ServiceReads::writerAvailable).orElseThrow(() -> format(accept, f -> true)
+                .<NotImplementedException>map(preferred -> new NotImplementedException("Serialization as "
+                        + (preferred == Format.XML ? "application/xml needs aas4j-dataformat-xml"
+                        : "AASX package needs aas4j-dataformat-aasx") + " on the class path of the server"))
+                .orElseGet(() -> new NotImplementedException("This server serializes as application/json,"
+                        + " application/xml and AASX only; requested: " + String.join(", ", accept))));
         var writer = switch (format) {
             case JSON -> null;
-            case XML -> EnvironmentWriters.xml().orElseThrow(() -> new NotImplementedException(
-                    "Serialization as application/xml needs aas4j-dataformat-xml on the class path of the server"));
-            case AASX -> EnvironmentWriters.aasx().orElseThrow(() -> new NotImplementedException(
-                    "Serialization as AASX package needs aas4j-dataformat-aasx on the class path of the server"));
+            case XML -> EnvironmentWriters.xml().orElseThrow();
+            case AASX -> EnvironmentWriters.aasx().orElseThrow();
         };
         var include = query.getOrDefault("includeConceptDescriptions", List.of("true"));
         if (include.size() != 1 || !(include.getFirst().equals("true") || include.getFirst().equals("false"))) {
@@ -287,6 +292,15 @@ public final class ServiceReads {
         }
     }
 
+    /** Whether the writer of the format is on the class path; JSON always is. */
+    static boolean writerAvailable(Format format) {
+        return switch (format) {
+            case JSON -> true;
+            case XML -> EnvironmentWriters.xml().isPresent();
+            case AASX -> EnvironmentWriters.aasx().isPresent();
+        };
+    }
+
     /** The media types of a format, as they appear in {@code Accept}. */
     private static final Map<Format, java.util.Set<String>> MEDIA_TYPES = Map.of(
             Format.JSON, java.util.Set.of("application/json"),
@@ -302,9 +316,11 @@ public final class ServiceReads {
      * The format {@code Accept} prefers; JSON without {@code Accept}. Each format gets the quality of the most
      * specific range that matches it (its own type, then {@code application/*}, then {@code *}{@code /*}); the
      * highest quality above 0 wins, on equal quality the format named first, then JSON, XML, AASX. A range with
-     * {@code q=0} refuses its formats; a range with an invalid {@code q} is ignored. Empty if no format is acceptable.
+     * {@code q=0} refuses its formats; a range with an invalid {@code q} is ignored. Only the formats
+     * {@code available} accepts take part (those whose writer module is present). Empty if no available format is
+     * acceptable.
      */
-    static java.util.Optional<Format> format(List<String> accept) {
+    static java.util.Optional<Format> format(List<String> accept, java.util.function.Predicate<Format> available) {
         if (accept.isEmpty()) {
             return java.util.Optional.of(Format.JSON);
         }
@@ -333,6 +349,9 @@ public final class ServiceReads {
         Format best = null;
         MediaRange bestRange = null;
         for (var format : Format.values()) {
+            if (!available.test(format)) {
+                continue;
+            }
             var range = rangeFor(format, ranges);
             if (range == null || range.q() <= 0) {
                 continue;
