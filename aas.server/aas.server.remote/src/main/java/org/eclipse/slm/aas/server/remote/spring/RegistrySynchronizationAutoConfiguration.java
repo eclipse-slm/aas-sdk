@@ -33,8 +33,12 @@ import org.springframework.context.annotation.Bean;
  * registry of the endpoint's synchronizer at once, asynchronously (see {@link RegistrySynchronizer#changeListener()}).
  * Off with {@code aas.server.registry.sync-on-change=false}; replaced by a bean of that name. An application that
  * builds its own {@code aasRouterFunction} registers the listeners itself.
+ *
+ * <p>The condition on {@code RegistrySynchronizer} beans sees the application's bean definitions (auto-configurations
+ * are processed after the user configuration) and is ordered after {@code AasServerAutoConfiguration}; a synchronizer
+ * defined by another auto-configuration must be ordered before this one.
  */
-@AutoConfiguration
+@AutoConfiguration(afterName = "org.eclipse.slm.aas.server.spring.AasServerAutoConfiguration")
 @ConditionalOnBean(RegistrySynchronizer.class)
 @ConditionalOnBooleanProperty(name = "aas.server.registry.enabled", matchIfMissing = true)
 @EnableConfigurationProperties(RegistrySynchronizationProperties.class)

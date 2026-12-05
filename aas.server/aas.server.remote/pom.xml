@@ -44,7 +44,8 @@
             <groupId>org.slf4j</groupId>
             <artifactId>slf4j-api</artifactId>
         </dependency>
-        <!-- Only for the auto-configuration of the registry synchronization; guarded by @ConditionalOnClass -->
+        <!-- Only for the auto-configuration of the registry synchronization (loaded by Spring Boot only, through
+             META-INF/spring/...AutoConfiguration.imports); the core classes never touch it -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-autoconfigure</artifactId>

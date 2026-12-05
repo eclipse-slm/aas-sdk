@@ -12,30 +12,45 @@ import java.util.Objects;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * Runs registry synchronizers with the application: when the context starts (after the web server), every
  * synchronizer {@linkplain RegistrySynchronizer#synchronize() synchronizes} on a daemon thread
- * ({@code aas-registry-sync}); if a shell fails, all are synchronized again after
+ * ({@code aas-registry-sync}); if a shell fails in a way a retry may cure, all are synchronized again after
  * {@link RegistrySynchronizationProperties#getRetryDelay() retryDelay}, doubled up to {@code maxRetryDelay} until
- * one run is complete; then every {@code syncInterval}, if set. When the context stops, the thread is stopped, every
- * synchronizer is {@linkplain RegistrySynchronizer#close() closed} (no more updates after writes) and, with
- * {@code unregisterOnShutdown}, every synchronizer {@linkplain RegistrySynchronizer#unregisterAll()
- * unregisters} its shells (before the web server stops).
+ * one run is complete (permanent rejections of a registry are logged, not retried); then every {@code syncInterval},
+ * if set. Any exception of a run is logged and the run retried, so the schedule never ends silently.
+ *
+ * <p>When the context stops, the thread is stopped and a running synchronization is waited for (up to
+ * {@value #STOP_TIMEOUT_SECONDS} s; it sees the stop between synchronizers), every synchronizer is
+ * {@linkplain RegistrySynchronizer#close() closed} (no more updates after writes) and, with
+ * {@code unregisterOnShutdown}, every synchronizer {@linkplain RegistrySynchronizer#unregisterAll() unregisters} its
+ * shells (before the web server stops) unless a synchronization is still running then (logged). A stopped lifecycle
+ * can be started again: it {@linkplain RegistrySynchronizer#reopen() reopens} the synchronizers and starts anew.
  */
 public final class RegistrySynchronizationLifecycle implements SmartLifecycle {
+
+    static final int STOP_TIMEOUT_SECONDS = 10;
 
     private static final Logger LOG = LoggerFactory.getLogger(RegistrySynchronizationLifecycle.class);
 
     private final List<RegistrySynchronizer> synchronizers;
     private final RegistrySynchronizationProperties properties;
+    private final ReentrantLock running = new ReentrantLock();
     private ScheduledExecutorService executor;
+    private long generation;
     private Duration nextRetry;
 
+    /**
+     * @throws IllegalArgumentException if {@code retryDelay} or {@code syncInterval} is not positive, or
+     *                                  {@code maxRetryDelay} is shorter than {@code retryDelay}
+     */
     public RegistrySynchronizationLifecycle(List<RegistrySynchronizer> synchronizers,
                                             RegistrySynchronizationProperties properties) {
         this.synchronizers = List.copyOf(synchronizers);
         this.properties = Objects.requireNonNull(properties, "properties");
+        properties.validate();
     }
 
     @Override
@@ -43,68 +58,116 @@ public final class RegistrySynchronizationLifecycle implements SmartLifecycle {
         if (executor != null) {
             return;
         }
+        synchronizers.forEach(RegistrySynchronizer::reopen);
         executor = Executors.newSingleThreadScheduledExecutor(runnable -> {
             var thread = new Thread(runnable, "aas-registry-sync");
             thread.setDaemon(true);
             return thread;
         });
+        generation++;
         nextRetry = properties.getRetryDelay();
-        executor.execute(this::synchronizeAll);
+        var current = generation;
+        executor.execute(() -> synchronizeAll(current));
     }
 
-    private void synchronizeAll() {
-        var result = new SyncResult(0, 0);
-        for (var synchronizer : synchronizers) {
-            try {
-                result = result.plus(synchronizer.synchronize());
-            } catch (RuntimeException e) {
-                result = result.plus(new SyncResult(0, 1));
-                LOG.warn("Synchronizing {} failed", synchronizer, e);
-            }
-        }
-        if (!result.isComplete()) {
-            LOG.warn("Registry synchronization incomplete ({}); retrying in {}", result, nextRetry);
-            schedule(nextRetry);
-            var doubled = nextRetry.multipliedBy(2);
-            nextRetry = doubled.compareTo(properties.getMaxRetryDelay()) > 0 ? properties.getMaxRetryDelay() : doubled;
+    private synchronized boolean isCurrent(long run) {
+        return executor != null && generation == run;
+    }
+
+    private void synchronizeAll(long run) {
+        if (!isCurrent(run)) {
             return;
         }
-        LOG.info("Registry synchronization complete ({})", result);
-        nextRetry = properties.getRetryDelay();
-        if (properties.getSyncInterval() != null) {
-            schedule(properties.getSyncInterval());
+        running.lock();
+        try {
+            var result = new SyncResult(0, 0);
+            for (var synchronizer : synchronizers) {
+                if (!isCurrent(run)) {
+                    return;
+                }
+                try {
+                    result = result.plus(synchronizer.synchronize());
+                } catch (RuntimeException e) {
+                    result = result.plus(new SyncResult(0, 1));
+                    LOG.warn("Synchronizing {} failed", synchronizer, e);
+                }
+            }
+            if (!result.isComplete()) {
+                LOG.warn("Registry synchronization incomplete ({}); retrying in {}", result, nextRetry);
+                scheduleRetry(run);
+                return;
+            }
+            if (result.rejected() > 0) {
+                LOG.warn("Registry synchronization complete, but the registries rejected {} registrations"
+                        + " permanently (see the log above; not retried) ({})", result.rejected(), result);
+            } else {
+                LOG.info("Registry synchronization complete ({})", result);
+            }
+            nextRetry = properties.getRetryDelay();
+            if (properties.getSyncInterval() != null) {
+                schedule(run, properties.getSyncInterval());
+            }
+        } catch (Throwable t) {
+            LOG.error("Registry synchronization failed; retrying in {}", nextRetry, t);
+            scheduleRetry(run);
+            if (t instanceof Error error && !(t instanceof AssertionError)) {
+                throw error;
+            }
+        } finally {
+            running.unlock();
         }
     }
 
-    private synchronized void schedule(Duration delay) {
-        if (executor != null && !executor.isShutdown()) {
-            executor.schedule(this::synchronizeAll, delay.toMillis(), TimeUnit.MILLISECONDS);
+    private void scheduleRetry(long run) {
+        schedule(run, nextRetry);
+        var doubled = nextRetry.multipliedBy(2);
+        nextRetry = doubled.compareTo(properties.getMaxRetryDelay()) > 0 ? properties.getMaxRetryDelay() : doubled;
+    }
+
+    private synchronized void schedule(long run, Duration delay) {
+        if (executor != null && generation == run && !executor.isShutdown()) {
+            executor.schedule(() -> synchronizeAll(run), delay.toMillis(), TimeUnit.MILLISECONDS);
         }
     }
 
     @Override
     public void stop() {
-        ScheduledExecutorService running;
+        ScheduledExecutorService stopping;
         synchronized (this) {
-            running = executor;
+            stopping = executor;
             executor = null;
+            generation++;
         }
-        if (running == null) {
+        if (stopping == null) {
             return;
         }
-        running.shutdownNow();
+        stopping.shutdownNow();
+        var joined = false;
         try {
-            if (!running.awaitTermination(10, TimeUnit.SECONDS)) {
-                LOG.warn("The registry synchronization did not stop within 10 s");
-            }
+            joined = stopping.awaitTermination(STOP_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                    && running.tryLock(0, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
-        synchronizers.forEach(RegistrySynchronizer::close);
-        if (properties.isUnregisterOnShutdown()) {
-            for (var synchronizer : synchronizers) {
-                var result = synchronizer.unregisterAll();
-                LOG.info("Unregistered the shells of {} ({})", synchronizer, result);
+        try {
+            if (!joined) {
+                LOG.warn("The registry synchronization did not stop within {} s", STOP_TIMEOUT_SECONDS);
+            }
+            synchronizers.forEach(RegistrySynchronizer::close);
+            if (properties.isUnregisterOnShutdown()) {
+                if (!joined) {
+                    LOG.warn("Not unregistering the shells: a synchronization is still running and could register"
+                            + " them again");
+                    return;
+                }
+                for (var synchronizer : synchronizers) {
+                    var result = synchronizer.unregisterAll();
+                    LOG.info("Unregistered the shells of {} ({})", synchronizer, result);
+                }
+            }
+        } finally {
+            if (joined) {
+                running.unlock();
             }
         }
     }

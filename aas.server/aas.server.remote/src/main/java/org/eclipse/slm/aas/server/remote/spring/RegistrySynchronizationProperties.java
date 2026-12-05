@@ -35,6 +35,26 @@ public class RegistrySynchronizationProperties {
      */
     private boolean syncOnChange = true;
 
+    /**
+     * Checks the durations: {@code retryDelay} positive, {@code maxRetryDelay} at least {@code retryDelay},
+     * {@code syncInterval} unset or positive.
+     *
+     * @throws IllegalArgumentException if one is not
+     */
+    public void validate() {
+        if (retryDelay == null || retryDelay.isZero() || retryDelay.isNegative()) {
+            throw new IllegalArgumentException("aas.server.registry.retry-delay must be positive, was " + retryDelay);
+        }
+        if (maxRetryDelay == null || maxRetryDelay.compareTo(retryDelay) < 0) {
+            throw new IllegalArgumentException("aas.server.registry.max-retry-delay (" + maxRetryDelay
+                    + ") must not be shorter than retry-delay (" + retryDelay + ")");
+        }
+        if (syncInterval != null && (syncInterval.isZero() || syncInterval.isNegative())) {
+            throw new IllegalArgumentException("aas.server.registry.sync-interval must be positive, was "
+                    + syncInterval);
+        }
+    }
+
     public boolean isEnabled() {
         return enabled;
     }
