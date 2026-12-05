@@ -99,8 +99,9 @@ public final class OperationCalls {
         var bytes = RequestBodies.bytes(request);
         JsonNode body;
         try {
-            body = AasJson.mapper().readTree(bytes);
-        } catch (IOException e) {
+            // the server's own mapper, never the shared AasJson.mapper(), which applications may reconfigure
+            body = json.readTree(bytes);
+        } catch (IllegalArgumentException e) {
             throw new BadRequestException("The request body is not valid JSON: " + e.getMessage(), e);
         }
         if (body == null || !body.isObject()) {
