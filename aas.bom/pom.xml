@@ -15,7 +15,7 @@
     <packaging>pom</packaging>
 
     <name>Eclipse SLM AAS SDK - BOM</name>
-    <description>Bill of materials for the AAS SDK modules (core, clients, model, repositories), including the Feign, HttpClient 5 and AAS4J versions they need.</description>
+    <description>Bill of materials for the AAS SDK modules (core, clients, server, model, repositories), including the Feign, HttpClient 5 and AAS4J versions they need.</description>
     <url>https://github.com/eclipse-slm/aas-sdk</url>
 
     <licenses>
@@ -137,6 +137,11 @@
             <dependency>
                 <groupId>org.eclipse.slm</groupId>
                 <artifactId>aas.server.spring</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.slm</groupId>
+                <artifactId>aas.server.remote</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <!-- Feign: spring-cloud-dependencies manages an older Feign (feign-bom) -->
