@@ -18,8 +18,9 @@ import java.util.concurrent.TimeUnit;
  * synchronizer {@linkplain RegistrySynchronizer#synchronize() synchronizes} on a daemon thread
  * ({@code aas-registry-sync}); if a shell fails, all are synchronized again after
  * {@link RegistrySynchronizationProperties#getRetryDelay() retryDelay}, doubled up to {@code maxRetryDelay} until
- * one run is complete; then every {@code syncInterval}, if set. When the context stops, the thread is stopped and,
- * with {@code unregisterOnShutdown}, every synchronizer {@linkplain RegistrySynchronizer#unregisterAll()
+ * one run is complete; then every {@code syncInterval}, if set. When the context stops, the thread is stopped, every
+ * synchronizer is {@linkplain RegistrySynchronizer#close() closed} (no more updates after writes) and, with
+ * {@code unregisterOnShutdown}, every synchronizer {@linkplain RegistrySynchronizer#unregisterAll()
  * unregisters} its shells (before the web server stops).
  */
 public final class RegistrySynchronizationLifecycle implements SmartLifecycle {
@@ -99,6 +100,7 @@ public final class RegistrySynchronizationLifecycle implements SmartLifecycle {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
+        synchronizers.forEach(RegistrySynchronizer::close);
         if (properties.isUnregisterOnShutdown()) {
             for (var synchronizer : synchronizers) {
                 var result = synchronizer.unregisterAll();

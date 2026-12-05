@@ -4,7 +4,10 @@ import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.stubbing.Scenario;
 import org.eclipse.slm.aas.clients.shellregistry.AasRegistryClient;
 import org.eclipse.slm.aas.core.id.IdEncoder;
+import org.eclipse.slm.aas.server.core.endpoint.AasChangeEvent;
+import org.eclipse.slm.aas.server.core.endpoint.AasChangeListener;
 import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
+import org.eclipse.slm.aas.server.core.provider.RequestContext;
 import org.eclipse.slm.aas.server.remote.RegistrySynchronizer;
 import org.eclipse.slm.aas.server.remote.TestEndpoints;
 import org.junit.jupiter.api.AfterAll;
@@ -114,6 +117,30 @@ class RegistrySynchronizationAutoConfigurationTest {
         runner.withUserConfiguration(Synchronizers.class).withPropertyValues("aas.server.registry.enabled=false")
                 .run(context -> assertThat(context).doesNotHaveBean(RegistrySynchronizationLifecycle.class));
         runner.run(context -> assertThat(context).doesNotHaveBean(RegistrySynchronizationLifecycle.class));
+    }
+
+    @Test
+    void updatesTheRegistryAfterWritesUnlessSwitchedOff() {
+        wireMock.stubFor(get(urlPathEqualTo(path(TestEndpoints.SHELL_A))).willReturn(aResponse().withStatus(404)));
+        runner.withUserConfiguration(Synchronizers.class).run(context -> {
+            assertThat(context).hasSingleBean(AasChangeListener.class);
+            var listener = context.getBean("registrySynchronizationChangeListener", AasChangeListener.class);
+            assertThat(listener).isInstanceOf(RegistrySynchronizationChangeListener.class);
+            var endpoint = context.getBean(AasEndpoint.class);
+            listener.onChange(AasChangeEvent.builder(AasChangeEvent.Type.SHELL_UPDATED, endpoint,
+                    RequestContext.of(endpoint.apiVersion())).shellId(TestEndpoints.SHELL_A).build());
+            // two at startup, one after the change
+            await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+                    wireMock.verify(3, postRequestedFor(urlPathEqualTo("/shell-descriptors"))));
+        });
+
+        runner.withUserConfiguration(Synchronizers.class)
+                .withPropertyValues("aas.server.registry.sync-on-change=false")
+                .run(context -> {
+                    assertThat(context).hasSingleBean(RegistrySynchronizationLifecycle.class);
+                    assertThat(context).doesNotHaveBean(AasChangeListener.class);
+                    assertThat(context.getBean(RegistrySynchronizationProperties.class).isSyncOnChange()).isFalse();
+                });
     }
 
     @Test

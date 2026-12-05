@@ -29,6 +29,12 @@ public class RegistrySynchronizationProperties {
     /** Whether the registered shells are unregistered when the application stops. */
     private boolean unregisterOnShutdown;
 
+    /**
+     * Whether writes through the endpoints (shells and submodels created, replaced or deleted, submodel references
+     * changed) update the registry at once, through the synchronizers' change listeners.
+     */
+    private boolean syncOnChange = true;
+
     public boolean isEnabled() {
         return enabled;
     }
@@ -67,5 +73,13 @@ public class RegistrySynchronizationProperties {
 
     public void setUnregisterOnShutdown(boolean unregisterOnShutdown) {
         this.unregisterOnShutdown = unregisterOnShutdown;
+    }
+
+    public boolean isSyncOnChange() {
+        return syncOnChange;
+    }
+
+    public void setSyncOnChange(boolean syncOnChange) {
+        this.syncOnChange = syncOnChange;
     }
 }

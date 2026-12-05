@@ -1,6 +1,8 @@
 package org.eclipse.slm.aas.server.remote;
 
+import org.eclipse.digitaltwin.aas4j.v3.model.AssetAdministrationShell;
 import org.eclipse.digitaltwin.aas4j.v3.model.Endpoint;
+import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelDescriptor;
 import org.eclipse.slm.aas.clients.shellregistry.AasRegistryClient;
 import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClient;
@@ -22,8 +24,11 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.eclipse.slm.aas.server.remote.LocalProviders.CONTRIBUTED;
 import static org.eclipse.slm.aas.server.remote.LocalProviders.OWN;
 import static org.eclipse.slm.aas.server.remote.LocalProviders.SHELL_A;
@@ -34,7 +39,8 @@ import static org.eclipse.slm.aas.server.remote.RemoteFixtures.submodel;
 /**
  * The synchronizer and the remote provider against BaSyx (see {@code BasyxImages}): an AAS Registry, a Submodel
  * Registry and an aas-environment that holds the remote submodel {@link #REMOTE}. The local endpoint {@code /api}
- * (V3.0) serves {@link LocalProviders} and a {@link RemoteSubmodelProvider} over the BaSyx registries.
+ * (V3.0) serves {@link LocalProviders} and a {@link RemoteSubmodelProvider} over the BaSyx registries; writes through
+ * an endpoint over {@link WritableProviders} update the registries through the synchronizer's change listener.
  */
 @Testcontainers
 class BasyxRegistryIntegrationTest {
@@ -122,6 +128,48 @@ class BasyxRegistryIntegrationTest {
         sync.unregister(SHELL_A);
         assertThat(aasRegistry.findShellDescriptor(SHELL_A)).isEmpty();
         assertThat(submodelRegistry.findSubmodelDescriptor(OWN)).isEmpty();
+    }
+
+    @Test
+    void writesThroughTheEndpointUpdateTheRegistries() {
+        var shellId = "urn:w:shell:basyx";
+        var submodelId = "urn:w:sm:basyx";
+        var shellPath = "/api/shells/" + IdEncoder.encode(shellId);
+        var submodelPath = "/api/submodels/" + IdEncoder.encode(submodelId);
+        var endpoint = WritableProviders.endpoint(new WritableProviders.Shells(), new WritableProviders.Submodels());
+        try (var sync = RegistrySynchronizer.builder(endpoint).aasRegistry(aasRegistry)
+                .submodelRegistry(submodelRegistry).externalBaseUrl(APP).build();
+             var handler = AasEndpointHandler.of(endpoint, List.of(sync.changeListener()))) {
+            assertThat(WritableProviders.send(handler, "POST", "/api/submodels", WritableProviders.json(
+                    WritableProviders.submodel(submodelId, "First"), Submodel.class)).status()).isEqualTo(201);
+            assertThat(WritableProviders.send(handler, "POST", "/api/shells", WritableProviders.json(
+                    WritableProviders.shell(shellId, submodelId), AssetAdministrationShell.class)).status())
+                    .isEqualTo(201);
+            await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+                assertThat(aasRegistry.findShellDescriptor(shellId)).hasValueSatisfying(d ->
+                        assertThat(d.getSubmodelDescriptors()).extracting(SubmodelDescriptor::getId)
+                                .containsExactly(submodelId));
+                assertThat(submodelRegistry.findSubmodelDescriptor(submodelId)).hasValueSatisfying(d ->
+                        assertThat(href(d)).isEqualTo(APP + submodelPath));
+            });
+
+            assertThat(WritableProviders.send(handler, "PUT", submodelPath, WritableProviders.json(
+                    WritableProviders.submodel(submodelId, "Second"), Submodel.class)).status()).isEqualTo(204);
+            await().atMost(Duration.ofSeconds(20)).untilAsserted(() ->
+                    assertThat(submodelRegistry.findSubmodelDescriptor(submodelId)).hasValueSatisfying(d ->
+                            assertThat(d.getIdShort()).isEqualTo("Second")));
+
+            assertThat(WritableProviders.send(handler, "DELETE", submodelPath, null).status()).isEqualTo(204);
+            await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+                assertThat(submodelRegistry.findSubmodelDescriptor(submodelId)).isEmpty();
+                assertThat(aasRegistry.findShellDescriptor(shellId)).hasValueSatisfying(d ->
+                        assertThat(d.getSubmodelDescriptors()).isNullOrEmpty());
+            });
+
+            assertThat(WritableProviders.send(handler, "DELETE", shellPath, null).status()).isEqualTo(204);
+            await().atMost(Duration.ofSeconds(20)).untilAsserted(() ->
+                    assertThat(aasRegistry.findShellDescriptor(shellId)).isEmpty());
+        }
     }
 
     @Test

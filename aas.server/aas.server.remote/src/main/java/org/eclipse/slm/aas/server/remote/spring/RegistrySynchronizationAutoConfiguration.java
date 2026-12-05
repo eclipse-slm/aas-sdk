@@ -1,5 +1,6 @@
 package org.eclipse.slm.aas.server.remote.spring;
 
+import org.eclipse.slm.aas.server.core.endpoint.AasChangeListener;
 import org.eclipse.slm.aas.server.remote.RegistrySynchronizer;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -25,6 +26,13 @@ import org.springframework.context.annotation.Bean;
  *
  * Off with {@code aas.server.registry.enabled=false}; replaced by a bean of type
  * {@link RegistrySynchronizationLifecycle}.
+ *
+ * <p>It also defines the {@link AasChangeListener} bean {@code registrySynchronizationChangeListener}
+ * ({@link RegistrySynchronizationChangeListener}), which the Spring adapter ({@code aas.server.spring}) gives to the
+ * handlers of all endpoints it serves: a shell or submodel created, replaced or deleted through an endpoint updates the
+ * registry of the endpoint's synchronizer at once, asynchronously (see {@link RegistrySynchronizer#changeListener()}).
+ * Off with {@code aas.server.registry.sync-on-change=false}; replaced by a bean of that name. An application that
+ * builds its own {@code aasRouterFunction} registers the listeners itself.
  */
 @AutoConfiguration
 @ConditionalOnBean(RegistrySynchronizer.class)
@@ -37,5 +45,12 @@ public class RegistrySynchronizationAutoConfiguration {
     public RegistrySynchronizationLifecycle registrySynchronizationLifecycle(
             ObjectProvider<RegistrySynchronizer> synchronizers, RegistrySynchronizationProperties properties) {
         return new RegistrySynchronizationLifecycle(synchronizers.orderedStream().toList(), properties);
+    }
+
+    @Bean
+    @ConditionalOnBooleanProperty(name = "aas.server.registry.sync-on-change", matchIfMissing = true)
+    @ConditionalOnMissingBean(name = "registrySynchronizationChangeListener")
+    public AasChangeListener registrySynchronizationChangeListener(ObjectProvider<RegistrySynchronizer> synchronizers) {
+        return new RegistrySynchronizationChangeListener(synchronizers.orderedStream().toList());
     }
 }

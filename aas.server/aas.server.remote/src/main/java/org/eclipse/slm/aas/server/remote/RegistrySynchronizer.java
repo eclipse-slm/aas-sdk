@@ -10,6 +10,8 @@ import org.eclipse.slm.aas.clients.core.error.ConflictException;
 import org.eclipse.slm.aas.clients.shellregistry.AasRegistryClient;
 import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClient;
 import org.eclipse.slm.aas.core.paging.PageRequest;
+import org.eclipse.slm.aas.server.core.endpoint.AasChangeEvent;
+import org.eclipse.slm.aas.server.core.endpoint.AasChangeListener;
 import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
 import org.eclipse.slm.aas.server.core.provider.RequestContext;
 import org.eclipse.slm.aas.server.core.provider.ShellFilter;
@@ -30,6 +32,12 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 /**
@@ -43,7 +51,10 @@ import java.util.function.Supplier;
  *         .build();
  * sync.registerAll();                            // listable shells, e.g. at startup
  * sync.register("Resource_" + id);               // after creating a resource
- * sync.unregister("Resource_" + id);             // after deleting it
+ * sync.unregister("Resource_" + id);             // after deleting it, if not deleted through the endpoint
+ *
+ * var handler = AasEndpointHandler.of(resourcesEndpoint, List.of(sync.changeListener()));  // writes through the
+ *                                                // endpoint update the registry by themselves (Spring: automatic)
  * }</pre>
  *
  * <p><b>Descriptors.</b> A shell descriptor has the shell's id, idShort, description, display name, administration
@@ -67,16 +78,47 @@ import java.util.function.Supplier;
  * version, the external base URL and the given path variables, no principal, and the bearer token of
  * {@link Builder#bearerToken} if set (for providers that call other services).
  *
+ * <p><b>Writes through the endpoint</b> update the registry by themselves if the {@link #changeListener()} is
+ * registered on the endpoint's handler (the Spring auto-configuration does that, see
+ * {@code aas.server.registry.sync-on-change}): a shell created, replaced, changed (asset information) or deleted, or
+ * whose submodel references changed, is registered again or unregistered; a submodel created, replaced, patched or
+ * deleted registers again the shell it was written below and every shell this synchronizer registered with it (a
+ * submodel created through {@code /submodels} also every registered shell that references it by then), which also
+ * updates or deletes its descriptor in the Submodel Registry. Only submodels of local providers count; the
+ * submodel descriptors of other servers are kept as always. Changes that bypass the endpoint (an application writing
+ * to its own store) still need {@link #register}, {@link #unregister} or the periodic {@link #synchronize()}.
+ *
+ * <p>The listener only queues the change; the registry calls run on a single daemon thread of the synchronizer
+ * ({@code aas-registry-change}, started with the first change, stopped after a minute without one), so a write is
+ * neither slowed down nor failed by the registry. Changes of the same shell or submodel that are still queued are
+ * coalesced, and the work reads the providers when it runs, so it registers the latest state. At most
+ * {@link Builder#maxPendingChanges} changes wait (default {@value #DEFAULT_MAX_PENDING_CHANGES}); further ones, and
+ * failing registry calls, are logged and left to the next {@link #synchronize()} (startup, retries,
+ * {@code sync-interval}). {@link #close()} stops the thread and drops what is queued. A shell that the providers no
+ * longer find after a change is unregistered: the providers are called without caller, so a shell that only some
+ * callers see is unregistered by its next change.
+ *
  * <p><b>Failures.</b> {@link #register} and {@link #unregister} throw: a registry failure as
  * {@link RemoteAccessException}, a provider failure as it is. {@link #registerAll}, {@link #synchronize} and
  * {@link #unregisterAll} log each failing shell and count it in the {@link SyncResult}; nothing is retried here (the
  * Spring auto-configuration retries). Thread-safe.
  */
-public final class RegistrySynchronizer {
+public final class RegistrySynchronizer implements AutoCloseable {
+
+    /** The default of {@link Builder#maxPendingChanges}. */
+    public static final int DEFAULT_MAX_PENDING_CHANGES = 10_000;
 
     private static final Logger LOG = LoggerFactory.getLogger(RegistrySynchronizer.class);
 
     private record Registration(String shellId, Map<String, String> pathVariables) {
+    }
+
+    /** Register again or unregister a shell after a change. */
+    private record ShellChange(String shellId, Map<String, String> pathVariables) {
+    }
+
+    /** Register again the shells of a changed submodel; {@code findShells}: also look for new references. */
+    private record SubmodelChange(String submodelId, Map<String, String> pathVariables, boolean findShells) {
     }
 
     private final AasEndpoint endpoint;
@@ -85,6 +127,11 @@ public final class RegistrySynchronizer {
     private final URI externalBaseUrl;
     private final Supplier<String> bearerToken;
     private final ConcurrentHashMap<Registration, Set<String>> registered = new ConcurrentHashMap<>();
+    private final AasChangeListener changeListener = new ChangeListener();
+    private final Executor changeExecutor;
+    private final ExecutorService ownChangeExecutor;
+    private final Set<Object> pendingChanges = ConcurrentHashMap.newKeySet();
+    private volatile boolean closed;
 
     private RegistrySynchronizer(Builder builder) {
         this.endpoint = builder.endpoint;
@@ -92,6 +139,20 @@ public final class RegistrySynchronizer {
         this.submodelRegistry = builder.submodelRegistry;
         this.externalBaseUrl = builder.externalBaseUrl;
         this.bearerToken = builder.bearerToken;
+        if (builder.changeExecutor != null) {
+            this.changeExecutor = builder.changeExecutor;
+            this.ownChangeExecutor = null;
+        } else {
+            var pool = new ThreadPoolExecutor(1, 1, 60, TimeUnit.SECONDS,
+                    new LinkedBlockingQueue<>(builder.maxPendingChanges), runnable -> {
+                        var thread = new Thread(runnable, "aas-registry-change");
+                        thread.setDaemon(true);
+                        return thread;
+                    });
+            pool.allowCoreThreadTimeOut(true);
+            this.changeExecutor = pool;
+            this.ownChangeExecutor = pool;
+        }
     }
 
     /** Starts a synchronizer for the endpoint. */
@@ -107,6 +168,37 @@ public final class RegistrySynchronizer {
     /** The application root used in the descriptors' URLs. */
     public URI externalBaseUrl() {
         return externalBaseUrl;
+    }
+
+    /**
+     * The listener that updates the registry after writes through the endpoint (see the class comment); register it
+     * on the endpoint's handler: {@code AasEndpointHandler.of(endpoint, List.of(sync.changeListener()))}. It ignores
+     * the events of other endpoints, so it may also be given to every handler. Never throws.
+     */
+    public AasChangeListener changeListener() {
+        return changeListener;
+    }
+
+    /**
+     * Stops applying changes: the thread of the {@link #changeListener()} is stopped (waiting up to 5 s for a
+     * running registry call), queued changes are dropped and later ones ignored; an executor given to
+     * {@link Builder#changeExecutor} is not shut down. {@link #register}, {@link #synchronize()} and the others still
+     * work. Idempotent; Spring calls it when the context closes.
+     */
+    @Override
+    public void close() {
+        closed = true;
+        pendingChanges.clear();
+        if (ownChangeExecutor != null && !ownChangeExecutor.isShutdown()) {
+            ownChangeExecutor.shutdownNow();
+            try {
+                if (!ownChangeExecutor.awaitTermination(5, TimeUnit.SECONDS)) {
+                    LOG.warn("The registry updates of {} did not stop within 5 s", this);
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
     }
 
     /** {@link #register(String, Map)} for an endpoint without base path variables. */
@@ -309,8 +401,8 @@ public final class RegistrySynchronizer {
         }
     }
 
-    /** The descriptors of the submodels the shell references and a local provider serves. */
-    private List<SubmodelDescriptor> submodelDescriptors(AssetAdministrationShell shell, RequestContext ctx) {
+    /** The ids of the submodels the shell references: its own references and those of the local providers. */
+    private Set<String> referencedIds(AssetAdministrationShell shell, RequestContext ctx) {
         var ids = new LinkedHashSet<String>();
         if (shell.getSubmodels() != null) {
             shell.getSubmodels().stream().map(RegistrySynchronizer::submodelId).flatMap(Optional::stream)
@@ -321,6 +413,12 @@ public final class RegistrySynchronizer {
                 ids.addAll(provider.submodelIdsOf(shell.getId(), ctx));
             }
         }
+        return ids;
+    }
+
+    /** The descriptors of the submodels the shell references and a local provider serves. */
+    private List<SubmodelDescriptor> submodelDescriptors(AssetAdministrationShell shell, RequestContext ctx) {
+        var ids = referencedIds(shell, ctx);
         var descriptors = new ArrayList<SubmodelDescriptor>();
         for (var id : ids) {
             local(id).flatMap(p -> p.getSubmodel(id, ctx))
@@ -386,9 +484,121 @@ public final class RegistrySynchronizer {
         }
     }
 
+    /** Queues the work for a change of the endpoint; never throws and never blocks. */
+    private void onChange(AasChangeEvent event) {
+        if (closed || event.endpoint() != endpoint) {
+            return;
+        }
+        try {
+            var pathVariables = event.context().pathVariables();
+            var type = event.type();
+            if (type.isSubmodelChange()) {
+                enqueue(new SubmodelChange(event.submodelId().orElseThrow(), pathVariables,
+                        type == AasChangeEvent.Type.SUBMODEL_CREATED && event.shellId().isEmpty()));
+            }
+            if (type.isShellChange() || type.isReferenceChange() || type.isSubmodelChange()) {
+                event.shellId().ifPresent(id -> enqueue(new ShellChange(id, pathVariables)));
+            }
+        } catch (RuntimeException e) {
+            LOG.warn("The registry update for {} failed; the next synchronization repairs it", event, e);
+        }
+    }
+
+    /** Queues a change unless the same one is still queued; drops it (logged) if the queue is full. */
+    private void enqueue(Object change) {
+        if (closed || !pendingChanges.add(change)) {
+            return;
+        }
+        try {
+            changeExecutor.execute(() -> {
+                pendingChanges.remove(change);
+                if (!closed) {
+                    apply(change);
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            pendingChanges.remove(change);
+            if (!closed) {
+                LOG.warn("The registry update for {} was dropped (queue full); the next synchronization repairs it",
+                        change);
+            }
+        }
+    }
+
+    private void apply(Object change) {
+        try {
+            switch (change) {
+                case ShellChange shell -> applyShellChange(shell);
+                case SubmodelChange submodel -> applySubmodelChange(submodel);
+                default -> throw new IllegalStateException("Unknown change " + change);
+            }
+        } catch (RuntimeException e) {
+            LOG.warn("The registry update for {} failed; the next synchronization repairs it", change, e);
+        }
+    }
+
+    private void applyShellChange(ShellChange change) {
+        if (shellProvider(change.shellId()).isEmpty()) {
+            return;
+        }
+        var known = registered.containsKey(new Registration(change.shellId(), change.pathVariables()));
+        // register() of a shell the providers do not find unregisters it if it is known; otherwise (e.g. deleted
+        // before this instance registered it) the descriptor is deleted here: none of ours may point at it
+        if (!register(change.shellId(), change.pathVariables()) && !known) {
+            unregister(change.shellId(), change.pathVariables());
+            LOG.debug("Unregistered shell '{}' after a change", change.shellId());
+        }
+    }
+
+    private void applySubmodelChange(SubmodelChange change) {
+        if (local(change.submodelId()).isEmpty()) {
+            return;
+        }
+        var shells = new LinkedHashSet<String>();
+        registered.forEach((registration, ids) -> {
+            if (registration.pathVariables().equals(change.pathVariables()) && ids.contains(change.submodelId())) {
+                shells.add(registration.shellId());
+            }
+        });
+        if (change.findShells()) {
+            var ctx = context(change.pathVariables());
+            for (var registration : new ArrayList<>(registered.keySet())) {
+                if (!registration.pathVariables().equals(change.pathVariables())
+                        || shells.contains(registration.shellId())) {
+                    continue;
+                }
+                try {
+                    var shell = shellProvider(registration.shellId())
+                            .flatMap(p -> p.getShell(registration.shellId(), ctx));
+                    if (shell.isPresent() && referencedIds(shell.get(), ctx).contains(change.submodelId())) {
+                        shells.add(registration.shellId());
+                    }
+                } catch (RuntimeException e) {
+                    LOG.warn("Reading shell '{}' for the registry update of submodel '{}' failed",
+                            registration.shellId(), change.submodelId(), e);
+                }
+            }
+        }
+        shells.forEach(id -> enqueue(new ShellChange(id, change.pathVariables())));
+    }
+
     @Override
     public String toString() {
         return "RegistrySynchronizer[" + endpoint + ", externalBaseUrl=" + externalBaseUrl + "]";
+    }
+
+    /** {@link #changeListener()}: queues the work, see {@link #onChange}. */
+    private final class ChangeListener implements AasChangeListener {
+
+        @Override
+        public void onChange(AasChangeEvent event) {
+            RegistrySynchronizer.this.onChange(event);
+        }
+
+        @Override
+        public String toString() {
+            return "RegistrySynchronizer.changeListener[" + endpoint + "]";
+        }
     }
 
     /** Builder of {@link RegistrySynchronizer}; the AAS Registry and an external base URL are required. */
@@ -399,6 +609,8 @@ public final class RegistrySynchronizer {
         private SubmodelRegistryClient submodelRegistry;
         private URI externalBaseUrl;
         private Supplier<String> bearerToken;
+        private Executor changeExecutor;
+        private int maxPendingChanges = DEFAULT_MAX_PENDING_CHANGES;
 
         private Builder(AasEndpoint endpoint) {
             this.endpoint = endpoint;
@@ -436,6 +648,31 @@ public final class RegistrySynchronizer {
         /** A bearer token for the providers' {@link RequestContext}, fetched for every registration. */
         public Builder bearerToken(Supplier<String> bearerToken) {
             this.bearerToken = Objects.requireNonNull(bearerToken, "bearerToken");
+            return this;
+        }
+
+        /**
+         * The executor that runs the registry updates of the {@link #changeListener()} instead of the synchronizer's
+         * own thread, e.g. a direct executor in tests. It should run one task at a time; the synchronizer neither
+         * bounds nor shuts it down.
+         */
+        public Builder changeExecutor(Executor changeExecutor) {
+            this.changeExecutor = Objects.requireNonNull(changeExecutor, "changeExecutor");
+            return this;
+        }
+
+        /**
+         * How many changes may wait for the synchronizer's own thread; default
+         * {@value RegistrySynchronizer#DEFAULT_MAX_PENDING_CHANGES}. Further ones are logged and dropped (the next
+         * synchronization repairs them).
+         *
+         * @throws IllegalArgumentException if not positive
+         */
+        public Builder maxPendingChanges(int maxPendingChanges) {
+            if (maxPendingChanges < 1) {
+                throw new IllegalArgumentException("maxPendingChanges must be positive, was " + maxPendingChanges);
+            }
+            this.maxPendingChanges = maxPendingChanges;
             return this;
         }
 
