@@ -84,8 +84,8 @@ public final class ServiceReads {
      * The environment of the requested shells and submodels as JSON, XML ({@code application/xml}, with
      * {@code aas4j-dataformat-xml}) or AASX package ({@code application/asset-administration-shell-package+xml} or
      * {@code application/aas+zip}, with {@code aas4j-dataformat-aasx}; answered with the media type of the
-     * endpoint's version). The first media range of {@code Accept} that names a format decides (quality values are
-     * not weighed; {@code *}{@code /*} and none mean JSON); no known format, or a format whose module is missing, is
+     * endpoint's version). {@code Accept} is weighed by quality values (see {@link #format}; {@code *}{@code /*} and
+     * none mean JSON, {@code q=0} refuses a type); no acceptable format, or a format whose module is missing, is
      * 501.
      *
      * <p>An AASX package contains, besides the environment, the content of every {@code File} element with an
@@ -287,30 +287,86 @@ public final class ServiceReads {
         }
     }
 
-    /** The format of the first media range of {@code Accept} that names one; JSON without {@code Accept}. */
+    /** The media types of a format, as they appear in {@code Accept}. */
+    private static final Map<Format, java.util.Set<String>> MEDIA_TYPES = Map.of(
+            Format.JSON, java.util.Set.of("application/json"),
+            Format.XML, java.util.Set.of("application/xml", "text/xml"),
+            Format.AASX, java.util.Set.of("application/asset-administration-shell-package+xml",
+                    "application/aas+zip"));
+
+    /** One media range of {@code Accept}. */
+    private record MediaRange(String type, double q, int position) {
+    }
+
+    /**
+     * The format {@code Accept} prefers; JSON without {@code Accept}. Each format gets the quality of the most
+     * specific range that matches it (its own type, then {@code application/*}, then {@code *}{@code /*}); the
+     * highest quality above 0 wins, on equal quality the format named first, then JSON, XML, AASX. A range with
+     * {@code q=0} refuses its formats; a range with an invalid {@code q} is ignored. Empty if no format is acceptable.
+     */
     static java.util.Optional<Format> format(List<String> accept) {
         if (accept.isEmpty()) {
             return java.util.Optional.of(Format.JSON);
         }
+        var ranges = new ArrayList<MediaRange>();
         for (var header : accept) {
             for (var range : header.split(",")) {
-                var type = range.split(";")[0].trim().toLowerCase(Locale.ROOT);
-                switch (type) {
-                    case "", "*/*", "application/*", "application/json" -> {
-                        return java.util.Optional.of(Format.JSON);
+                var parameters = range.split(";");
+                var type = parameters[0].trim().toLowerCase(Locale.ROOT);
+                var q = 1.0;
+                for (var i = 1; i < parameters.length; i++) {
+                    var parameter = parameters[i].trim();
+                    if (parameter.length() > 1 && Character.toLowerCase(parameter.charAt(0)) == 'q'
+                            && parameter.substring(1).trim().startsWith("=")) {
+                        try {
+                            q = Double.parseDouble(parameter.substring(parameter.indexOf('=') + 1).trim());
+                        } catch (NumberFormatException e) {
+                            q = Double.NaN;
+                        }
                     }
-                    case "application/xml", "text/xml" -> {
-                        return java.util.Optional.of(Format.XML);
-                    }
-                    case "application/asset-administration-shell-package+xml", "application/aas+zip" -> {
-                        return java.util.Optional.of(Format.AASX);
-                    }
-                    default -> {
-                    }
+                }
+                if (!Double.isNaN(q) && q >= 0 && q <= 1) {
+                    ranges.add(new MediaRange(type.isEmpty() ? "*/*" : type, q, ranges.size()));
                 }
             }
         }
-        return java.util.Optional.empty();
+        Format best = null;
+        MediaRange bestRange = null;
+        for (var format : Format.values()) {
+            var range = rangeFor(format, ranges);
+            if (range == null || range.q() <= 0) {
+                continue;
+            }
+            if (best == null || range.q() > bestRange.q()
+                    || (range.q() == bestRange.q() && range.position() < bestRange.position())) {
+                best = format;
+                bestRange = range;
+            }
+        }
+        return java.util.Optional.ofNullable(best);
+    }
+
+    /** The most specific range that matches the format (the first of equally specific ones), or {@code null}. */
+    private static MediaRange rangeFor(Format format, List<MediaRange> ranges) {
+        MediaRange match = null;
+        var specificity = -1;
+        for (var range : ranges) {
+            int rank;
+            if (MEDIA_TYPES.get(format).contains(range.type())) {
+                rank = 2;
+            } else if (range.type().equals("application/*")) {
+                rank = 1;
+            } else if (range.type().equals("*/*")) {
+                rank = 0;
+            } else {
+                continue;
+            }
+            if (rank > specificity) {
+                match = range;
+                specificity = rank;
+            }
+        }
+        return match;
     }
 
     private static List<String> decodeAll(List<String> encoded, String name) {

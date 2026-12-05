@@ -83,12 +83,24 @@ class SerializationFormatsTest {
     }
 
     @Test
-    void negotiatesByTheFirstKnownMediaRange() {
+    void negotiatesByQualityValuesAndRefusesRangesWithQZero() {
         var handler = handler(ApiVersion.V3_2);
         assertThat(serialization(handler, "text/plain, application/xml;q=0.5, application/json").header(
+                AasResponse.CONTENT_TYPE)).contains("application/json");
+        assertThat(serialization(handler, "application/json;q=0.4, application/xml;q=0.9").header(
                 AasResponse.CONTENT_TYPE)).contains("application/xml");
+        // equal quality: the first range wins
+        assertThat(serialization(handler, "application/xml, application/json").header(AasResponse.CONTENT_TYPE))
+                .contains("application/xml");
         assertThat(serialization(handler, "*/*").header(AasResponse.CONTENT_TYPE)).contains("application/json");
+        // q=0 refuses a type, also against a wildcard that would otherwise allow it
+        assertThat(serialization(handler, "application/json;q=0, */*").header(AasResponse.CONTENT_TYPE))
+                .contains("application/xml");
+        assertThat(serialization(handler, "application/json; q=0").status()).isEqualTo(501);
+        assertThat(serialization(handler, "*/*;q=0").status()).isEqualTo(501);
         assertThat(serialization(handler, "text/plain").status()).isEqualTo(501);
+        assertThat(serialization(handler, "application/aas+zip;q=0.8, */*;q=0.1").header(AasResponse.CONTENT_TYPE))
+                .contains("application/aas+zip");
     }
 
     @Test
