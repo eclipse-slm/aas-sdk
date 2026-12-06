@@ -120,6 +120,7 @@ class RemoteSubmodelProviderTrustTest {
                     .isInstanceOf(IllegalArgumentException.class);
         }
         assertThat(RemoteSubmodelProvider.builder().aasRegistry(registry).allowHref(u -> false).build()).isNotNull();
+        assertThat(RemoteSubmodelProvider.builder().aasRegistry(registry).trustedHref(u -> false).build()).isNotNull();
     }
 
     @Test
@@ -148,6 +149,27 @@ class RemoteSubmodelProviderTrustTest {
         // unless explicitly wanted
         read(provider().allowAnyHost().allowInsecureHttp().forwardCredentialsToAnyHost().build(), ctx("caller"));
         assertThat(authorization()).isEqualTo("Bearer caller");
+    }
+
+    @Test
+    void trustsTheUrlsThatTrustedHrefAccepts() {
+        // accepted: fetched and, over https or with allowInsecureHttp, with the caller's token
+        read(provider().trustedHref(u -> u.getPort() == wireMock.port()).allowInsecureHttp().build(), ctx("caller"));
+        assertThat(authorization()).isEqualTo("Bearer caller");
+        read(provider().trustedHref(u -> u.getPort() == wireMock.port()).build(), ctx("caller"));
+        assertThat(authorization()).isNull();
+
+        // not accepted and not otherwise allowed: skipped
+        wireMock.resetRequests();
+        var remote = provider().trustedHref(u -> false).allowInsecureHttp().build();
+        assertThat(remote.submodelIdsOf(SHELL, ctx("caller"))).isEmpty();
+        wireMock.verify(0, getRequestedFor(urlPathEqualTo(remotePath())));
+
+        // the predicate is checked per URL: the same host on another path is not trusted
+        var otherPath = provider().trustedHref(u -> u.getPath().startsWith("/other/")).allowAnyHost()
+                .allowInsecureHttp().build();
+        read(otherPath, ctx("caller"));
+        assertThat(authorization()).isNull();
     }
 
     @Test

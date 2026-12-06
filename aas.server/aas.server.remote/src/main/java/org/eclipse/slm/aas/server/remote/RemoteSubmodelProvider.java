@@ -91,13 +91,13 @@ import java.util.function.Predicate;
  * header on; one that strips unknown {@code X-} headers disables the protection, so check their configuration.
  *
  * <p><b>Trust.</b> Descriptors come from registries that others write to, so their hosts are not trusted by default.
- * {@link Builder#build()} requires {@link Builder#trustedHosts}, {@link Builder#allowHref} or
- * {@link Builder#allowAnyHost}. A descriptor is fetched only from a trusted host, a URL {@code allowHref} accepts, or
- * any host with {@code allowAnyHost}; others are skipped (not listed, not fetched; logged once per host at WARN, then
- * at DEBUG). Credentials (the caller's token or fixed credentials, see Authentication) are sent only to <i>trusted
- * hosts</i> and only over {@code https} ({@code http} with {@link Builder#allowInsecureHttp}); a host allowed by
- * {@code allowHref} or {@code allowAnyHost} alone is called without credentials, unless
- * {@link Builder#forwardCredentialsToAnyHost} is set.
+ * {@link Builder#build()} requires {@link Builder#trustedHosts}, {@link Builder#trustedHref}, {@link Builder#allowHref}
+ * or {@link Builder#allowAnyHost}. A descriptor is fetched only from a trusted URL (one of a trusted host, or one
+ * {@code trustedHref} accepts), a URL {@code allowHref} accepts, or any host with {@code allowAnyHost}; others are
+ * skipped (not listed, not fetched; logged once per host at WARN, then at DEBUG). Credentials (the caller's token or
+ * fixed credentials, see Authentication) are sent only to <i>trusted</i> URLs and only over {@code https}
+ * ({@code http} with {@link Builder#allowInsecureHttp}); a URL allowed by {@code allowHref} or {@code allowAnyHost}
+ * alone is called without credentials, unless {@link Builder#forwardCredentialsToAnyHost} is set.
  *
  * <p><b>Access</b> uses {@link SubmodelEndpoints#forDescriptor(SubmodelDescriptor, AasClientConfig, long, boolean)}
  * with the first allowed {@code SUBMODEL-*} endpoint of the descriptor (else the first allowed one). Redirects are not
@@ -183,6 +183,7 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
     private final boolean excludeSelf;
     private final List<String> selfUrls;
     private final HostTrust trustedHosts;
+    private final Predicate<URI> trustedHref;
     private final Predicate<URI> allowHref;
     private final boolean allowAnyHost;
     private final boolean allowInsecureHttp;
@@ -210,6 +211,7 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
         this.excludeSelf = builder.excludeSelf;
         this.selfUrls = builder.selfUrls.stream().map(u -> Urls.normalize(u.toString()).orElseThrow()).toList();
         this.trustedHosts = HostTrust.of(builder.trustedHosts);
+        this.trustedHref = builder.trustedHref;
         this.allowHref = builder.allowHref;
         this.allowAnyHost = builder.allowAnyHost;
         this.allowInsecureHttp = builder.allowInsecureHttp;
@@ -568,7 +570,12 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
     }
 
     private boolean allowed(URI href) {
-        return allowAnyHost || trustedHosts.matches(href) || (allowHref != null && allowHref.test(href));
+        return allowAnyHost || trusted(href) || (allowHref != null && allowHref.test(href));
+    }
+
+    /** Whether the URL may receive credentials: its host is a trusted host, or {@code trustedHref} accepts it. */
+    private boolean trusted(URI href) {
+        return trustedHosts.matches(href) || (trustedHref != null && trustedHref.test(href));
     }
 
     private void untrusted(SubmodelDescriptor descriptor, List<Endpoint> endpoints) {
@@ -577,7 +584,7 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
         var fresh = warnedHosts.size() < MAX_WARNED_HOSTS && hosts.stream().anyMatch(warnedHosts::add);
         if (fresh) {
             LOG.warn("Skipping the descriptor of submodel '{}': its hosts {} are not allowed (trustedHosts,"
-                    + " allowHref, allowAnyHost); further descriptors of these hosts are logged at DEBUG",
+                    + " trustedHref, allowHref, allowAnyHost); further descriptors of these hosts are logged at DEBUG",
                     descriptor.getId(), hosts);
         } else {
             LOG.debug("Skipping the descriptor of submodel '{}': its hosts {} are not allowed", descriptor.getId(),
@@ -605,7 +612,7 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
     /** The credentials for the call (see the class comment): only to trusted hosts, only over https. */
     private Auth auth(Target target, RequestContext ctx) {
         var href = target.href();
-        var mayCarry = (forwardCredentialsToAnyHost || trustedHosts.matches(href))
+        var mayCarry = (forwardCredentialsToAnyHost || trusted(href))
                 && ("https".equalsIgnoreCase(href.getScheme()) || allowInsecureHttp);
         if (serviceAuth != null) {
             return mayCarry ? new Auth(serviceAuth, Credentials.SERVICE) : withheld(href);
@@ -622,7 +629,7 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
     }
 
     private static Auth withheld(URI href) {
-        LOG.debug("Not sending credentials to {}: not a trusted host over https", href.getAuthority());
+        LOG.debug("Not sending credentials to {}: not a trusted URL over https", href.getAuthority());
         return new Auth(null, Credentials.WITHHELD);
     }
 
@@ -690,6 +697,7 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
         private boolean excludeSelf = true;
         private final List<URI> selfUrls = new ArrayList<>();
         private final List<String> trustedHosts = new ArrayList<>();
+        private Predicate<URI> trustedHref;
         private Predicate<URI> allowHref;
         private boolean allowAnyHost;
         private boolean allowInsecureHttp;
@@ -793,6 +801,17 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
             var patterns = List.of(hosts);
             HostTrust.of(patterns);
             this.trustedHosts.addAll(patterns);
+            return this;
+        }
+
+        /**
+         * Further descriptor URLs that are trusted like the URLs of {@link #trustedHosts trusted hosts}: fetched, and
+         * with credentials over https (or with {@link #allowInsecureHttp}). For trust that a list of hosts cannot
+         * express, e.g. the hosts of devices known to the application. The predicate is called for every remote
+         * call, so it should be fast (cache lookups that are not).
+         */
+        public Builder trustedHref(Predicate<URI> trustedHref) {
+            this.trustedHref = Objects.requireNonNull(trustedHref, "trustedHref");
             return this;
         }
 
@@ -929,9 +948,9 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
                 throw new IllegalStateException("A RemoteSubmodelProvider with a shellRepository needs a Submodel"
                         + " Registry to find the endpoints of the referenced submodels");
             }
-            if (trustedHosts.isEmpty() && allowHref == null && !allowAnyHost) {
+            if (trustedHosts.isEmpty() && trustedHref == null && allowHref == null && !allowAnyHost) {
                 throw new IllegalStateException("A RemoteSubmodelProvider needs to know which hosts it may call:"
-                        + " set trustedHosts(...), allowHref(...) or allowAnyHost()");
+                        + " set trustedHosts(...), trustedHref(...), allowHref(...) or allowAnyHost()");
             }
             if (serviceAuth != null && anonymousAuth != null) {
                 throw new IllegalStateException("serviceAuth and anonymousAuth exclude each other");

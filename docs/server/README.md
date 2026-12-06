@@ -342,6 +342,8 @@ the descriptors; a cursor the server repeats ends the paging (BaSyx ignores the 
 
 - `trustedHosts(...)`: `host`, `host:port` or `*.domain[:port]`. The caller's bearer token (or the fixed
   credentials) is sent to these hosts, over `https` only unless `allowInsecureHttp()`.
+- `trustedHref(Predicate<URI>)`: URLs trusted like those of trusted hosts, for trust that a host list cannot
+  express, e.g. the devices an application knows. It is called for every remote call, so keep it fast.
 - `allowHref(Predicate<URI>)` or `allowAnyHost()`: further hosts that are called without credentials, unless
   `forwardCredentialsToAnyHost()`.
 
