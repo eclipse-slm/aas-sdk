@@ -26,6 +26,11 @@ jobs:
           server-password: MAVEN_PASSWORD
           gpg-private-key: ${{ secrets.GPG_PRIVATE_KEY }}
           gpg-passphrase: MAVEN_GPG_PASSPHRASE
+      - name: Check that the version is a snapshot
+        # Releases are published by release.yml from a tag, never by this workflow
+        run: |
+          VERSION=$(mvn --batch-mode -q help:evaluate -Dexpression=project.version -DforceStdout)
+          [[ "$VERSION" == *-SNAPSHOT ]] || { echo "Version $VERSION is not a snapshot" >&2; exit 1; }
       - name: Publish package
         # Maven >= 3.10 scopes credentials to the origins declared for the server id, and setup-java does not
         # declare https://central.sonatype.com yet; credentialScope=id restores the id-only matching.

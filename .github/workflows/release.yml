@@ -1,0 +1,72 @@
+name: Release
+
+# Publishes the release named by a tag X.Y.Z to Maven Central and creates the GitHub release.
+#
+# The branch always carries the next snapshot version (e.g. 1.1.0-SNAPSHOT). To release, tag a commit whose pom
+# version is <tag>-SNAPSHOT with <tag> and push the tag. The release version is set from the tag in this workflow
+# only, so there is no release commit on main that the snapshot workflow could publish. Afterwards raise the
+# version on main to the next snapshot.
+#
+# The release profile fails the build if the project or any dependency is a snapshot.
+on:
+  push:
+    tags:
+      - '[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up JDK 21 and Maven Central
+        uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: maven
+          server-id: central
+          server-username: MAVEN_USERNAME
+          server-password: MAVEN_PASSWORD
+          gpg-private-key: ${{ secrets.GPG_PRIVATE_KEY }}
+          gpg-passphrase: MAVEN_GPG_PASSPHRASE
+
+      - name: Check the tag against the pom version
+        run: |
+          POM_VERSION=$(mvn --batch-mode -q help:evaluate -Dexpression=project.version -DforceStdout)
+          if [[ "$POM_VERSION" != "${GITHUB_REF_NAME}-SNAPSHOT" ]]; then
+            echo "Tag ${GITHUB_REF_NAME} is on a commit with version ${POM_VERSION}, expected ${GITHUB_REF_NAME}-SNAPSHOT" >&2
+            exit 1
+          fi
+
+      - name: Set the release version
+        # processAllModules also sets the version of aas.bom, which is aggregated but has no parent
+        run: |
+          mvn --batch-mode org.codehaus.mojo:versions-maven-plugin:2.26.0:set -DnewVersion="${GITHUB_REF_NAME}" -DprocessAllModules=true -DgenerateBackupPoms=false
+          LEFT=$(git ls-files '*pom.xml' ':!:**/src/it/**' | xargs grep -l -- '-SNAPSHOT</version>' || true)
+          if [[ -n "$LEFT" ]]; then
+            echo "Still a snapshot version after setting ${GITHUB_REF_NAME}:" >&2
+            echo "$LEFT" >&2
+            exit 1
+          fi
+
+      - name: Build, test and publish to Maven Central
+        # Maven >= 3.10 scopes credentials to the origins declared for the server id, and setup-java does not
+        # declare https://central.sonatype.com yet; credentialScope=id restores the id-only matching.
+        run: mvn --batch-mode -Prelease deploy -Dgpg.skip=false -Dmaven.repository.credentialScope=id
+        env:
+          MAVEN_USERNAME: ${{ secrets.CENTRAL_SONATYPE_TOKEN_USERNAME }}
+          MAVEN_PASSWORD: ${{ secrets.CENTRAL_SONATYPE_TOKEN_PASSWORD }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${GITHUB_REF_NAME}" --verify-tag --title "${GITHUB_REF_NAME}" --generate-notes
