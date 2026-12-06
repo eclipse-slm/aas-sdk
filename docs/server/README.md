@@ -331,6 +331,13 @@ RemoteSubmodelProvider remoteSubmodels(AasRegistryClient aasRegistry, SubmodelRe
 
 Register it after the local submodel providers: it claims every id they leave (`handles(Predicate)` narrows it).
 
+**Shells kept in a repository.** Some setups register submodels only in the Submodel Registry and reference them from
+the shell in an AAS Repository, so the shell descriptor has no submodel descriptors. With
+`shellRepository(AasRepositoryClient)` the provider also contributes the submodels that the shell in the repository
+references and the Submodel Registry describes (the same filters apply: not this application, allowed host, not
+excluded). It needs `submodelRegistry(...)`, since a reference carries no endpoint. The references are cached like
+the descriptors; a cursor the server repeats ends the paging (BaSyx ignores the cursor of `submodel-refs`).
+
 **Trust.** Descriptors are written by others, so their `href`s are not trusted by default; `build()` requires one of:
 
 - `trustedHosts(...)`: `host`, `host:port` or `*.domain[:port]`. The caller's bearer token (or the fixed
