@@ -3,9 +3,12 @@ package org.eclipse.slm.aas.server.remote;
 import feign.RequestTemplate;
 import org.eclipse.digitaltwin.aas4j.v3.model.Endpoint;
 import org.eclipse.digitaltwin.aas4j.v3.model.File;
+import org.eclipse.digitaltwin.aas4j.v3.model.Key;
+import org.eclipse.digitaltwin.aas4j.v3.model.KeyTypes;
 import org.eclipse.digitaltwin.aas4j.v3.model.Operation;
 import org.eclipse.digitaltwin.aas4j.v3.model.OperationRequest;
 import org.eclipse.digitaltwin.aas4j.v3.model.OperationResult;
+import org.eclipse.digitaltwin.aas4j.v3.model.Reference;
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelDescriptor;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElement;
@@ -14,11 +17,13 @@ import org.eclipse.slm.aas.clients.core.auth.AuthRequestInterceptor;
 import org.eclipse.slm.aas.clients.core.auth.BearerTokenAuthRequestInterceptor;
 import org.eclipse.slm.aas.clients.core.http.AasClientConfig;
 import org.eclipse.slm.aas.clients.shellregistry.AasRegistryClient;
+import org.eclipse.slm.aas.clients.shellrepository.AasRepositoryClient;
 import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClient;
 import org.eclipse.slm.aas.clients.submodelservice.SubmodelEndpoints;
 import org.eclipse.slm.aas.clients.submodelservice.SubmodelServiceClient;
 import org.eclipse.slm.aas.core.attachment.Attachment;
 import org.eclipse.slm.aas.core.modifier.Modifiers;
+import org.eclipse.slm.aas.core.paging.PageRequest;
 import org.eclipse.slm.aas.server.core.error.BadRequestException;
 import org.eclipse.slm.aas.server.core.error.NotFoundException;
 import org.eclipse.slm.aas.server.core.error.NotImplementedException;
@@ -38,6 +43,8 @@ import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -63,7 +70,10 @@ import java.util.function.Predicate;
  * }</pre>
  *
  * <p><b>Which submodels.</b> {@link #submodelIdsOf} contributes the submodel descriptors that the AAS Registry holds
- * for the shell (so the shell lists them as submodel references). A submodel is found on access through the Submodel
+ * for the shell (so the shell lists them as submodel references), and, with {@link Builder#shellRepository}, the
+ * submodels that the shell in an AAS Repository references and the Submodel Registry describes. The second source is
+ * for setups that register submodels only in the Submodel Registry and reference them from a shell kept in a
+ * repository, not as submodel descriptors of the shell descriptor. A submodel is found on access through the Submodel
  * Registry, if one is set, or else through the descriptors last read from the AAS Registry for its shell (kept
  * {@value #LEARNT_TTL_MINUTES} minutes): without a Submodel Registry, {@code /submodels/{smId}} of a remote submodel
  * works only after one of its shells was read by this instance (superpaths always work, since they read the shell
@@ -165,6 +175,7 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
     }
 
     private final AasRegistryClient aasRegistry;
+    private final AasRepositoryClient shellRepository;
     private final SubmodelRegistryClient submodelRegistry;
     private final Predicate<String> handles;
     private final Predicate<String> shells;
@@ -183,6 +194,7 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
     private final long maxAttachmentSize;
     private final Duration failureBackoff;
     private final TtlCache<String, List<SubmodelDescriptor>> shellDescriptors;
+    private final TtlCache<String, List<String>> shellReferences;
     private final TtlCache<String, Lookup> registryFound;
     private final TtlCache<String, Lookup> registryMissing;
     private final TtlCache<String, SubmodelDescriptor> learnt;
@@ -190,6 +202,7 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
 
     private RemoteSubmodelProvider(Builder builder) {
         this.aasRegistry = builder.aasRegistry;
+        this.shellRepository = builder.shellRepository;
         this.submodelRegistry = builder.submodelRegistry;
         this.handles = builder.handles;
         this.shells = builder.shells;
@@ -208,6 +221,7 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
         this.maxAttachmentSize = builder.maxAttachmentSize;
         this.failureBackoff = builder.failureBackoff;
         this.shellDescriptors = new TtlCache<>(builder.cacheTtl, builder.clock, MAX_CACHE_ENTRIES);
+        this.shellReferences = new TtlCache<>(builder.cacheTtl, builder.clock, MAX_CACHE_ENTRIES);
         this.registryFound = new TtlCache<>(builder.cacheTtl, builder.clock, MAX_CACHE_ENTRIES);
         this.registryMissing = new TtlCache<>(builder.cacheTtl, builder.clock, MAX_NEGATIVE_ENTRIES);
         this.learnt = new TtlCache<>(LEARNT_TTL, builder.clock, MAX_CACHE_ENTRIES);
@@ -224,17 +238,31 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
     }
 
     /**
-     * The ids of the submodel descriptors that the AAS Registry holds for the shell, without those that point at
-     * this application, have no allowed host or are {@link Builder#exclude excluded}; cached for
-     * {@link Builder#cacheTtl}. A shell without descriptor, one the {@link Builder#shells} predicate refuses, and a
-     * request that carries {@value #HOP_HEADER} have none. If the registry fails, the last known ids (or none) are
-     * returned for {@link Builder#failureBackoff} and a warning is logged.
+     * The ids of the submodel descriptors that the AAS Registry holds for the shell and, with
+     * {@link Builder#shellRepository}, of the submodels the shell in the repository references and the Submodel
+     * Registry describes; without those that point at this application, have no allowed host or are
+     * {@link Builder#exclude excluded}; cached for {@link Builder#cacheTtl}. A shell without descriptor (or not in the
+     * repository), one the {@link Builder#shells} predicate refuses, and a request that carries {@value #HOP_HEADER}
+     * have none. If the AAS Registry or the repository fails, the last known ids of that source (or none) are used for
+     * {@link Builder#failureBackoff} and a warning is logged; a referenced submodel whose lookup in the Submodel
+     * Registry fails is left out.
      */
     @Override
     public List<String> submodelIdsOf(String shellId, RequestContext ctx) {
-        if (aasRegistry == null || !shells.test(shellId) || isHop(ctx)) {
+        if (!shells.test(shellId) || isHop(ctx)) {
             return List.of();
         }
+        var ids = new ArrayList<String>();
+        if (aasRegistry != null) {
+            ids.addAll(registryIdsOf(shellId, ctx));
+        }
+        if (shellRepository != null) {
+            ids.addAll(referencedIdsOf(shellId, ctx));
+        }
+        return ids.stream().distinct().toList();
+    }
+
+    private List<String> registryIdsOf(String shellId, RequestContext ctx) {
         var descriptors = shellDescriptors.fresh(shellId).orElseGet(() -> {
             try {
                 var loaded = loadShellDescriptors(shellId);
@@ -250,6 +278,71 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
         });
         return descriptors.stream().filter(d -> target(d, ctx).isPresent()).map(SubmodelDescriptor::getId)
                 .filter(handles).distinct().toList();
+    }
+
+    /** The referenced submodels of the shell in the repository that the Submodel Registry describes usably. */
+    private List<String> referencedIdsOf(String shellId, RequestContext ctx) {
+        var referenced = shellReferences.fresh(shellId).orElseGet(() -> {
+            try {
+                var loaded = loadShellReferences(shellId);
+                shellReferences.put(shellId, loaded);
+                return loaded;
+            } catch (RuntimeException e) {
+                var known = shellReferences.stale(shellId).orElse(List.of());
+                shellReferences.put(shellId, known, failureBackoff);
+                LOG.warn("The AAS Repository failed for the submodel references of shell '{}'; using the {} last"
+                        + " known for {}: {}", shellId, known.size(), failureBackoff, e.toString());
+                return known;
+            }
+        });
+        return referenced.stream().filter(handles).filter(id -> {
+            var lookup = lookUp(id);
+            if (lookup.failure() != null) {
+                LOG.debug("Leaving out submodel '{}' of shell '{}': the Submodel Registry failed: {}", id, shellId,
+                        lookup.failure().toString());
+                return false;
+            }
+            return lookup.descriptor().flatMap(d -> target(d, ctx)).isPresent();
+        }).toList();
+    }
+
+    /**
+     * All submodel ids the shell references. Pages are followed until a page has no cursor or repeats one already
+     * requested: some servers (BaSyx up to at least 2.0.0-milestone-17) ignore the cursor of {@code submodel-refs}
+     * and answer every page with the first one and the same cursor, which the strict paging of the clients rejects.
+     */
+    private List<String> loadShellReferences(String shellId) {
+        try {
+            var shell = shellRepository.shell(shellId);
+            var ids = new LinkedHashSet<String>();
+            var requested = new HashSet<String>();
+            var request = PageRequest.unpaged();
+            while (true) {
+                var page = shell.getAllSubmodelReferences(request);
+                page.items().stream().map(RemoteSubmodelProvider::submodelIdOf).flatMap(Optional::stream)
+                        .forEach(ids::add);
+                var cursor = page.nextCursor();
+                if (cursor.isEmpty() || !requested.add(cursor.get())) {
+                    return List.copyOf(ids);
+                }
+                request = request.withCursor(cursor.get());
+            }
+        } catch (RuntimeException e) {
+            if (RemoteErrors.isNotFound(e)) {
+                return List.of();
+            }
+            throw e;
+        }
+    }
+
+    /** The id in the last key of a submodel reference, if that key is a submodel key. */
+    private static Optional<String> submodelIdOf(Reference reference) {
+        if (reference == null || reference.getKeys() == null || reference.getKeys().isEmpty()) {
+            return Optional.empty();
+        }
+        Key key = reference.getKeys().get(reference.getKeys().size() - 1);
+        return key != null && key.getType() == KeyTypes.SUBMODEL && key.getValue() != null
+                ? Optional.of(key.getValue()) : Optional.empty();
     }
 
     private List<SubmodelDescriptor> loadShellDescriptors(String shellId) {
@@ -555,6 +648,7 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
     @Override
     public String toString() {
         return "RemoteSubmodelProvider[aasRegistry=" + (aasRegistry == null ? "none" : aasRegistry.baseUrl())
+                + ", shellRepository=" + (shellRepository == null ? "none" : shellRepository.baseUrl())
                 + ", submodelRegistry=" + (submodelRegistry == null ? "none" : submodelRegistry.baseUrl()) + "]";
     }
 
@@ -588,6 +682,7 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
     public static final class Builder {
 
         private AasRegistryClient aasRegistry;
+        private AasRepositoryClient shellRepository;
         private SubmodelRegistryClient submodelRegistry;
         private Predicate<String> handles = id -> true;
         private Predicate<String> shells = id -> true;
@@ -617,6 +712,16 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
             return this;
         }
 
+        /**
+         * Optional: an AAS Repository whose shells reference submodels that are described in the Submodel Registry
+         * but not as submodel descriptors of the shell descriptor; their ids are contributed to the shell as well.
+         * Needs {@link #submodelRegistry}, since a reference carries no endpoint.
+         */
+        public Builder shellRepository(AasRepositoryClient shellRepository) {
+            this.shellRepository = Objects.requireNonNull(shellRepository, "shellRepository");
+            return this;
+        }
+
         /** Optional: the Submodel Registry, to find a submodel by id on direct access. */
         public Builder submodelRegistry(SubmodelRegistryClient submodelRegistry) {
             this.submodelRegistry = Objects.requireNonNull(submodelRegistry, "submodelRegistry");
@@ -633,7 +738,8 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
         }
 
         /**
-         * The shells whose submodel descriptors are looked up in the AAS Registry; default all. Restricting them
+         * The shells whose submodel descriptors are looked up in the AAS Registry (and whose references are read
+         * from the {@link #shellRepository}); default all. Restricting them
          * saves registry calls, since {@code submodelIdsOf} is called for every shell the endpoint serves.
          */
         public Builder shells(Predicate<String> shells) {
@@ -818,6 +924,10 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
             if (aasRegistry == null && submodelRegistry == null) {
                 throw new IllegalStateException(
                         "A RemoteSubmodelProvider needs an AAS Registry or a Submodel Registry");
+            }
+            if (shellRepository != null && submodelRegistry == null) {
+                throw new IllegalStateException("A RemoteSubmodelProvider with a shellRepository needs a Submodel"
+                        + " Registry to find the endpoints of the referenced submodels");
             }
             if (trustedHosts.isEmpty() && allowHref == null && !allowAnyHost) {
                 throw new IllegalStateException("A RemoteSubmodelProvider needs to know which hosts it may call:"
