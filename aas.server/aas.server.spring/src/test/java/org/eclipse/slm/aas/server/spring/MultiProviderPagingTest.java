@@ -92,7 +92,7 @@ class MultiProviderPagingTest {
                 "http://localhost:" + port + "/multi/submodels?cursor=garbage")).GET().build(),
                 HttpResponse.BodyHandlers.ofByteArray());
         assertThat(response.statusCode()).isEqualTo(400);
-        assertThat(AasJson.mapper().readTree(response.body()).get("messages").get(0).get("code").asText())
+        assertThat(AasJson.mapper().readTree(response.body()).get("messages").get(0).get("code").asString())
                 .isEqualTo("400");
     }
 
@@ -103,7 +103,7 @@ class MultiProviderPagingTest {
                 HttpResponse.BodyHandlers.ofByteArray());
         assertThat(response.statusCode()).isEqualTo(200);
         var ids = new ArrayList<String>();
-        AasJson.mapper().readTree(response.body()).get("submodels").forEach(s -> ids.add(s.get("id").asText()));
+        AasJson.mapper().readTree(response.body()).get("submodels").forEach(s -> ids.add(s.get("id").asString()));
         assertThat(ids).containsExactlyInAnyOrderElementsOf(ALL);
     }
 }

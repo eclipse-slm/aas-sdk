@@ -1,6 +1,6 @@
 package org.eclipse.slm.aas.core.valueonly;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
+import tools.jackson.core.JacksonException;
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElement;
 import org.eclipse.slm.aas.core.json.AasJson;
@@ -181,7 +181,7 @@ public final class ValueOnlyMapper {
         var mapper = AasJson.mapper();
         try {
             return mapper.treeToValue(mapper.valueToTree(source), type);
-        } catch (JsonProcessingException | IllegalArgumentException e) {
+        } catch (JacksonException | IllegalArgumentException e) {
             throw new IllegalArgumentException("Cannot copy the reference model: " + e.getMessage(), e);
         }
     }

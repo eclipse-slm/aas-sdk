@@ -101,7 +101,7 @@ For every module from step 1:
    - BaSyx core or http types.
 5. If the project manages AAS4J, raise it to `2.0.2`. Its own `<dependencyManagement>` wins over the BOM.
 
-Verify with `mvn -q dependency:tree -Dincludes=io.github.openfeign:feign-core` (expect 13.19) and `-Dincludes=org.eclipse.digitaltwin.aas4j` (expect 2.0.2).
+Verify with `mvn -q dependency:tree -Dincludes=io.github.openfeign:feign-core` (expect 13.19) and `-Dincludes=org.eclipse.digitaltwin.aas4j` (expect 3.0.1).
 Compilation fails at this point; that is expected.
 Commit the build changes together with step 3, or keep them uncommitted until the code compiles.
 

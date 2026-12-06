@@ -1,7 +1,7 @@
 package org.eclipse.slm.aas.core.query;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.eclipse.slm.aas.core.json.AasJson;
 import org.eclipse.slm.aas.core.paging.PagingMetadata;
 
@@ -24,8 +24,8 @@ public record QueryResultDto(@JsonProperty("paging_metadata") PagingMetadata pag
             if (node == null || node.isNull()) {
                 continue;
             }
-            if (node.isTextual()) {
-                identifiers.add(node.asText());
+            if (node.isString()) {
+                identifiers.add(node.asString());
             } else {
                 items.add(AasJson.mapper().convertValue(node, type));
             }

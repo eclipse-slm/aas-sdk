@@ -138,8 +138,8 @@ class AsyncOperationHandlerTest {
         assertThat(finished.bodyBytes()).isEmpty();
         assertThat(location(finished)).isEqualTo(location(started).replace("operation-status", "operation-results"));
         var result = json(send(handler, "GET", location(finished), null, null));
-        assertThat(result.get("executionState").asText()).isEqualTo("Completed");
-        assertThat(result.get("outputArguments").get(0).get("value").get("value").asText()).isEqualTo("5");
+        assertThat(result.get("executionState").asString()).isEqualTo("Completed");
+        assertThat(result.get("outputArguments").get(0).get("value").get("value").asString()).isEqualTo("5");
 
         var value = send(handler, "POST", "/api" + OPERATIONS + "Calc.Add/invoke-async/$value",
                 "{\"inputArguments\":{\"a\":1,\"b\":1}}", null);
@@ -147,8 +147,8 @@ class AsyncOperationHandlerTest {
         var redirect = awaitFinished(handler, location(value), null);
         assertThat(location(redirect)).endsWith("/$value");
         var valueResult = json(send(handler, "GET", location(redirect), null, null));
-        assertThat(valueResult.get("outputArguments").get("sum").asText()).isEqualTo("2");
-        assertThat(valueResult.get("executionState").asText()).isEqualTo("Completed");
+        assertThat(valueResult.get("outputArguments").get("sum").asString()).isEqualTo("2");
+        assertThat(valueResult.get("executionState").asString()).isEqualTo("Completed");
     }
 
     /** An element whose idShort is {@code submodel-elements} must not confuse the Locations. */
@@ -182,7 +182,7 @@ class AsyncOperationHandlerTest {
         var running = send(handler, "POST", "/api" + OPERATIONS + "Add/invoke-async", fullRequest(-1, 3), null);
         var status = send(handler, "GET", location(running), null, null);
         assertThat(status.status()).isEqualTo(200);
-        assertThat(json(status).get("executionState").asText()).isIn("Initiated", "Running");
+        assertThat(json(status).get("executionState").asString()).isIn("Initiated", "Running");
         var early = json(send(handler, "GET", location(running).replace("operation-status", "operation-results"),
                 null, null));
         assertThat(early.get("success").asBoolean()).isFalse();
@@ -192,15 +192,15 @@ class AsyncOperationHandlerTest {
         var failed = send(handler, "POST", "/api" + OPERATIONS + "Add/invoke-async", fullRequest(1, 0), null);
         var failedResult = json(send(handler, "GET", location(awaitFinished(handler, location(failed), null)), null,
                 null));
-        assertThat(failedResult.get("executionState").asText()).isEqualTo("Failed");
-        assertThat(failedResult.get("messages").get(0).get("text").asText()).isEqualTo("b must not be 0");
+        assertThat(failedResult.get("executionState").asString()).isEqualTo("Failed");
+        assertThat(failedResult.get("messages").get(0).get("text").asString()).isEqualTo("b must not be 0");
 
         var blocking = handler(AsyncOperations.builder().clock(clock).defaultTimeout(Duration.ofMillis(100)).build());
         var timedOut = send(blocking, "POST", "/api" + OPERATIONS + "Add/invoke-async/$value",
                 "{\"inputArguments\":{\"a\":-2,\"b\":1}}", null);
         var timeoutResult = json(send(blocking, "GET", location(awaitFinished(blocking, location(timedOut), null)),
                 null, null));
-        assertThat(timeoutResult.get("executionState").asText()).isEqualTo("Timeout");
+        assertThat(timeoutResult.get("executionState").asString()).isEqualTo("Timeout");
         assertThat(timeoutResult.get("success").asBoolean()).isFalse();
     }
 
@@ -295,7 +295,7 @@ class AsyncOperationHandlerTest {
         release.countDown();
         var redirect = awaitFinished(other, location(started), null);
         var result = json(send(other, "GET", location(redirect), null, null));
-        assertThat(result.get("outputArguments").get(0).get("value").get("value").asText()).isEqualTo("2");
+        assertThat(result.get("outputArguments").get(0).get("value").get("value").asString()).isEqualTo("2");
         assertThat(store.updates).containsExactly(ExecutionState.RUNNING, ExecutionState.COMPLETED);
         var finished = store.executions.get(execution.handleId());
         assertThat(finished.expiresAt()).contains(finished.finishedAt().orElseThrow().plus(Duration.ofMinutes(10)));

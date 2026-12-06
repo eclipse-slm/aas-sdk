@@ -1,7 +1,7 @@
 package org.eclipse.slm.aas.server.spring.openapi;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.eclipse.slm.aas.server.spring.TestApplication;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -41,7 +41,7 @@ class OpenApiHttpTest {
 
     private static List<String> paths(JsonNode document) {
         var paths = new ArrayList<String>();
-        document.get("paths").fieldNames().forEachRemaining(paths::add);
+        paths.addAll(document.get("paths").propertyNames());
         return paths;
     }
 
@@ -49,14 +49,14 @@ class OpenApiHttpTest {
     void servesOneGroupPerEndpointWithItsPathsOnly() throws Exception {
         var v32 = document("aas-v32");
 
-        assertThat(v32.get("info").get("version").asText()).isEqualTo("3.2");
+        assertThat(v32.get("info").get("version").asString()).isEqualTo("3.2");
         assertThat(paths(v32)).contains("/v32/description", "/v32/shells/{aasIdentifier}", "/v32/aas",
                 "/v32/submodels/{submodelIdentifier}/submodel-elements/{idShortPath}/$value",
                 "/v32/concept-descriptions/{cdIdentifier}");
         assertThat(paths(v32)).allMatch(path -> path.startsWith("/v32/")).doesNotContain("/v32/health");
         var getSubmodel = v32.get("paths").get("/v32/submodels/{submodelIdentifier}").get("get");
         assertThat(getSubmodel.get("responses").get("200").get("content").get("application/json").get("schema")
-                .get("$ref").asText()).isEqualTo("#/components/schemas/Submodel");
+                .get("$ref").asString()).isEqualTo("#/components/schemas/Submodel");
         assertThat(v32.get("paths").get("/v32/submodels").has("post")).isFalse();
         assertThat(v32.get("components").get("schemas").get("GetSubmodelsResult").get("properties")
                 .has("paging_metadata")).isTrue();
@@ -69,8 +69,8 @@ class OpenApiHttpTest {
 
         var post = w30.get("paths").get("/w30/{tenant}/submodels").get("post");
         assertThat(post).isNotNull();
-        assertThat(post.get("parameters").get(0).get("name").asText()).isEqualTo("tenant");
-        assertThat(post.get("parameters").get(0).get("in").asText()).isEqualTo("path");
+        assertThat(post.get("parameters").get(0).get("name").asString()).isEqualTo("tenant");
+        assertThat(post.get("parameters").get(0).get("in").asString()).isEqualTo("path");
         assertThat(post.get("responses").has("201")).isTrue();
         assertThat(paths(w30)).contains("/w30/{tenant}/submodels/{submodelIdentifier}/submodel-elements/"
                 + "{idShortPath}/invoke-async");

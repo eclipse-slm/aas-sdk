@@ -1,15 +1,13 @@
 package org.eclipse.slm.aas.server.core.internal.json;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.json.JsonMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 import org.eclipse.slm.aas.core.json.AasJson;
 import org.eclipse.slm.aas.core.paging.PagedResultDto;
 import org.eclipse.slm.aas.core.paging.PagedValueResultDto;
 import org.eclipse.slm.aas.core.paging.PagingMetadata;
 import org.eclipse.slm.aas.core.valueonly.ValueOnly;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.util.List;
 import java.util.Optional;
 
@@ -41,7 +39,7 @@ public final class AasServerJson {
     public <T> byte[] write(T value, Class<? super T> declaredType) {
         try {
             return mapper.writerFor(declaredType).writeValueAsBytes(value);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("Cannot serialise " + declaredType.getSimpleName() + ": "
                     + e.getOriginalMessage(), e);
         }
@@ -52,7 +50,7 @@ public final class AasServerJson {
         try {
             return mapper.writerFor(mapper.getTypeFactory().constructCollectionType(List.class, itemType))
                     .writeValueAsBytes(items);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("Cannot serialise list of " + itemType.getSimpleName() + ": "
                     + e.getOriginalMessage(), e);
         }
@@ -64,7 +62,7 @@ public final class AasServerJson {
         try {
             return mapper.writerFor(mapper.getTypeFactory().constructParametricType(PagedResultDto.class, itemType))
                     .writeValueAsBytes(dto);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("Cannot serialise page of " + itemType.getSimpleName() + ": "
                     + e.getOriginalMessage(), e);
         }
@@ -88,7 +86,7 @@ public final class AasServerJson {
     public <T> T read(String json, Class<T> type) {
         try {
             return mapper.readerFor(type).readValue(json);
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new IllegalArgumentException("Not a valid " + type.getSimpleName() + " in AAS JSON", e);
         }
     }
@@ -101,10 +99,9 @@ public final class AasServerJson {
     public <T> T read(byte[] json, Class<T> type) {
         try {
             return mapper.readerFor(type).readValue(json);
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new IllegalArgumentException("Not a valid " + type.getSimpleName() + " in AAS JSON: "
-                    + (e instanceof com.fasterxml.jackson.core.JsonProcessingException j ? j.getOriginalMessage()
-                    : e.getMessage()), e);
+                    + e.getOriginalMessage(), e);
         }
     }
 
@@ -117,7 +114,7 @@ public final class AasServerJson {
         try {
             return mapper.readerFor(mapper.getTypeFactory().constructCollectionType(List.class, itemType))
                     .readValue(json);
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new IllegalArgumentException("Not a valid list of " + itemType.getSimpleName() + " in AAS JSON", e);
         }
     }
@@ -128,22 +125,23 @@ public final class AasServerJson {
      *
      * @throws IllegalArgumentException if the bytes are not valid JSON
      */
-    public com.fasterxml.jackson.databind.JsonNode readTree(byte[] json) {
+    public tools.jackson.databind.JsonNode readTree(byte[] json) {
         try {
             return mapper.readTree(json);
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new IllegalArgumentException("Not valid JSON: "
-                    + (e instanceof JsonProcessingException j ? j.getOriginalMessage() : e.getMessage()), e);
+                    + e.getOriginalMessage(), e);
         }
     }
 
     /** The JSON tree of an AAS model object written as its declared type (with {@code modelType}). */
-    public <T> com.fasterxml.jackson.databind.node.ObjectNode tree(T value, Class<? super T> declaredType) {
+    public <T> tools.jackson.databind.node.ObjectNode tree(T value, Class<? super T> declaredType) {
         try {
-            return (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(
+            return (tools.jackson.databind.node.ObjectNode) mapper.readTree(
                     mapper.writerFor(declaredType).writeValueAsBytes(value));
-        } catch (IOException e) {
-            throw new UncheckedIOException("Cannot convert " + declaredType.getSimpleName(), e);
+        } catch (JacksonException e) {
+            throw new IllegalStateException("Cannot convert " + declaredType.getSimpleName() + ": "
+                    + e.getOriginalMessage(), e);
         }
     }
 
@@ -152,10 +150,10 @@ public final class AasServerJson {
      *
      * @throws IllegalArgumentException if the tree is not valid JSON of that type
      */
-    public <T> T fromTree(com.fasterxml.jackson.databind.JsonNode tree, Class<T> type) {
+    public <T> T fromTree(tools.jackson.databind.JsonNode tree, Class<T> type) {
         try {
             return mapper.readerFor(type).readValue(tree);
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new IllegalArgumentException("Not a valid " + type.getSimpleName() + " in AAS JSON", e);
         }
     }
@@ -164,8 +162,9 @@ public final class AasServerJson {
     public <T> T copy(T value, Class<T> declaredType) {
         try {
             return mapper.readerFor(declaredType).readValue(mapper.writerFor(declaredType).writeValueAsBytes(value));
-        } catch (IOException e) {
-            throw new UncheckedIOException("Cannot copy " + declaredType.getSimpleName(), e);
+        } catch (JacksonException e) {
+            throw new IllegalStateException("Cannot copy " + declaredType.getSimpleName() + ": "
+                    + e.getOriginalMessage(), e);
         }
     }
 }

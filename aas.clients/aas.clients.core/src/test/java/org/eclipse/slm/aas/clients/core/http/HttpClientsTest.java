@@ -1,7 +1,7 @@
 package org.eclipse.slm.aas.clients.core.http;
 
 import org.eclipse.slm.aas.core.json.AasJson;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.stubbing.Scenario;

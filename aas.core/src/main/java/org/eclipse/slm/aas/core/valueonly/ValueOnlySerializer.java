@@ -1,6 +1,6 @@
 package org.eclipse.slm.aas.core.valueonly;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
+import tools.jackson.core.JacksonException;
 import org.eclipse.digitaltwin.aas4j.v3.model.AnnotatedRelationshipElement;
 import org.eclipse.digitaltwin.aas4j.v3.model.BasicEventElement;
 import org.eclipse.digitaltwin.aas4j.v3.model.Blob;
@@ -276,7 +276,7 @@ final class ValueOnlySerializer {
     static ValueNode reference(Reference reference) {
         try {
             return ValueJson.parse(AasJson.mapper().writeValueAsString(reference));
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("Cannot serialize reference: " + e.getOriginalMessage(), e);
         }
     }

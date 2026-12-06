@@ -78,6 +78,24 @@ The endpoint serves `/resources/shells`, `/resources/submodels` (elements, `$val
 - [Server guide](docs/server/README.md): providers, endpoints, capabilities, async operations, Spring properties, OpenAPI, remote submodels, registry synchronization, forwarded headers and limits.
 - [Migration from `aas.repositories`](docs/server/MIGRATION.md): the old module was removed in 1.1.0; [agent instructions](docs/server/MIGRATION-AGENT.md) for automated migrations.
 
+## Upgrading from 1.x to 2.0
+
+2.0 moves to [AAS4J 3](https://github.com/eclipse-aas4j/aas4j/releases/tag/3.0.0), which is built on Jackson 3.
+The AAS model types (`org.eclipse.digitaltwin.aas4j.v3.model`) and the HTTP behaviour are unchanged; the JSON the SDK
+writes keeps its property order. What changes for code that uses the SDK's Jackson types:
+
+- Jackson 3 instead of Jackson 2: `com.fasterxml.jackson.core` and `.databind` become `tools.jackson.core` and
+  `.databind` (the annotations stay `com.fasterxml.jackson.annotation`). Jackson exceptions are unchecked
+  (`JacksonException` instead of `JsonProcessingException`/`IOException`).
+- `AasJson.mapper()` and `AasJson.create()` return a `tools.jackson.databind.json.JsonMapper`. Jackson 3 mappers are
+  immutable: derive a customised one with `AasJson.mapper().rebuild()...build()` instead of `copy()` and setters.
+  In Spring MVC use `JacksonJsonHttpMessageConverter` instead of `MappingJackson2HttpMessageConverter`.
+- `ValueOnlyJackson.module()` returns a `tools.jackson.databind.JacksonModule`.
+- The BOM manages `feign-jackson3` instead of `feign-jackson`; `AasDecoder` takes a `JsonMapper`.
+- A response body the clients cannot parse surfaces as Feign's `DecodeException` (still a `FeignException`).
+- AAS4J itself comes in version 3.0.1; drop your own AAS4J version pin or raise it to 3.x, so that only one AAS4J
+  version is on the classpath.
+
 ## Build
 
 ```bash

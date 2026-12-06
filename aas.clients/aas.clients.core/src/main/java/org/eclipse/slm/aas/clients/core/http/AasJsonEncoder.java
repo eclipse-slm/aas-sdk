@@ -1,8 +1,8 @@
 package org.eclipse.slm.aas.clients.core.http;
 
 import org.eclipse.slm.aas.core.json.AasJson;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import feign.RequestTemplate;
 import feign.codec.EncodeException;
 import feign.codec.Encoder;
@@ -32,7 +32,7 @@ public class AasJsonEncoder implements Encoder {
     public void encode(Object object, Type bodyType, RequestTemplate template) {
         try {
             template.body(mapper.writeValueAsBytes(object), StandardCharsets.UTF_8);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new EncodeException("Failed to serialize request body: " + e.getMessage(), e);
         }
         if (!template.headers().containsKey("Content-Type")) {

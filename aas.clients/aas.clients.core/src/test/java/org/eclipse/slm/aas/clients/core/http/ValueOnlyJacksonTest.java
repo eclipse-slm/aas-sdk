@@ -3,7 +3,7 @@ package org.eclipse.slm.aas.clients.core.http;
 import org.eclipse.slm.aas.core.json.AasJson;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
-import com.fasterxml.jackson.databind.JsonMappingException;
+import tools.jackson.databind.DatabindException;
 import feign.Request;
 import feign.RequestTemplate;
 import feign.Response;
@@ -78,7 +78,7 @@ class ValueOnlyJacksonTest {
     @Test
     void rejectsDuplicateKeysInsideAValueOnlyField() {
         assertThatThrownBy(() -> AasJson.mapper().readValue("{\"value\":{\"a\":1,\"a\":2}}", Request1.class))
-                .isInstanceOf(JsonMappingException.class)
+                .isInstanceOf(DatabindException.class)
                 .hasRootCauseInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("duplicate key 'a'");
     }
@@ -109,7 +109,7 @@ class ValueOnlyJacksonTest {
     void rejectsAValueOfTheWrongNodeType() {
         assertThatThrownBy(() -> AasJson.mapper().readValue(
                 "{\"object\":[1]}", Nodes.class))
-                .isInstanceOf(JsonMappingException.class)
+                .isInstanceOf(DatabindException.class)
                 .hasMessageContaining("ObjectValue");
     }
 

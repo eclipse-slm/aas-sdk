@@ -1,10 +1,10 @@
 package org.eclipse.slm.aas.clients.core.http;
 
 import org.eclipse.slm.aas.core.json.AasJson;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import feign.Response;
 import feign.codec.Decoder;
-import feign.jackson.JacksonDecoder;
+import feign.jackson3.Jackson3Decoder;
 import org.eclipse.slm.aas.core.attachment.Attachment;
 import org.eclipse.slm.aas.core.valueonly.ValueOnly;
 import org.eclipse.slm.aas.core.valueonly.ValueOnlyJackson;
@@ -37,8 +37,8 @@ public final class AasDecoder implements Decoder {
     private final Decoder raw = new Decoder.Default();
     private final Decoder json;
 
-    public AasDecoder(ObjectMapper mapper) {
-        this.json = new JacksonDecoder(mapper);
+    public AasDecoder(JsonMapper mapper) {
+        this.json = new Jackson3Decoder(mapper);
     }
 
     @Override

@@ -1,6 +1,6 @@
 package org.eclipse.slm.aas.server.core.internal.model;
 
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.node.ObjectNode;
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElement;
 import org.eclipse.slm.aas.server.core.error.BadRequestException;
@@ -116,6 +116,6 @@ public final class Patches {
     }
 
     private static String modelType(ObjectNode node) {
-        return node.path("modelType").asText("");
+        return node.path("modelType").asString("");
     }
 }

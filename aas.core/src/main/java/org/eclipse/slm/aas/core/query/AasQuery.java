@@ -1,8 +1,8 @@
 package org.eclipse.slm.aas.core.query;
 
 import com.fasterxml.jackson.annotation.JsonValue;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import org.eclipse.slm.aas.core.json.AasJson;
 
 import java.util.Objects;
@@ -30,7 +30,7 @@ public final class AasQuery {
     public static AasQuery parse(String json) {
         try {
             return of(AasJson.mapper().readTree(json));
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalArgumentException("Query is not valid JSON: " + e.getOriginalMessage(), e);
         }
     }

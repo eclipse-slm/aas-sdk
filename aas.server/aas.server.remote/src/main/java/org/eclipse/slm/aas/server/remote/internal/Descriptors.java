@@ -1,8 +1,8 @@
 package org.eclipse.slm.aas.server.remote.internal;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 import org.eclipse.digitaltwin.aas4j.v3.model.AssetAdministrationShell;
 import org.eclipse.digitaltwin.aas4j.v3.model.AssetAdministrationShellDescriptor;
 import org.eclipse.digitaltwin.aas4j.v3.model.Endpoint;
@@ -277,11 +277,10 @@ public final class Descriptors {
 
     private static JsonNode prune(JsonNode node) {
         if (node instanceof ObjectNode object) {
-            var names = new ArrayList<String>();
-            object.fieldNames().forEachRemaining(names::add);
+            var names = new ArrayList<>(object.propertyNames());
             for (var name : names) {
                 var child = prune(object.get(name));
-                if (child == null || child.isNull() || (child.isContainerNode() && child.isEmpty())) {
+                if (child == null || child.isNull() || (child.isContainer() && child.isEmpty())) {
                     object.remove(name);
                 } else {
                     object.set(name, child);

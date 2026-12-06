@@ -17,7 +17,7 @@ sdkArtifacts.each { expect(it, bomVersion) }
 def managed = pom.dependencyManagement.dependencies.dependency.collect { it.artifactId.text() }
 assert managed.contains('aas.server.core') : 'the effective POM lists no managed SDK artifacts'
 assert !managed.contains('aas.repositories') : 'aas.repositories is still managed'
-['feign-core', 'feign-jackson', 'feign-slf4j', 'feign-hc5', 'feign-form'].each { expect(it, feignVersion) }
+['feign-core', 'feign-jackson3', 'feign-slf4j', 'feign-hc5', 'feign-form'].each { expect(it, feignVersion) }
 ['aas4j-dataformat-json', 'aas4j-dataformat-xml', 'aas4j-dataformat-aasx'].each { expect(it, aas4jVersion) }
 expect('httpclient5', httpclient5Version)
 return true

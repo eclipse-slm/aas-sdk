@@ -1,8 +1,9 @@
 package org.eclipse.slm.aas.server.core.internal.handler;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.json.JsonMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import org.eclipse.digitaltwin.aas4j.v3.model.MessageType;
 import org.eclipse.digitaltwin.aas4j.v3.model.Operation;
 import org.eclipse.digitaltwin.aas4j.v3.model.OperationRequest;
@@ -34,7 +35,6 @@ import org.eclipse.slm.aas.server.core.provider.RequestContext;
 
 import javax.xml.datatype.DatatypeConfigurationException;
 import javax.xml.datatype.DatatypeFactory;
-import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.GregorianCalendar;
@@ -58,11 +58,9 @@ public final class OperationCalls {
     public record Target(OperationProvider provider, String submodelId, IdShortPath path, Operation operation) {
     }
 
-    private static final JsonMapper VALUE_ONLY_JSON = AasJson.create();
-
-    static {
-        VALUE_ONLY_JSON.setSerializationInclusion(JsonInclude.Include.NON_NULL);
-    }
+    private static final JsonMapper VALUE_ONLY_JSON = AasJson.create().rebuild()
+            .changeDefaultPropertyInclusion(inclusion -> inclusion.withValueInclusion(JsonInclude.Include.NON_NULL))
+            .build();
 
     private final SubmodelResolver resolver;
     private final ValueOnlyMapper valueOnly;
@@ -135,7 +133,7 @@ public final class OperationCalls {
                 values(result.getOutputArguments()), values(result.getInoutputArguments()));
         try {
             return VALUE_ONLY_JSON.writeValueAsBytes(valueOnlyResult);
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("Cannot write the OperationResultValueOnly", e);
         }
     }
@@ -144,7 +142,7 @@ public final class OperationCalls {
     public static byte[] writeStatus(org.eclipse.digitaltwin.aas4j.v3.model.ExecutionState state) {
         try {
             return VALUE_ONLY_JSON.writeValueAsBytes(new BaseOperationResult(List.of(), state(state), null));
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("Cannot write the BaseOperationResult", e);
         }
     }
@@ -232,9 +230,9 @@ public final class OperationCalls {
             return null;
         }
         try {
-            return DatatypeFactory.newInstance().newDuration(node.asText());
+            return DatatypeFactory.newInstance().newDuration(node.asString());
         } catch (IllegalArgumentException | UnsupportedOperationException e) {
-            throw new BadRequestException("clientTimeoutDuration is no xs:duration: '" + node.asText() + "'", e);
+            throw new BadRequestException("clientTimeoutDuration is no xs:duration: '" + node.asString() + "'", e);
         } catch (DatatypeConfigurationException e) {
             throw new IllegalStateException("No XML datatype factory", e);
         }
