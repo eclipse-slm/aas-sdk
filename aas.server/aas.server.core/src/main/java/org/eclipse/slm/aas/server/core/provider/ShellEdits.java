@@ -1,13 +1,12 @@
 package org.eclipse.slm.aas.server.core.provider;
 
-import com.fasterxml.jackson.databind.json.JsonMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 import org.eclipse.digitaltwin.aas4j.v3.model.AssetAdministrationShell;
 import org.eclipse.digitaltwin.aas4j.v3.model.KeyTypes;
 import org.eclipse.digitaltwin.aas4j.v3.model.Reference;
 import org.eclipse.slm.aas.core.json.AasJson;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.util.Optional;
 
 /**
@@ -27,8 +26,8 @@ final class ShellEdits {
         try {
             return MAPPER.readerFor(AssetAdministrationShell.class).readValue(
                     MAPPER.writerFor(AssetAdministrationShell.class).writeValueAsBytes(shell));
-        } catch (IOException e) {
-            throw new UncheckedIOException("Cannot copy the Asset Administration Shell", e);
+        } catch (JacksonException e) {
+            throw new IllegalStateException("Cannot copy the Asset Administration Shell: " + e.getOriginalMessage(), e);
         }
     }
 

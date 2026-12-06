@@ -1,6 +1,6 @@
 package org.eclipse.slm.aas.server.core.handler;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.eclipse.slm.aas.core.id.IdEncoder;
 import org.eclipse.slm.aas.core.json.AasJson;
 import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
@@ -51,7 +51,7 @@ class AasServiceOnlyEndpointTest {
         assertThat(get("/aas").status()).isEqualTo(200);
         assertThat(get("/aas/submodels/" + OTHER).status()).isEqualTo(200);
         assertThat(get("/shells").status()).isEqualTo(404);
-        assertThat(AasJson.mapper().readTree(get("/description").bodyBytes()).get("profiles")).extracting(JsonNode::asText).containsExactly(
+        assertThat(AasJson.mapper().readTree(get("/description").bodyBytes()).get("profiles")).extracting(JsonNode::asString).containsExactly(
                 "https://admin-shell.io/aas/API/3/2/AssetAdministrationShellServiceSpecification/SSP-002",
                 "https://admin-shell.io/aas/API/3/2/SubmodelRepositoryServiceSpecification/SSP-002");
     }
@@ -62,7 +62,7 @@ class AasServiceOnlyEndpointTest {
 
         assertThat(response.status()).isEqualTo(200);
         var shells = AasJson.mapper().readTree(response.bodyBytes()).get("assetAdministrationShells");
-        assertThat(shells).extracting(n -> n.get("id").asText()).containsExactly(ROBOT_ID);
+        assertThat(shells).extracting(n -> n.get("id").asString()).containsExactly(ROBOT_ID);
     }
 
     @Test

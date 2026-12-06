@@ -1,6 +1,6 @@
 package org.eclipse.slm.aas.server.spring;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.eclipse.slm.aas.core.id.IdEncoder;
 import org.eclipse.slm.aas.core.json.AasJson;
 import org.junit.jupiter.api.Test;
@@ -52,38 +52,38 @@ class SubmodelElementTypesHttpTest {
     void blobValueFollowsTheExtent() throws Exception {
         var without = json(element("Image"));
         assertThat(without.has("value")).isFalse();
-        assertThat(without.get("contentType").asText()).isEqualTo("image/png");
+        assertThat(without.get("contentType").asString()).isEqualTo("image/png");
         assertThat(json(element("Image") + "?extent=withoutBlobValue").has("value")).isFalse();
-        assertThat(json(element("Image") + "?extent=withBlobValue").get("value").asText()).isEqualTo("cG5n");
+        assertThat(json(element("Image") + "?extent=withBlobValue").get("value").asString()).isEqualTo("cG5n");
 
         assertThat(json(element("Image/$value")).has("value")).isFalse();
-        assertThat(json(element("Image/$value")).get("contentType").asText()).isEqualTo("image/png");
-        assertThat(json(element("Image/$value?extent=withBlobValue")).get("value").asText()).isEqualTo("cG5n");
+        assertThat(json(element("Image/$value")).get("contentType").asString()).isEqualTo("image/png");
+        assertThat(json(element("Image/$value?extent=withBlobValue")).get("value").asString()).isEqualTo("cG5n");
 
         var submodel = json("/submodels/" + FIXTURE + "?extent=withBlobValue");
         assertThat(submodel.toString()).contains("cG5n").contains("b2s=");
         assertThat(json("/submodels/" + FIXTURE).toString()).doesNotContain("cG5n").doesNotContain("b2s=");
-        assertThat(json("/submodels/" + FIXTURE + "/$value?extent=withBlobValue").get("Image").get("value").asText())
+        assertThat(json("/submodels/" + FIXTURE + "/$value?extent=withBlobValue").get("Image").get("value").asString())
                 .isEqualTo("cG5n");
     }
 
     @Test
     void readsTheStructureOfEveryElementType() throws Exception {
         var operation = json(element("Reset"));
-        assertThat(operation.get("modelType").asText()).isEqualTo("Operation");
-        assertThat(operation.get("inputVariables").get(0).get("value").get("idShort").asText()).isEqualTo("Force");
-        assertThat(operation.get("outputVariables").get(0).get("value").get("idShort").asText()).isEqualTo("Report");
-        assertThat(json(element("Weld")).get("modelType").asText()).isEqualTo("Capability");
-        assertThat(json(element("Link")).get("first").get("keys").get(1).get("value").asText())
+        assertThat(operation.get("modelType").asString()).isEqualTo("Operation");
+        assertThat(operation.get("inputVariables").get(0).get("value").get("idShort").asString()).isEqualTo("Force");
+        assertThat(operation.get("outputVariables").get(0).get("value").get("idShort").asString()).isEqualTo("Report");
+        assertThat(json(element("Weld")).get("modelType").asString()).isEqualTo("Capability");
+        assertThat(json(element("Link")).get("first").get("keys").get(1).get("value").asString())
                 .isEqualTo("Temperature");
         var annotated = json(element("Annotated"));
         assertThat(annotated.get("annotations")).hasSize(2);
         assertThat(json(element("Annotated/$value")).get("annotations")).hasSize(2);
-        assertThat(json(element("Alarm")).get("state").asText()).isEqualTo("on");
+        assertThat(json(element("Alarm")).get("state").asString()).isEqualTo("on");
         assertThat(json(element("Alarm/$value")).get("observed").get("keys")).hasSize(2);
         assertThat(json(element("Device")).get("statements")).hasSize(1);
         assertThat(json(element("Device/$value")).get("statements")).hasSize(1);
-        assertThat(json(element("Rows%5B1%5D.Cell")).get("value").asText())
+        assertThat(json(element("Rows%5B1%5D.Cell")).get("value").asString())
                 .isEqualTo("r1");
         assertThat(json(element("Rows/$value"))).hasSize(2);
         assertThat(json(element("Rows")).get("value")).hasSize(2);
@@ -94,7 +94,7 @@ class SubmodelElementTypesHttpTest {
     void operationsAndCapabilitiesHaveNoValueOnlyRepresentation(String idShort) throws Exception {
         var response = send(element(idShort + "/$value"));
         assertThat(response.statusCode()).isEqualTo(400);
-        assertThat(AasJson.mapper().readTree(response.body()).get("messages").get(0).get("text").asText())
+        assertThat(AasJson.mapper().readTree(response.body()).get("messages").get(0).get("text").asString())
                 .contains("no ValueOnly representation");
     }
 
@@ -103,7 +103,7 @@ class SubmodelElementTypesHttpTest {
     void levelCoreCutsTheChildrenOfEveryContainerType(String idShort, String child) throws Exception {
         var core = json(element(idShort) + "?level=core");
         var deep = json(element(idShort) + "?level=deep");
-        assertThat(core.get("idShort").asText()).isEqualTo(idShort);
+        assertThat(core.get("idShort").asString()).isEqualTo(idShort);
         assertThat(deep.toString()).hasSizeGreaterThanOrEqualTo(core.toString().length());
         var children = switch (idShort) {
             case "Nameplate" -> core.get("value");
@@ -116,7 +116,7 @@ class SubmodelElementTypesHttpTest {
             assertThat(children).isNotEmpty();
             // the direct children are kept, their own children are not
             children.forEach(c -> assertThat(c.has("value") && c.get("value").isArray()
-                    && "SubmodelElementCollection".equals(c.path("modelType").asText())).as(c.toString()).isFalse());
+                    && "SubmodelElementCollection".equals(c.path("modelType").asString())).as(c.toString()).isFalse());
         }
         if ("Nameplate".equals(idShort)) {
             assertThat(core.get("value").toString()).contains(child).doesNotContain("Berlin");
@@ -135,21 +135,21 @@ class SubmodelElementTypesHttpTest {
         var path = json("/submodels/" + FIXTURE + "/$path?level=core");
         var listPath = json("/submodels/" + FIXTURE + "/submodel-elements/$path?level=core").get("result");
         var names = new ArrayList<String>();
-        path.forEach(n -> names.add(n.asText()));
+        path.forEach(n -> names.add(n.asString()));
         assertThat(names).hasSize(17).noneMatch(n -> n.contains("."));
         assertThat(listPath).isEqualTo(path);
     }
 
     @Test
     void readsIdShortsThatTheSpecificationDoesNotAllow() throws Exception {
-        assertThat(json("/submodels/" + LENIENT + "/submodel-elements/3abc").get("value").asText())
+        assertThat(json("/submodels/" + LENIENT + "/submodel-elements/3abc").get("value").asString())
                 .isEqualTo("digit");
-        assertThat(json("/submodels/" + LENIENT + "/submodel-elements/Name%20With%20Space/$value").asText())
+        assertThat(json("/submodels/" + LENIENT + "/submodel-elements/Name%20With%20Space/$value").asString())
                 .isEqualTo("space");
-        assertThat(json("/submodels/" + LENIENT + "/submodel-elements/Group%201.Child%201").get("value").asText())
+        assertThat(json("/submodels/" + LENIENT + "/submodel-elements/Group%201.Child%201").get("value").asString())
                 .isEqualTo("child");
         var paths = new ArrayList<String>();
-        json("/submodels/" + LENIENT + "/$path").forEach(n -> paths.add(n.asText()));
+        json("/submodels/" + LENIENT + "/$path").forEach(n -> paths.add(n.asString()));
         assertThat(paths).containsExactly("3abc", "Name With Space", "Group 1", "Group 1.Child 1");
         assertThat(json("/submodels/" + LENIENT + "/submodel-elements").get("result")).hasSize(3);
         assertThat(send("/submodels/" + LENIENT + "/submodel-elements/a%5B0").statusCode()).isEqualTo(400);

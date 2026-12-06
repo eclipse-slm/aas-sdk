@@ -138,7 +138,7 @@ class ProfileResolverTest {
 
     @Test
     void serviceDescriptionIgnoresUnknownPropertiesAndNullElements() throws Exception {
-        var d = new com.fasterxml.jackson.databind.ObjectMapper()
+        var d = new tools.jackson.databind.ObjectMapper()
                 .readValue("{\"profiles\":[\"a\",null,\"b\"],\"x\":1}", ServiceDescription.class);
         assertThat(d.profiles()).containsExactly("a", "b");
     }

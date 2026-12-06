@@ -1,6 +1,6 @@
 package org.eclipse.slm.aas.server.core.handler;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.eclipse.digitaltwin.aas4j.v3.model.AssetAdministrationShell;
 import org.eclipse.digitaltwin.aas4j.v3.model.Environment;
 import org.eclipse.digitaltwin.aas4j.v3.model.SpecificAssetId;
@@ -56,31 +56,23 @@ class ShellAndConceptDescriptionHandlerTest {
     }
 
     private static JsonNode json(AasResponse response) {
-        try {
-            return AasJson.mapper().readTree(response.bodyBytes());
-        } catch (java.io.IOException e) {
-            throw new AssertionError(e);
-        }
+        return AasJson.mapper().readTree(response.bodyBytes());
     }
 
     private static List<String> ids(JsonNode page) {
         var ids = new java.util.ArrayList<String>();
-        page.get("result").forEach(item -> ids.add(item.get("id").asText()));
+        page.get("result").forEach(item -> ids.add(item.get("id").asString()));
         return ids;
     }
 
     private static List<String> referencedIds(JsonNode references) {
         var ids = new java.util.ArrayList<String>();
-        references.forEach(reference -> ids.add(reference.get("keys").get(0).get("value").asText()));
+        references.forEach(reference -> ids.add(reference.get("keys").get(0).get("value").asString()));
         return ids;
     }
 
     private static String base64(Object model) {
-        try {
-            return IdEncoder.encode(AasJson.mapper().writeValueAsString(model));
-        } catch (java.io.IOException e) {
-            throw new AssertionError(e);
-        }
+        return IdEncoder.encode(AasJson.mapper().writeValueAsString(model));
     }
 
     @Test
@@ -101,13 +93,13 @@ class ShellAndConceptDescriptionHandlerTest {
         assertThat(shell.getSubmodels().get(1).getKeys().getFirst().getValue()).isEqualTo("urn:test:sm:other");
 
         var reference = json(get("/shells/" + ROBOT + "/$reference"));
-        assertThat(reference.get("type").asText()).isEqualTo("ModelReference");
-        assertThat(reference.get("keys").get(0).get("type").asText()).isEqualTo("AssetAdministrationShell");
-        assertThat(reference.get("keys").get(0).get("value").asText()).isEqualTo(ROBOT_ID);
+        assertThat(reference.get("type").asString()).isEqualTo("ModelReference");
+        assertThat(reference.get("keys").get(0).get("type").asString()).isEqualTo("AssetAdministrationShell");
+        assertThat(reference.get("keys").get(0).get("value").asString()).isEqualTo(ROBOT_ID);
 
         var missing = get("/shells/" + IdEncoder.encode("urn:missing"));
         assertThat(missing.status()).isEqualTo(404);
-        assertThat(json(missing).get("messages").get(0).get("text").asText())
+        assertThat(json(missing).get("messages").get(0).get("text").asString())
                 .isEqualTo("Asset Administration Shell 'urn:missing' not found");
     }
 
@@ -126,7 +118,7 @@ class ShellAndConceptDescriptionHandlerTest {
 
         var first = json(get("/shells?limit=1"));
         assertThat(ids(first)).containsExactly("urn:test:aas:camera");
-        var cursor = first.get("paging_metadata").get("cursor").asText();
+        var cursor = first.get("paging_metadata").get("cursor").asString();
         assertThat(ids(json(get("/shells?limit=1&cursor=" + cursor)))).containsExactly(ROBOT_ID);
         // every listed shell carries its merged submodel references
         assertThat(json(get("/shells?idShort=Robot")).get("result").get(0).get("submodels")).hasSize(2);
@@ -146,7 +138,7 @@ class ShellAndConceptDescriptionHandlerTest {
     @Test
     void servesAssetInformationThumbnailAndPagedSubmodelReferences() {
         var info = json(get("/shells/" + ROBOT + "/asset-information"));
-        assertThat(info.get("globalAssetId").asText()).isEqualTo("urn:asset:Robot");
+        assertThat(info.get("globalAssetId").asString()).isEqualTo("urn:asset:Robot");
         assertThat(get("/shells/" + ROBOT + "/asset-information/thumbnail").status()).isEqualTo(404);
         assertThat(get("/shells/" + IdEncoder.encode("urn:test:aas:camera") + "/asset-information/thumbnail")
                 .status()).isEqualTo(501);
@@ -155,7 +147,7 @@ class ShellAndConceptDescriptionHandlerTest {
         assertThat(referencedIds(all.get("result"))).containsExactly("urn:test:sm:nameplate", "urn:test:sm:other");
         var first = json(get("/shells/" + ROBOT + "/submodel-refs?limit=1"));
         assertThat(referencedIds(first.get("result"))).containsExactly("urn:test:sm:nameplate");
-        var cursor = first.get("paging_metadata").get("cursor").asText();
+        var cursor = first.get("paging_metadata").get("cursor").asString();
         var second = json(get("/shells/" + ROBOT + "/submodel-refs?limit=1&cursor=" + cursor));
         assertThat(referencedIds(second.get("result"))).containsExactly("urn:test:sm:other");
         assertThat(second.has("paging_metadata") && second.get("paging_metadata").has("cursor")).isFalse();
@@ -169,7 +161,7 @@ class ShellAndConceptDescriptionHandlerTest {
     void superpathsServeReferencedSubmodelsOnly() {
         var nested = get("/shells/" + ROBOT + "/submodels/" + NAMEPLATE);
         assertThat(nested.status()).isEqualTo(200);
-        assertThat(json(nested).get("idShort").asText()).isEqualTo("Nameplate");
+        assertThat(json(nested).get("idShort").asString()).isEqualTo("Nameplate");
         // contributed through submodelIdsOf
         assertThat(get("/shells/" + ROBOT + "/submodels/" + OTHER + "/$metadata").status()).isEqualTo(200);
         assertThat(get("/shells/" + ROBOT + "/submodels/" + NAMEPLATE + "/submodel-elements/Temperature/$value")
@@ -188,8 +180,8 @@ class ShellAndConceptDescriptionHandlerTest {
 
     @Test
     void theAasServiceFormServesTheConfiguredShell() {
-        assertThat(json(get("/aas")).get("id").asText()).isEqualTo(ROBOT_ID);
-        assertThat(json(get("/aas/$reference")).get("keys").get(0).get("value").asText()).isEqualTo(ROBOT_ID);
+        assertThat(json(get("/aas")).get("id").asString()).isEqualTo(ROBOT_ID);
+        assertThat(json(get("/aas/$reference")).get("keys").get(0).get("value").asString()).isEqualTo(ROBOT_ID);
         assertThat(referencedIds(json(get("/aas/submodel-refs")).get("result")))
                 .containsExactly("urn:test:sm:nameplate", "urn:test:sm:other");
         assertThat(get("/aas/submodels/" + OTHER).status()).isEqualTo(200);
@@ -234,7 +226,7 @@ class ShellAndConceptDescriptionHandlerTest {
 
     @Test
     void servesAndFiltersConceptDescriptions() {
-        assertThat(json(get("/concept-descriptions/" + TEMPERATURE_CD)).get("idShort").asText())
+        assertThat(json(get("/concept-descriptions/" + TEMPERATURE_CD)).get("idShort").asString())
                 .isEqualTo("Temperature");
         assertThat(get("/concept-descriptions/" + IdEncoder.encode("urn:missing")).status()).isEqualTo(404);
         assertThat(ids(json(get("/concept-descriptions")))).containsExactly("urn:test:cd:plain",
@@ -248,7 +240,7 @@ class ShellAndConceptDescriptionHandlerTest {
         assertThat(get("/concept-descriptions?level=core").status()).isEqualTo(400);
         assertThat(get("/concept-descriptions?updatedFrom=2026-01-01T00:00:00Z").status()).isEqualTo(501);
         var first = json(get("/concept-descriptions?limit=1"));
-        var cursor = first.get("paging_metadata").get("cursor").asText();
+        var cursor = first.get("paging_metadata").get("cursor").asString();
         assertThat(ids(json(get("/concept-descriptions?limit=1&cursor=" + cursor))))
                 .containsExactly("urn:test:cd:temperature");
         assertThat(get("/concept-descriptions/$recent-changes").status()).isEqualTo(501);
@@ -258,7 +250,7 @@ class ShellAndConceptDescriptionHandlerTest {
 
     @Test
     void descriptionAnnouncesShellAndServiceProfiles() {
-        assertThat(json(get("/description")).get("profiles")).extracting(JsonNode::asText).containsExactly(
+        assertThat(json(get("/description")).get("profiles")).extracting(JsonNode::asString).containsExactly(
                 "https://admin-shell.io/aas/API/3/2/AssetAdministrationShellRepositoryServiceSpecification/SSP-002",
                 "https://admin-shell.io/aas/API/3/2/AssetAdministrationShellServiceSpecification/SSP-002",
                 "https://admin-shell.io/aas/API/3/2/SubmodelRepositoryServiceSpecification/SSP-002");

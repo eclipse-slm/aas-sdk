@@ -1,6 +1,6 @@
 package org.eclipse.slm.aas.clients.core.http;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import feign.Headers;
 import feign.Param;

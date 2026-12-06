@@ -135,7 +135,7 @@ class MultiProviderShellAndConceptDescriptionPagingTest {
                 + "/concept-descriptions?limit=1&cursor=" + shellCursor)).GET().build(),
                 HttpResponse.BodyHandlers.ofByteArray());
         assertThat(response.statusCode()).isEqualTo(400);
-        assertThat(AasJson.mapper().readTree(response.body()).get("messages").get(0).get("code").asText())
+        assertThat(AasJson.mapper().readTree(response.body()).get("messages").get(0).get("code").asString())
                 .isEqualTo("400");
     }
 }

@@ -26,7 +26,7 @@ The client packages start with `org.eclipse.slm.aas.clients.`; the shared types 
 The repository modules depend on the service modules: `submodel-repository` on `submodel-service`, `shell-repository` on `shell-service`, and `shell-service` on `submodel-service`.
 The other modules depend on `core` only.
 
-Model types are those of [Eclipse AAS4J](https://github.com/eclipse-aas4j/aas4j) 2.0.2 (`org.eclipse.digitaltwin.aas4j.v3.model`).
+Model types are those of [Eclipse AAS4J](https://github.com/eclipse-aas4j/aas4j) 3.0.1 (`org.eclipse.digitaltwin.aas4j.v3.model`).
 There is no dependency on BaSyx client libraries.
 
 ### Packages of the shared types
@@ -89,11 +89,11 @@ Import the BOM `aas.bom` and declare the client modules without versions:
 The BOM manages:
 
 - `aas.core`, the ten client modules, the three server modules (`aas.server.core`, `aas.server.spring`, `aas.server.remote`) and `aas.model`;
-- Feign 13.19 (`feign-core`, `feign-jackson`, `feign-slf4j`, `feign-hc5`, `feign-form`);
+- Feign 13.19 (`feign-core`, `feign-jackson3`, `feign-slf4j`, `feign-hc5`, `feign-form`);
 - Apache HttpClient 5 (`httpclient5` 5.6.5, `httpcore5` and `httpcore5-h2` 5.4.4); the clients need 5.4 or later;
-- AAS4J 2.0.2 (`aas4j-model`, `aas4j-dataformat-core`, `aas4j-dataformat-json`).
+- AAS4J 3.0.1 (`aas4j-model`, `aas4j-dataformat-core`, `aas4j-dataformat-json`).
 
-It does not manage Spring, Jackson or SLF4J; your Spring Boot BOM does.
+It does not manage Spring, Jackson or SLF4J; your Spring Boot BOM does. The SDK uses Jackson 3 (`tools.jackson`), the default of Spring Boot 4.
 The BOM has no parent, so importing it imports nothing else.
 
 **Import order.** When two imported BOMs manage the same artifact, Maven takes the first one.

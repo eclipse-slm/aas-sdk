@@ -1,6 +1,6 @@
 package org.eclipse.slm.aas.server.core.handler;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.eclipse.digitaltwin.aas4j.v3.model.Environment;
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElement;
@@ -42,11 +42,7 @@ class AasEndpointHandlerTest {
     }
 
     private static JsonNode json(AasResponse response) {
-        try {
-            return AasJson.mapper().readTree(response.bodyBytes());
-        } catch (java.io.IOException e) {
-            throw new AssertionError(e);
-        }
+        return AasJson.mapper().readTree(response.bodyBytes());
     }
 
     private static String text(AasResponse response) {
@@ -97,11 +93,11 @@ class AasEndpointHandlerTest {
                 Submodel.class);
         assertThat(full).isEqualTo(TestSubmodels.nameplate());
 
-        assertThat(json(get("/submodels/" + NAMEPLATE)).get("modelType").asText()).isEqualTo("Submodel");
+        assertThat(json(get("/submodels/" + NAMEPLATE)).get("modelType").asString()).isEqualTo("Submodel");
         assertThat(json(get("/submodels/" + NAMEPLATE + "/$metadata")).has("submodelElements")).isFalse();
         var value = json(get("/submodels/" + NAMEPLATE + "/$value"));
         assertThat(value.get("Temperature").decimalValue()).isEqualByComparingTo("21.5");
-        assertThat(value.get("Nameplate").get("Address").get("City").asText()).isEqualTo("Berlin");
+        assertThat(value.get("Nameplate").get("Address").get("City").asString()).isEqualTo("Berlin");
         assertThat(value.has("Reset")).isFalse();
         assertThat(value.get("Image").has("value")).isFalse();
         assertThat(text(get("/submodels/" + NAMEPLATE + "/$reference")))
@@ -118,15 +114,15 @@ class AasEndpointHandlerTest {
     void listsSubmodelsWithFiltersAndPaging() {
         var first = json(get("/submodels?limit=1"));
         assertThat(first.get("result")).hasSize(1);
-        assertThat(first.get("result").get(0).get("modelType").asText()).isEqualTo("Submodel");
-        var cursor = first.get("paging_metadata").get("cursor").asText();
+        assertThat(first.get("result").get(0).get("modelType").asString()).isEqualTo("Submodel");
+        var cursor = first.get("paging_metadata").get("cursor").asString();
         var second = json(get("/submodels?limit=1&cursor=" + cursor));
-        assertThat(second.get("result").get(0).get("id").asText()).isEqualTo("urn:test:sm:other");
+        assertThat(second.get("result").get(0).get("id").asString()).isEqualTo("urn:test:sm:other");
         assertThat(second.get("paging_metadata").has("cursor")).isFalse();
 
         var filtered = json(get("/submodels/$reference?semanticId=" + IdEncoder.encode("urn:test:sem:other")));
         assertThat(filtered.get("result")).hasSize(1);
-        assertThat(filtered.get("result").get(0).get("keys").get(0).get("value").asText())
+        assertThat(filtered.get("result").get(0).get("keys").get(0).get("value").asString())
                 .isEqualTo("urn:test:sm:other");
         assertThat(json(get("/submodels/$metadata?idShort=Nameplate")).get("result").get(0).has("submodelElements"))
                 .isFalse();
@@ -138,19 +134,19 @@ class AasEndpointHandlerTest {
     void listsElementsWithOffsetPagingInAllRepresentations() {
         var base = "/submodels/" + NAMEPLATE + "/submodel-elements";
         var first = json(get(base + "?limit=3"));
-        assertThat(first.get("result")).extracting(n -> n.get("idShort").asText())
+        assertThat(first.get("result")).extracting(n -> n.get("idShort").asString())
                 .containsExactly("Temperature", "Name", "Limits");
-        assertThat(first.get("result").get(0).get("modelType").asText()).isEqualTo("Property");
-        var next = json(get(base + "?limit=3&cursor=" + first.get("paging_metadata").get("cursor").asText()));
-        assertThat(next.get("result")).extracting(n -> n.get("idShort").asText())
+        assertThat(first.get("result").get(0).get("modelType").asString()).isEqualTo("Property");
+        var next = json(get(base + "?limit=3&cursor=" + first.get("paging_metadata").get("cursor").asString()));
+        assertThat(next.get("result")).extracting(n -> n.get("idShort").asString())
                 .containsExactly("Nameplate", "Readings", "Device");
 
         var values = json(get(base + "/$value?limit=2"));
         assertThat(values.get("result").get("Name").isArray()).isTrue();
-        assertThat(values.get("paging_metadata").get("cursor").asText()).isNotBlank();
+        assertThat(values.get("paging_metadata").get("cursor").asString()).isNotBlank();
         assertThat(json(get(base + "/$metadata")).get("result").get(0).has("value")).isFalse();
         assertThat(json(get(base + "/$reference?limit=1")).get("result").get(0).get("keys")).hasSize(2);
-        assertThat(json(get(base + "/$path?limit=4&level=core")).get("result")).extracting(JsonNode::asText)
+        assertThat(json(get(base + "/$path?limit=4&level=core")).get("result")).extracting(JsonNode::asString)
                 .containsExactly("Temperature", "Name", "Limits", "Nameplate");
     }
 
@@ -181,8 +177,8 @@ class AasEndpointHandlerTest {
         assertThat(get("/submodels/" + NAMEPLATE + "/submodel-elements/Reset/$value").status()).isEqualTo(400);
         assertThat(get("/submodels/" + NAMEPLATE + "/other").status()).isEqualTo(404);
         var notFound = json(get("/submodels/" + IdEncoder.encode("urn:missing")));
-        assertThat(notFound.get("messages").get(0).get("text").asText()).isEqualTo("Submodel 'urn:missing' not found");
-        assertThat(notFound.get("messages").get(0).get("code").asText()).isEqualTo("404");
+        assertThat(notFound.get("messages").get(0).get("text").asString()).isEqualTo("Submodel 'urn:missing' not found");
+        assertThat(notFound.get("messages").get(0).get("code").asString()).isEqualTo("404");
     }
 
     @Test
@@ -198,7 +194,7 @@ class AasEndpointHandlerTest {
         assertThat(notAllowed.status()).isEqualTo(405);
         assertThat(notAllowed.header("Allow")).contains("GET, HEAD, POST");
         assertThat(json(handler.handle(AasRequest.of("POST", "/api/t1/submodels"))).get("messages").get(0)
-                .get("text").asText()).isEqualTo("POST /submodels is not implemented by this server");
+                .get("text").asString()).isEqualTo("POST /submodels is not implemented by this server");
     }
 
     @Test
@@ -250,7 +246,7 @@ class AasEndpointHandlerTest {
                 var path = "/submodels" + representation + "?" + parameter + "=2026-01-01T00:00:00Z";
                 var response = get(path);
                 assertThat(response.status()).as(path).isEqualTo(501);
-                assertThat(json(response).get("messages").get(0).get("text").asText()).contains(parameter)
+                assertThat(json(response).get("messages").get(0).get("text").asString()).contains(parameter)
                         .contains("not implemented");
                 for (var older : List.of(ApiVersion.V3_0, ApiVersion.V3_1)) {
                     assertThat(handler(older, provider).handle(AasRequest.of("GET", "/api/t1" + path)).status())
@@ -259,7 +255,7 @@ class AasEndpointHandlerTest {
             }
         }
         assertThat(get("/submodels/$recent-changes").status()).isEqualTo(501);
-        assertThat(json(get("/submodels/$recent-changes")).get("messages").get(0).get("text").asText())
+        assertThat(json(get("/submodels/$recent-changes")).get("messages").get(0).get("text").asString())
                 .isEqualTo("GET /submodels/$recent-changes is not implemented by this server");
         assertThat(handler(ApiVersion.V3_1, provider).handle(AasRequest.of("GET", "/api/t1/submodels/$recent-changes"))
                 .status()).isEqualTo(404);
@@ -278,7 +274,7 @@ class AasEndpointHandlerTest {
 
         assertThat(listPath.toString()).isEqualTo(submodelPath);
         assertThat(json(get("/submodels/" + NAMEPLATE + "/submodel-elements/$path")).get("result"))
-                .extracting(JsonNode::asText).contains("Nameplate.Address.City");
+                .extracting(JsonNode::asString).contains("Nameplate.Address.City");
         var listCore = json(get("/submodels/" + NAMEPLATE + "/submodel-elements?level=core")).get("result");
         var submodelCore = json(get("/submodels/" + NAMEPLATE + "?level=core")).get("submodelElements");
         assertThat(listCore).isEqualTo(submodelCore);
@@ -311,7 +307,7 @@ class AasEndpointHandlerTest {
 
         assertThat(response.status()).isEqualTo(200);
         var ids = new java.util.ArrayList<String>();
-        json(response).get("submodels").forEach(s -> ids.add(s.get("id").asText()));
+        json(response).get("submodels").forEach(s -> ids.add(s.get("id").asString()));
         assertThat(ids).containsExactlyInAnyOrder("urn:test:sm:nameplate", "urn:test:sm:other", "urn:p:1", "urn:p:2",
                 "urn:p:3");
         assertThat(paging.listRequests).hasSize(2);
@@ -369,7 +365,7 @@ class AasEndpointHandlerTest {
         var response = failing.handle(AasRequest.of("GET", "/api/t1/submodels/" + IdEncoder.encode("urn:test:failing:1")));
 
         assertThat(response.status()).isEqualTo(500);
-        assertThat(json(response).get("messages").get(0).get("correlationId").asText()).isEqualTo("corr-42");
+        assertThat(json(response).get("messages").get(0).get("correlationId").asString()).isEqualTo("corr-42");
         assertThat(text(response)).doesNotContain("secret");
     }
 
@@ -380,20 +376,20 @@ class AasEndpointHandlerTest {
 
         var paths = json(lenient.handle(AasRequest.of("GET", base + "/$path")));
         var published = new java.util.ArrayList<String>();
-        paths.forEach(p -> published.add(p.asText()));
+        paths.forEach(p -> published.add(p.asString()));
         // bad.dot, bad[x], a/b and $value cannot be addressed, so they are not published
         assertThat(published).containsExactly("3abc", "Name With Space", "Group 1", "Group 1.Child 1");
         assertThat(json(lenient.handle(AasRequest.of("GET", base + "/submodel-elements/$path"))).get("result"))
-                .extracting(JsonNode::asText).containsExactly("3abc", "Name With Space", "Group 1", "Group 1.Child 1");
+                .extracting(JsonNode::asString).containsExactly("3abc", "Name With Space", "Group 1", "Group 1.Child 1");
         for (var path : published) {
             var response = lenient.handle(AasRequest.of("GET", base + "/submodel-elements/"
                     + path.replace(" ", "%20")));
             assertThat(response.status()).as(path).isEqualTo(200);
         }
         assertThat(json(lenient.handle(AasRequest.of("GET", base + "/submodel-elements/Name%20With%20Space/$value")))
-                .asText()).isEqualTo("space");
+                .asString()).isEqualTo("space");
         assertThat(json(lenient.handle(AasRequest.of("GET", base + "/submodel-elements/3abc"))).get("idShort")
-                .asText()).isEqualTo("3abc");
+                .asString()).isEqualTo("3abc");
         assertThat(lenient.handle(AasRequest.of("GET", base + "/submodel-elements/Group%201..x")).status())
                 .isEqualTo(400);
         assertThat(lenient.handle(AasRequest.of("GET", base + "/submodel-elements/A%5B0")).status()).isEqualTo(400);
@@ -434,7 +430,7 @@ class AasEndpointHandlerTest {
                     .handle(AasRequest.of("GET", "/api/t1/submodels/" + IdEncoder.encode("urn:test:failing:1")));
 
             assertThat(response.status()).isEqualTo(failure.status());
-            assertThat(json(response).get("messages").get(0).get("text").asText()).isEqualTo(failure.getMessage());
+            assertThat(json(response).get("messages").get(0).get("text").asString()).isEqualTo(failure.getMessage());
         }
     }
 

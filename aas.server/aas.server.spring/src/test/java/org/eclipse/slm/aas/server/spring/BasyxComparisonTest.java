@@ -1,8 +1,8 @@
 package org.eclipse.slm.aas.server.spring;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.JsonNodeFactory;
 import org.eclipse.slm.aas.clients.conceptdescriptionrepository.ConceptDescriptionRepositoryClient;
 import org.eclipse.slm.aas.clients.shellrepository.AasRepositoryClient;
 import org.eclipse.slm.aas.clients.submodelrepository.SubmodelRepositoryClient;
@@ -103,11 +103,7 @@ class BasyxComparisonTest {
     }
 
     private static String base64Json(Object model) {
-        try {
-            return IdEncoder.encode(AasJson.mapper().writeValueAsString(model));
-        } catch (java.io.IOException e) {
-            throw new AssertionError(e);
-        }
+        return IdEncoder.encode(AasJson.mapper().writeValueAsString(model));
     }
 
     private int status(String baseUrl, String path) throws Exception {
@@ -212,10 +208,10 @@ class BasyxComparisonTest {
     /** How the top-level {@code result} of a list is ordered before comparing, or {@code null} to keep the order. */
     private static Comparator<JsonNode> resultOrder(String path) {
         if (path.endsWith("/submodel-elements")) {
-            return Comparator.comparing(item -> item.get("idShort").asText());
+            return Comparator.comparing(item -> item.get("idShort").asString());
         }
         if (path.equals("/shells")) {
-            return Comparator.comparing(item -> item.get("id").asText());
+            return Comparator.comparing(item -> item.get("id").asString());
         }
         return null;
     }
@@ -229,8 +225,8 @@ class BasyxComparisonTest {
                 if (entry.getKey().equals("specificAssetIds") && value.isArray() && value.isEmpty()) {
                     return;
                 }
-                if (entry.getKey().equals("cursor") && value.isTextual()) {
-                    copy.set("cursor", JsonNodeFactory.instance.textNode("<cursor>"));
+                if (entry.getKey().equals("cursor") && value.isString()) {
+                    copy.set("cursor", JsonNodeFactory.instance.stringNode("<cursor>"));
                     return;
                 }
                 var order = entry.getKey().equals("result") ? sortResult : null;
@@ -249,7 +245,7 @@ class BasyxComparisonTest {
             return array;
         }
         if (valueOnly && node.isValueNode() && !node.isNull()) {
-            return JsonNodeFactory.instance.textNode(node.asText());
+            return JsonNodeFactory.instance.stringNode(node.asString());
         }
         return node;
     }

@@ -1,6 +1,6 @@
 package org.eclipse.slm.aas.server.spring;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.eclipse.slm.aas.clients.core.profile.DetectionFallback;
 import org.eclipse.slm.aas.clients.shellservice.AasServiceClient;
 import org.eclipse.slm.aas.core.json.AasJson;
@@ -56,7 +56,7 @@ class AasServiceOnlyEndpointHttpTest {
     void descriptionAnnouncesTheAasServiceAndTheSubmodelRepositoryOnly() throws Exception {
         JsonNode description = AasJson.mapper().readTree(get("/resources/A/description").body());
 
-        assertThat(description.get("profiles")).extracting(JsonNode::asText).containsExactly(
+        assertThat(description.get("profiles")).extracting(JsonNode::asString).containsExactly(
                 "https://admin-shell.io/aas/API/3/2/AssetAdministrationShellServiceSpecification/SSP-002",
                 "https://admin-shell.io/aas/API/3/2/SubmodelRepositoryServiceSpecification/SSP-002");
     }
@@ -64,7 +64,7 @@ class AasServiceOnlyEndpointHttpTest {
     @Test
     void serializationDoesNotExposeTheShellOfAnotherResource() throws Exception {
         var all = AasJson.mapper().readTree(get("/resources/A/serialization").body());
-        assertThat(all.get("assetAdministrationShells")).extracting(n -> n.get("id").asText())
+        assertThat(all.get("assetAdministrationShells")).extracting(n -> n.get("id").asString())
                 .containsExactly("Resource_A");
 
         var other = org.eclipse.slm.aas.core.id.IdEncoder.encode("Resource_B");

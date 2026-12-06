@@ -1,6 +1,6 @@
 package org.eclipse.slm.aas.core.valueonly;
 
-import com.fasterxml.jackson.databind.Module;
+import tools.jackson.databind.JacksonModule;
 
 /**
  * Jackson support for {@link ValueOnly} and {@link ValueNode} fields in DTOs; registered in
@@ -14,7 +14,7 @@ public final class ValueOnlyJackson {
     }
 
     /** A new Jackson module that (de)serializes {@link ValueOnly} and every {@link ValueNode} type exactly. */
-    public static Module module() {
+    public static JacksonModule module() {
         return new ValueOnlyJsonModule();
     }
 }

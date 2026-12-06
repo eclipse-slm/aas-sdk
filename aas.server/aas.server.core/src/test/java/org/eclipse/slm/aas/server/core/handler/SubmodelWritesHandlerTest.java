@@ -1,6 +1,6 @@
 package org.eclipse.slm.aas.server.core.handler;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.eclipse.digitaltwin.aas4j.v3.model.DataTypeDefXsd;
 import org.eclipse.digitaltwin.aas4j.v3.model.Property;
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
@@ -84,7 +84,7 @@ class SubmodelWritesHandlerTest {
         assertThat(created.status()).isEqualTo(201);
         assertThat(created.header("Location")).contains("http://h/api/t1/submodels/"
                 + IdEncoder.encode("urn:test:sm:new"));
-        assertThat(body(created).get("idShort").asText()).isEqualTo("New");
+        assertThat(body(created).get("idShort").asString()).isEqualTo("New");
         assertThat(writable.store).containsKey("urn:test:sm:new");
 
         assertThat(send("POST", "/submodels", json(TestSubmodels.nameplate(), Submodel.class)).status())

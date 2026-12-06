@@ -1,6 +1,6 @@
 package org.eclipse.slm.aas.server.spring;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.eclipse.slm.aas.core.id.IdEncoder;
 import org.eclipse.slm.aas.core.json.AasJson;
 import org.eclipse.slm.aas.core.version.ApiVersion;
@@ -50,12 +50,12 @@ class HttpBehaviourTest {
     void errorsAreSpecificationResults() throws Exception {
         var notFound = send("GET", "/v32/submodels/" + IdEncoder.encode("urn:missing"));
         assertThat(notFound.statusCode()).isEqualTo(404);
-        assertThat(firstMessage(notFound).get("text").asText()).isEqualTo("Submodel 'urn:missing' not found");
+        assertThat(firstMessage(notFound).get("text").asString()).isEqualTo("Submodel 'urn:missing' not found");
 
         assertThat(send("GET", "/v32/submodels/" + FIXTURE + "/unknown").statusCode()).isEqualTo(404);
         var badLimit = send("GET", "/v32/submodels?limit=0");
         assertThat(badLimit.statusCode()).isEqualTo(400);
-        assertThat(firstMessage(badLimit).get("code").asText()).isEqualTo("400");
+        assertThat(firstMessage(badLimit).get("code").asString()).isEqualTo("400");
         assertThat(send("GET", "/v32/submodels/" + FIXTURE + "/$metadata?level=core").statusCode()).isEqualTo(400);
     }
 
@@ -63,7 +63,7 @@ class HttpBehaviourTest {
     void writesAndLaterFeaturesAre501AndUnknownMethods405() throws Exception {
         var post = send("POST", "/v32/submodels");
         assertThat(post.statusCode()).isEqualTo(501);
-        assertThat(firstMessage(post).get("text").asText()).isEqualTo("POST /submodels is not implemented by this server");
+        assertThat(firstMessage(post).get("text").asString()).isEqualTo("POST /submodels is not implemented by this server");
         assertThat(send("GET", "/v32/submodels/" + FIXTURE + "/submodel-elements/Manual/attachment").statusCode())
                 .isEqualTo(501);
         var delete = send("DELETE", "/v32/submodels");

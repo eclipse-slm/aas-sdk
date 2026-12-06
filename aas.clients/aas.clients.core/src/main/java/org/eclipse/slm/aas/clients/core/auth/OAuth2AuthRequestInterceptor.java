@@ -1,7 +1,8 @@
 package org.eclipse.slm.aas.clients.core.auth;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -83,9 +84,9 @@ public class OAuth2AuthRequestInterceptor extends AuthRequestInterceptor {
                 if (stream != null) {
                     try {
                         json = mapper.readTree(stream);
-                    } catch (IOException e) {
+                    } catch (JacksonException e) {
                         if (ok) {
-                            throw e;
+                            throw new IOException("Token response is not valid JSON: " + e.getOriginalMessage(), e);
                         }
                     }
                 }
@@ -96,7 +97,7 @@ public class OAuth2AuthRequestInterceptor extends AuthRequestInterceptor {
             if (json == null || !json.hasNonNull("access_token")) {
                 throw new IOException("Token response contains no access_token: " + json);
             }
-            accessToken = json.get("access_token").asText();
+            accessToken = json.get("access_token").asString();
             var expiresInMillis = (json.has("expires_in") ? json.get("expires_in").asLong() : 3600L) * 1000L;
             var margin = Math.min(MAX_REFRESH_MARGIN_MILLIS, expiresInMillis / 2);
             expiresAt = System.currentTimeMillis() + expiresInMillis - margin;

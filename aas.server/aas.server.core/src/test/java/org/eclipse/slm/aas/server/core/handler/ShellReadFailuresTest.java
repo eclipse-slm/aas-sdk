@@ -1,6 +1,6 @@
 package org.eclipse.slm.aas.server.core.handler;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.eclipse.digitaltwin.aas4j.v3.model.AssetAdministrationShell;
 import org.eclipse.digitaltwin.aas4j.v3.model.Environment;
 import org.eclipse.slm.aas.core.id.IdEncoder;
@@ -127,7 +127,7 @@ class ShellReadFailuresTest {
 
         var reference = json(get(handler, "/shells/" + IdEncoder.encode("urn:alias:7") + "/$reference"));
 
-        assertThat(reference.get("keys").get(0).get("value").asText()).isEqualTo("urn:canonical:7");
+        assertThat(reference.get("keys").get(0).get("value").asString()).isEqualTo("urn:canonical:7");
     }
 
     @Test

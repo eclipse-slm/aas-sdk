@@ -1,6 +1,6 @@
 package org.eclipse.slm.aas.server.core.handler;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.eclipse.digitaltwin.aas4j.v3.model.ExecutionState;
 import org.eclipse.digitaltwin.aas4j.v3.model.Operation;
 import org.eclipse.digitaltwin.aas4j.v3.model.OperationRequest;
@@ -95,15 +95,15 @@ class OperationHandlerTest {
         var handler = handler();
         var full = post(handler, OPERATIONS + "Add/invoke", fullRequest(2, 3));
         assertThat(full.status()).isEqualTo(200);
-        assertThat(json(full).get("executionState").asText()).isEqualTo("Completed");
-        assertThat(json(full).get("outputArguments").get(0).get("value").get("value").asText()).isEqualTo("5");
+        assertThat(json(full).get("executionState").asString()).isEqualTo("Completed");
+        assertThat(json(full).get("outputArguments").get(0).get("value").get("value").asString()).isEqualTo("5");
         assertThat(lastRequest.get().getClientTimeoutDuration().getSeconds()).isEqualTo(10);
 
         var value = post(handler, OPERATIONS + "Calc.Add/invoke/$value",
                 "{\"inputArguments\":{\"a\":4,\"b\":5},\"clientTimeoutDuration\":\"PT1M\"}");
         assertThat(value.status()).isEqualTo(200);
         var body = json(value);
-        assertThat(body.get("executionState").asText()).isEqualTo("Completed");
+        assertThat(body.get("executionState").asString()).isEqualTo("Completed");
         assertThat(body.get("success").asBoolean()).isTrue();
         assertThat(body.get("outputArguments").get("sum").asInt()).isEqualTo(9);
         assertThat(body.has("inoutputArguments")).isFalse();

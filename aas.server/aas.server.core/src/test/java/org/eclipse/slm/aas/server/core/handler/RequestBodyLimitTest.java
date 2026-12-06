@@ -1,6 +1,6 @@
 package org.eclipse.slm.aas.server.core.handler;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
 import org.eclipse.slm.aas.core.id.IdEncoder;
 import org.eclipse.slm.aas.core.json.AasJson;
@@ -53,8 +53,8 @@ class RequestBodyLimitTest {
     private static void assertPayloadTooLarge(AasResponse response) throws Exception {
         assertThat(response.status()).isEqualTo(413);
         JsonNode message = AasJson.mapper().readTree(response.bodyBytes()).get("messages").get(0);
-        assertThat(message.get("code").asText()).isEqualTo("413");
-        assertThat(message.get("text").asText()).contains("exceeds");
+        assertThat(message.get("code").asString()).isEqualTo("413");
+        assertThat(message.get("text").asString()).contains("exceeds");
     }
 
     @Test

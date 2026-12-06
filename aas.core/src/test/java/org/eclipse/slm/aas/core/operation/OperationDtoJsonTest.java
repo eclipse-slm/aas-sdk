@@ -34,9 +34,9 @@ class OperationDtoJsonTest {
 
         var json = AasJson.mapper().readTree(AasJson.mapper().writeValueAsString(request));
 
-        assertThat(json.get("clientTimeoutDuration").asText()).isEqualTo("PT10S");
-        assertThat(json.at("/inputArguments/0/value/modelType").asText()).isEqualTo("Property");
-        assertThat(json.at("/inputArguments/0/value/idShort").asText()).isEqualTo("a");
+        assertThat(json.get("clientTimeoutDuration").asString()).isEqualTo("PT10S");
+        assertThat(json.at("/inputArguments/0/value/modelType").asString()).isEqualTo("Property");
+        assertThat(json.at("/inputArguments/0/value/idShort").asString()).isEqualTo("a");
         assertThat(AasJson.mapper().writeValueAsString(new DefaultOperationRequest.Builder().build())).isEqualTo("{}");
         assertThat(AasJson.mapper().readValue("{\"clientTimeoutDuration\":\"PT1M\"}", OperationRequest.class)
                 .getClientTimeoutDuration().toString()).isEqualTo("PT1M");

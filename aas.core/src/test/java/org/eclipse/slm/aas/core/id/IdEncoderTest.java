@@ -83,10 +83,10 @@ class IdEncoderTest {
 
         assertThat(encoded).doesNotContain("=", "+", "/");
         var json = AasJson.mapper().readTree(Base64.getUrlDecoder().decode(encoded));
-        assertThat(json.get("name").asText()).isEqualTo("serial");
-        assertThat(json.get("value").asText()).isEqualTo("sn-1");
-        assertThat(json.at("/externalSubjectId/type").asText()).isEqualTo("ExternalReference");
-        assertThat(json.at("/externalSubjectId/keys/0/value").asText()).isEqualTo("urn:ext");
+        assertThat(json.get("name").asString()).isEqualTo("serial");
+        assertThat(json.get("value").asString()).isEqualTo("sn-1");
+        assertThat(json.at("/externalSubjectId/type").asString()).isEqualTo("ExternalReference");
+        assertThat(json.at("/externalSubjectId/keys/0/value").asString()).isEqualTo("urn:ext");
     }
 
     @Test
@@ -111,9 +111,9 @@ class IdEncoderTest {
 
         assertThat(encoded).doesNotContain("=", "+", "/");
         var json = AasJson.mapper().readTree(Base64.getUrlDecoder().decode(encoded));
-        assertThat(json.get("type").asText()).isEqualTo("ExternalReference");
-        assertThat(json.at("/keys/0/type").asText()).isEqualTo("GlobalReference");
-        assertThat(json.at("/keys/0/value").asText()).isEqualTo("0173-1#02-AAA123#001");
+        assertThat(json.get("type").asString()).isEqualTo("ExternalReference");
+        assertThat(json.at("/keys/0/type").asString()).isEqualTo("GlobalReference");
+        assertThat(json.at("/keys/0/value").asString()).isEqualTo("0173-1#02-AAA123#001");
     }
 
     @Test

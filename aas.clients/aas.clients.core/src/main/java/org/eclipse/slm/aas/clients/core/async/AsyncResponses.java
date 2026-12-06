@@ -7,11 +7,10 @@ import org.eclipse.slm.aas.core.async.BaseOperationResult;
 import org.eclipse.slm.aas.core.async.ExecutionState;
 import org.eclipse.slm.aas.core.error.Message;
 import feign.Response;
+import tools.jackson.core.JacksonException;
 import org.eclipse.slm.aas.clients.core.error.AasErrorDecoder;
 import org.eclipse.slm.aas.core.json.AasJson;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.Optional;
@@ -153,8 +152,8 @@ public final class AsyncResponses {
         }
         try {
             return AasJson.mapper().readValue(body, type);
-        } catch (IOException e) {
-            throw new UncheckedIOException("Cannot parse " + type.getSimpleName() + ": " + body, e);
+        } catch (JacksonException e) {
+            throw new IllegalStateException("Cannot parse " + type.getSimpleName() + ": " + body, e);
         }
     }
 }

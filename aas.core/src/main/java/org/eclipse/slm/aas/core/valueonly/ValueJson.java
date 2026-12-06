@@ -1,14 +1,14 @@
 package org.eclipse.slm.aas.core.valueonly;
 
-import com.fasterxml.jackson.core.JsonFactory;
-import com.fasterxml.jackson.core.JsonGenerator;
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.JsonToken;
+import tools.jackson.core.json.JsonFactory;
+import tools.jackson.core.JsonGenerator;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.JsonToken;
+import tools.jackson.core.ObjectReadContext;
+import tools.jackson.core.ObjectWriteContext;
 
-import java.io.IOException;
 import java.io.StringWriter;
-import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -44,7 +44,7 @@ final class ValueJson {
         if (json == null) {
             throw new IllegalArgumentException("Invalid ValueOnly JSON: null");
         }
-        try (var parser = FACTORY.createParser(json)) {
+        try (var parser = FACTORY.createParser(ObjectReadContext.empty(), json)) {
             var first = parser.nextToken();
             if (first == null) {
                 throw new IllegalArgumentException("Invalid ValueOnly JSON: empty document");
@@ -54,10 +54,8 @@ final class ValueJson {
                 throw new IllegalArgumentException("Invalid ValueOnly JSON: trailing content after the root value");
             }
             return node;
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalArgumentException("Invalid ValueOnly JSON: " + e.getOriginalMessage(), e);
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
         }
     }
 
@@ -68,7 +66,7 @@ final class ValueJson {
      *
      * @throws IllegalArgumentException for duplicate keys or numbers out of range
      */
-    static ValueNode read(JsonParser parser, JsonToken token) throws IOException {
+    static ValueNode read(JsonParser parser, JsonToken token) {
         return switch (token) {
             case START_OBJECT -> {
                 var members = new LinkedHashMap<String, ValueNode>();
@@ -88,7 +86,7 @@ final class ValueJson {
                 }
                 yield new ValueNode.ListValue(items);
             }
-            case VALUE_STRING -> new ValueNode.TextValue(parser.getText());
+            case VALUE_STRING -> new ValueNode.TextValue(parser.getString());
             case VALUE_NUMBER_INT -> new ValueNode.NumberValue(new BigDecimal(parser.getBigIntegerValue()));
             case VALUE_NUMBER_FLOAT -> {
                 var number = parser.getDecimalValue();
@@ -106,9 +104,9 @@ final class ValueJson {
 
     static String write(ValueNode node) {
         var out = new StringWriter();
-        try (var generator = FACTORY.createGenerator(out)) {
+        try (var generator = FACTORY.createGenerator(ObjectWriteContext.empty(), out)) {
             write(generator, node);
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("Cannot write ValueOnly JSON: " + e.getMessage(), e);
         }
         return out.toString();
@@ -157,12 +155,12 @@ final class ValueJson {
     }
 
     /** Writes {@code node} with {@code generator}; also used by the Jackson module. */
-    static void write(JsonGenerator generator, ValueNode node) throws IOException {
+    static void write(JsonGenerator generator, ValueNode node) {
         switch (node) {
             case ValueNode.ObjectValue object -> {
                 generator.writeStartObject();
                 for (var member : object.members().entrySet()) {
-                    generator.writeFieldName(member.getKey());
+                    generator.writeName(member.getKey());
                     write(generator, member.getValue());
                 }
                 generator.writeEndObject();

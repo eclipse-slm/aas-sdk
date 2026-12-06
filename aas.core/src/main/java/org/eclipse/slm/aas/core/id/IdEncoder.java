@@ -1,6 +1,6 @@
 package org.eclipse.slm.aas.core.id;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
+import tools.jackson.core.JacksonException;
 import org.eclipse.digitaltwin.aas4j.v3.model.Reference;
 import org.eclipse.digitaltwin.aas4j.v3.model.SpecificAssetId;
 import org.eclipse.slm.aas.core.json.AasJson;
@@ -87,7 +87,7 @@ public final class IdEncoder {
         byte[] json;
         try {
             json = AasJson.mapper().writeValueAsBytes(specificAssetId);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalArgumentException("Cannot serialize specific asset id: " + e.getOriginalMessage(), e);
         }
         return Base64.getUrlEncoder().withoutPadding().encodeToString(json);
@@ -113,7 +113,7 @@ public final class IdEncoder {
         byte[] json;
         try {
             json = AasJson.mapper().writeValueAsBytes(reference);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalArgumentException("Cannot serialize reference: " + e.getOriginalMessage(), e);
         }
         return Base64.getUrlEncoder().withoutPadding().encodeToString(json);

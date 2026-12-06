@@ -1,15 +1,13 @@
 package org.eclipse.slm.aas.core.valueonly;
 
-import com.fasterxml.jackson.core.JsonGenerator;
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.databind.DeserializationContext;
-import com.fasterxml.jackson.databind.JsonMappingException;
-import com.fasterxml.jackson.databind.SerializerProvider;
-import com.fasterxml.jackson.databind.deser.std.StdDeserializer;
-import com.fasterxml.jackson.databind.module.SimpleModule;
-import com.fasterxml.jackson.databind.ser.std.StdSerializer;
-
-import java.io.IOException;
+import tools.jackson.core.JsonGenerator;
+import tools.jackson.core.JsonParser;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.DatabindException;
+import tools.jackson.databind.SerializationContext;
+import tools.jackson.databind.deser.std.StdDeserializer;
+import tools.jackson.databind.module.SimpleModule;
+import tools.jackson.databind.ser.std.StdSerializer;
 
 /**
  * Jackson module for {@link ValueOnly} and {@link ValueNode} (and each {@code ValueNode} subtype) as fields of
@@ -40,11 +38,11 @@ final class ValueOnlyJsonModule extends SimpleModule {
         addDeserializer(type, new NodeDeserializer<>(type));
     }
 
-    private static ValueNode read(JsonParser parser) throws IOException {
+    private static ValueNode read(JsonParser parser) {
         try {
             return ValueJson.read(parser, parser.currentToken());
         } catch (IllegalArgumentException e) {
-            throw JsonMappingException.from(parser, e.getMessage(), e);
+            throw DatabindException.from(parser, e.getMessage(), e);
         }
     }
 
@@ -54,8 +52,7 @@ final class ValueOnlyJsonModule extends SimpleModule {
         }
 
         @Override
-        public void serialize(ValueOnly value, JsonGenerator generator, SerializerProvider provider)
-                throws IOException {
+        public void serialize(ValueOnly value, JsonGenerator generator, SerializationContext provider) {
             ValueJson.write(generator, value.root());
         }
     }
@@ -66,8 +63,7 @@ final class ValueOnlyJsonModule extends SimpleModule {
         }
 
         @Override
-        public void serialize(ValueNode value, JsonGenerator generator, SerializerProvider provider)
-                throws IOException {
+        public void serialize(ValueNode value, JsonGenerator generator, SerializationContext provider) {
             ValueJson.write(generator, value);
         }
     }
@@ -78,7 +74,7 @@ final class ValueOnlyJsonModule extends SimpleModule {
         }
 
         @Override
-        public ValueOnly deserialize(JsonParser parser, DeserializationContext context) throws IOException {
+        public ValueOnly deserialize(JsonParser parser, DeserializationContext context) {
             return ValueOnly.of(read(parser));
         }
 
@@ -102,7 +98,7 @@ final class ValueOnlyJsonModule extends SimpleModule {
         }
 
         @Override
-        public T deserialize(JsonParser parser, DeserializationContext context) throws IOException {
+        public T deserialize(JsonParser parser, DeserializationContext context) {
             var node = read(parser);
             if (!type.isInstance(node)) {
                 return context.reportInputMismatch(this, "Expected a %s, got %s", type.getSimpleName(),

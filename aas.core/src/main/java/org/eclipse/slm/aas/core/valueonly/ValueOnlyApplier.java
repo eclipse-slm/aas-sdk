@@ -1,6 +1,6 @@
 package org.eclipse.slm.aas.core.valueonly;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
+import tools.jackson.core.JacksonException;
 import org.eclipse.digitaltwin.aas4j.v3.model.AnnotatedRelationshipElement;
 import org.eclipse.digitaltwin.aas4j.v3.model.BasicEventElement;
 import org.eclipse.digitaltwin.aas4j.v3.model.Blob;
@@ -311,7 +311,7 @@ final class ValueOnlyApplier {
             }
             try {
                 return AasJson.mapper().readValue(object.toJson(), SpecificAssetId.class);
-            } catch (JsonProcessingException e) {
+            } catch (JacksonException e) {
                 throw new ValueOnlyMappingException(path.toString(),
                         "invalid specific asset id " + object.toJson(), e);
             }
@@ -388,7 +388,7 @@ final class ValueOnlyApplier {
         }
         try {
             return AasJson.mapper().readValue(object.toJson(), Reference.class);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new ValueOnlyMappingException(path.toString(), what + " is not a valid Reference: "
                     + e.getOriginalMessage(), e);
         }
