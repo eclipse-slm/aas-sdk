@@ -24,38 +24,21 @@ Sources, if the files are not in your working tree:
 
 ## Prerequisite: the SDK artifacts
 
-The new modules are version `1.1.0-SNAPSHOT`. There is no release on Maven Central yet.
-The snapshots are published to the Maven Central snapshot repository by the SDK's CI on every push to `main`.
+The new modules are released as version `1.1.0` on Maven Central; no additional repository is needed.
 
-The project must declare that repository.
-Without it, Maven does not resolve the BOM.
-If the project does not declare it yet, add it to the root POM; if the user prefers, add it to `~/.m2/settings.xml` instead:
+Check that `mvn dependency:get -Dartifact=org.eclipse.slm:aas.bom:1.1.0:pom` succeeds.
 
-```xml
-<repositories>
-    <repository>
-        <id>central-snapshots</id>
-        <url>https://central.sonatype.com/repository/maven-snapshots/</url>
-        <releases><enabled>false</enabled></releases>
-        <snapshots><enabled>true</enabled></snapshots>
-    </repository>
-</repositories>
-```
-
-Check that `mvn -U dependency:get -Dartifact=org.eclipse.slm:aas.bom:1.1.0-SNAPSHOT:pom` succeeds.
-`-U` matters: Maven otherwise keeps a cached snapshot for up to a day.
-
-If the repository cannot be reached, for example from a network without internet access, ask the user whether to build the SDK locally instead:
+If Maven Central cannot be reached, for example from a network without internet access, ask the user whether to build the SDK locally instead:
 
 ```bash
-git clone https://github.com/eclipse-slm/aas-sdk.git   # or use an existing checkout
+git clone --branch 1.1.0 https://github.com/eclipse-slm/aas-sdk.git
 cd aas-sdk && mvn -q install -DskipTests -Dgpg.skip=true
 ```
 
 **Stale old module in the snapshot repository.**
-The removed module `org.eclipse.slm:aas.clients` still exists there as `1.1.0-SNAPSHOT`.
+The removed module `org.eclipse.slm:aas.clients` still exists in the Maven Central snapshot repository as `1.1.0-SNAPSHOT`.
 That artifact is an old build of the module.
-Changing `<version>` of an `aas.clients` dependency from `1.0.0-SNAPSHOT` to `1.1.0-SNAPSHOT` therefore resolves without error, but it brings the old classes back.
+If a project declares that repository, changing `<version>` of an `aas.clients` dependency from `1.0.0-SNAPSHOT` to `1.1.0-SNAPSHOT` therefore resolves without error, but it brings the old classes back.
 At runtime they clash with the new modules, which use the same class names.
 Never depend on `org.eclipse.slm:aas.clients` in any version.
 The checks in steps 2 and 5 must show that it is gone.
@@ -106,7 +89,7 @@ If the inventory is large, show the user the plan (modules and order) before you
 For every module from step 1:
 
 1. Remove the `aas.clients` dependency, including through intermediate modules. Do not just raise its version: `aas.clients:1.1.0-SNAPSHOT` is a stale artifact of the old module (see Prerequisite). `mvn dependency:tree -Dincludes=org.eclipse.slm:aas.clients` must print nothing at the end.
-2. Import `org.eclipse.slm:aas.bom:1.1.0-SNAPSHOT` (type `pom`, scope `import`) in `<dependencyManagement>`, **before** `spring-cloud-dependencies`. Otherwise Feign 13.17 from Spring Cloud wins over 13.19. Replace an existing import of `aas.clients.bom` by it.
+2. Import `org.eclipse.slm:aas.bom:1.1.0` (type `pom`, scope `import`) in `<dependencyManagement>`, **before** `spring-cloud-dependencies`. Otherwise Feign 13.17 from Spring Cloud wins over 13.19. Replace an existing import of `aas.clients.bom` by it.
 3. Add the needed `aas.clients.*` modules without versions.
 4. Declare the dependencies that used to come transitively and are used directly (MIGRATION §2). Typical ones:
    - `aas.repositories`: removed in 1.1.0; migrate its users with [the server agent instructions](../server/MIGRATION-AGENT.md), in a separate step after the clients;
@@ -198,4 +181,4 @@ After each client compiles, run `mvn -q -pl <module> -am compile` and commit, fo
 - Code relies on swallowed errors in a way that changes user-visible behaviour, for example a UI that showed an empty list when a server was down.
 - Code used BaSyx client-library types such as `ConnectedSubmodelRepository` or `SubmodelValueOnly`, or the removed sanitizer, beyond what MIGRATION.md maps.
 - Host names in deployment files outside the repository would need renaming.
-- `aas.bom:1.1.0-SNAPSHOT` cannot be resolved even with the snapshot repository declared.
+- `aas.bom:1.1.0` cannot be resolved from Maven Central.

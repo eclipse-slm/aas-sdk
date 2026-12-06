@@ -33,9 +33,8 @@ Sources, if the files are not in your working tree:
 
 ## Prerequisite: the SDK artifacts
 
-As for the clients: the modules are `1.1.0-SNAPSHOT` in the Maven Central snapshot repository
-(`https://central.sonatype.com/repository/maven-snapshots/`), see the client instructions, "Prerequisite".
-Check that `mvn -U dependency:get -Dartifact=org.eclipse.slm:aas.server.spring:1.1.0-SNAPSHOT` succeeds.
+As for the clients: the modules are released as `1.1.0` on Maven Central, see the client instructions, "Prerequisite".
+Check that `mvn dependency:get -Dartifact=org.eclipse.slm:aas.server.spring:1.1.0` succeeds.
 
 **Stale old module.** `org.eclipse.slm:aas.repositories:1.1.0-SNAPSHOT` may still exist in the snapshot repository
 as an old build. Never depend on it in any version; the checks of steps 2 and 6 must show that it is gone.
@@ -210,4 +209,4 @@ Commit, for example `refactor(<module>): Serve the AAS API with aas.server inste
 - An old service overrides write, operation or file methods with behaviour that MIGRATION §3 does not map.
 - Code relies on the old error behaviour (e.g. a 500 or an empty 200 where the new endpoint answers 404).
 - Registry descriptors in a shared registry would have to be deleted.
-- `aas.server.spring:1.1.0-SNAPSHOT` cannot be resolved even with the snapshot repository declared.
+- `aas.server.spring:1.1.0` cannot be resolved from Maven Central.

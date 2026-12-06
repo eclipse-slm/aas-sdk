@@ -17,8 +17,7 @@ Do not just raise the version of an `aas.clients` dependency.
 The Maven Central snapshot repository still holds an old build of the removed module as `aas.clients:1.1.0-SNAPSHOT`.
 That version resolves, but it brings the old classes back.
 
-Until 1.1.0 is released, the new modules are only available as snapshots from `https://central.sonatype.com/repository/maven-snapshots/`.
-Declare that repository with snapshots enabled, or build the SDK locally with `mvn install`.
+The new modules are released as 1.1.0 on Maven Central; no additional repository is needed.
 
 ## 2. Dependencies
 
@@ -40,7 +39,7 @@ with the BOM and the modules you use:
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>aas.bom</artifactId>
-            <version>1.1.0-SNAPSHOT</version>
+            <version>1.1.0</version>
             <type>pom</type>
             <scope>import</scope>
         </dependency>
