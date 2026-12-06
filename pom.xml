@@ -76,7 +76,7 @@
 
         <spring.boot.version>4.2.0</spring.boot.version>
         <spring-cloud.version>2026.0.0</spring-cloud.version>
-        <aas.aas4j.version>2.0.2</aas.aas4j.version>
+        <aas.aas4j.version>3.0.1</aas.aas4j.version>
         <feign.version>13.19</feign.version>
         <testcontainers.version>1.21.4</testcontainers.version>
         <assertj.version>3.27.7</assertj.version>
