@@ -14,13 +14,21 @@
     <packaging>jar</packaging>
 
     <name>Eclipse SLM AAS SDK Model</name>
-    <description>Helpers and constants for building Asset Administration Shell models: SubmodelUtils, IDTASubmodelTemplates.</description>
+    <description>Helpers and constants for building Asset Administration Shell models: SubmodelUtils, IDTASubmodelTemplates, Asset Interfaces Description (AID).</description>
 
     <dependencies>
         <!-- AAS !-->
         <dependency>
             <groupId>org.eclipse.digitaltwin.aas4j</groupId>
             <artifactId>aas4j-model</artifactId>
+        </dependency>
+
+        <!-- Roundtrip tests of the AID builder and reader -->
+        <dependency>
+            <groupId>org.eclipse.digitaltwin.aas4j</groupId>
+            <artifactId>aas4j-dataformat-json</artifactId>
+            <version>${aas.aas4j.version}</version>
+            <scope>test</scope>
         </dependency>
     </dependencies>
 
