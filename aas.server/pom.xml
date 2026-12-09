@@ -33,6 +33,7 @@
         <module>aas.server.core</module>
         <module>aas.server.spring</module>
         <module>aas.server.remote</module>
+        <module>aas.server.mqtt</module>
     </modules>
 
     <!--
