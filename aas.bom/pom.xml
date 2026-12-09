@@ -80,6 +80,11 @@
             </dependency>
             <dependency>
                 <groupId>org.eclipse.slm</groupId>
+                <artifactId>aas.clients.events</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.slm</groupId>
                 <artifactId>aas.clients.shell-registry</artifactId>
                 <version>${project.version}</version>
             </dependency>
