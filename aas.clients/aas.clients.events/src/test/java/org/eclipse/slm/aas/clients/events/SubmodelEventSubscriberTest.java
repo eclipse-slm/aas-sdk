@@ -33,8 +33,11 @@ class SubmodelEventSubscriberTest {
             .withCommand("sh", "-c", "mosquitto_passwd -b -c /mosquitto/config/passwd reader r-pw"
                     + " && mosquitto_passwd -b /mosquitto/config/passwd writer w-pw"
                     + " && printf 'listener 1883\\nallow_anonymous false\\npassword_file /mosquitto/config/passwd\\n'"
-                    + " > /mosquitto/config/test.conf && exec mosquitto -c /mosquitto/config/test.conf")
-            .waitingFor(Wait.forLogMessage(".*running.*", 1));
+                    + " > /mosquitto/config/test.conf"
+                    // mosquitto reads the password file after dropping root: it must belong to its user
+                    + " && chown mosquitto:mosquitto /mosquitto/config/passwd && chmod 0700 /mosquitto/config/passwd"
+                    + " && exec mosquitto -c /mosquitto/config/test.conf")
+            .waitingFor(Wait.forListeningPort());
 
     private static String uri() {
         return "tcp://" + BROKER.getHost() + ":" + BROKER.getMappedPort(1883);
