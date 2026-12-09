@@ -140,6 +140,11 @@
                 <artifactId>aas.server.remote</artifactId>
                 <version>${project.version}</version>
             </dependency>
+            <dependency>
+                <groupId>org.eclipse.slm</groupId>
+                <artifactId>aas.server.mqtt</artifactId>
+                <version>${project.version}</version>
+            </dependency>
             <!-- Feign: spring-cloud-dependencies manages an older Feign (feign-bom) -->
             <dependency>
                 <groupId>io.github.openfeign</groupId>

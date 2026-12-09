@@ -1,5 +1,6 @@
 package org.eclipse.slm.aas.server.core.endpoint;
 
+import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
 import org.eclipse.slm.aas.server.core.provider.RequestContext;
 
 import java.util.Objects;
@@ -71,6 +72,7 @@ public final class AasChangeEvent {
     private final RequestContext context;
     private final Optional<String> shellId;
     private final Optional<String> submodelId;
+    private final Optional<Submodel> submodel;
 
     private AasChangeEvent(Builder builder) {
         this.type = builder.type;
@@ -78,6 +80,7 @@ public final class AasChangeEvent {
         this.context = builder.context;
         this.shellId = Optional.ofNullable(builder.shellId);
         this.submodelId = Optional.ofNullable(builder.submodelId);
+        this.submodel = Optional.ofNullable(builder.submodel);
     }
 
     /**
@@ -122,6 +125,16 @@ public final class AasChangeEvent {
         return submodelId;
     }
 
+    /**
+     * The submodel after the change, if the one who reported the change passed it ({@link AasChangePublisher}); for
+     * {@code SUBMODEL_DELETED} the submodel before the deletion, or at least its id and semantic id. Writes through
+     * the endpoint do not set it: a listener that needs the content reads it from the endpoint's providers. Not part
+     * of {@link #equals}.
+     */
+    public Optional<Submodel> submodel() {
+        return submodel;
+    }
+
     @Override
     public boolean equals(Object o) {
         return o instanceof AasChangeEvent other && type == other.type && endpoint == other.endpoint
@@ -149,6 +162,7 @@ public final class AasChangeEvent {
         private final RequestContext context;
         private String shellId;
         private String submodelId;
+        private Submodel submodel;
 
         private Builder(Type type, AasEndpoint endpoint, RequestContext context) {
             this.type = type;
@@ -168,8 +182,15 @@ public final class AasChangeEvent {
             return this;
         }
 
+        /** The submodel for {@link AasChangeEvent#submodel()}; {@code null}: none. Only for {@code SUBMODEL_*}. */
+        public Builder submodel(Submodel submodel) {
+            this.submodel = submodel;
+            return this;
+        }
+
         /**
-         * @throws IllegalStateException if an id the type requires is missing, or a shell event has a submodel id
+         * @throws IllegalStateException if an id the type requires is missing, a shell event has a submodel id, or a
+         *                               submodel is given that is not of a {@code SUBMODEL_*} event or has another id
          */
         public AasChangeEvent build() {
             if ((type.isShellChange() || type.isReferenceChange()) && shellId == null) {
@@ -180,6 +201,9 @@ public final class AasChangeEvent {
             }
             if (type.isShellChange() && submodelId != null) {
                 throw new IllegalStateException(type + " has no submodel id");
+            }
+            if (submodel != null && (!type.isSubmodelChange() || !submodelId.equals(submodel.getId()))) {
+                throw new IllegalStateException("The submodel of " + type + " must be the one of the submodel id");
             }
             return new AasChangeEvent(this);
         }

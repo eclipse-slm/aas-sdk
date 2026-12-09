@@ -1,6 +1,7 @@
 package org.eclipse.slm.aas.server.spring;
 
 import org.eclipse.slm.aas.server.core.endpoint.AasChangeListener;
+import org.eclipse.slm.aas.server.core.endpoint.AasChangePublisher;
 import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -33,5 +34,16 @@ public class AasServerAutoConfiguration {
     public RouterFunction<ServerResponse> aasRouterFunction(ObjectProvider<AasEndpoint> endpoints,
                                                             ObjectProvider<AasChangeListener> changeListeners) {
         return AasRouterFunctions.of(endpoints.orderedStream().toList(), changeListeners.orderedStream().toList());
+    }
+
+    /**
+     * Reports changes the application made without a write through an endpoint to the same listeners as the
+     * endpoints' handlers: the endpoint's own, then every {@link AasChangeListener} bean.
+     */
+    @Bean
+    @ConditionalOnBean(AasEndpoint.class)
+    @ConditionalOnMissingBean
+    public AasChangePublisher aasChangePublisher(ObjectProvider<AasChangeListener> changeListeners) {
+        return new AasChangePublisher(changeListeners.orderedStream().toList());
     }
 }
