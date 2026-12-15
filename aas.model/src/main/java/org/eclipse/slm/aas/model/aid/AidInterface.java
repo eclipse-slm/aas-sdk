@@ -19,10 +19,19 @@ import java.util.Optional;
  *                                 {@code nosec_sc}
  * @param hrefs                    the {@code href}s of the interaction forms, in document order
  * @param qualifiers               qualifiers of the interface collection
+ * @param dataPoints               the data points (property affordances) of the interface, as built from
+ *                                 {@link AidDataPoint}; the HTTP {@code endpoint} form is not one
  */
 public record AidInterface(String idShort, String title, List<String> supplementalSemanticIds, String base,
                            String contentType, List<String> securitySchemes, List<String> hrefs,
-                           List<Qualifier> qualifiers) {
+                           List<Qualifier> qualifiers, List<AidDataPoint> dataPoints) {
+
+    /** An interface without data points. */
+    public AidInterface(String idShort, String title, List<String> supplementalSemanticIds, String base,
+                        String contentType, List<String> securitySchemes, List<String> hrefs,
+                        List<Qualifier> qualifiers) {
+        this(idShort, title, supplementalSemanticIds, base, contentType, securitySchemes, hrefs, qualifiers, List.of());
+    }
 
     public boolean hasSupplementalSemanticId(String iri) {
         return supplementalSemanticIds.contains(iri);

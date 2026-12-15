@@ -132,6 +132,12 @@ class AidSubmodelBuilderTest {
         assertThat(property(holdTime, "unit").getValue()).isEqualTo("ms");
         assertThat(property(holdTime, "readOnly").getValue()).isEqualTo("false");
         assertThat(property(collection(holdTime, "forms"), "href").getValue()).isEqualTo("ns=2;s=Press.HoldTime");
+
+        var read = AidReader.read(submodel).interfaces();
+        assertThat(read.get(0).dataPoints()).isEmpty();
+        assertThat(read.get(1).dataPoints()).containsExactly(
+                new AidDataPoint("pressure", "ns=2;s=Press.Pressure", "number", "bar", false),
+                new AidDataPoint("hold_time", "ns=2;s=Press.HoldTime", "integer", "ms", true));
     }
 
     @Test
@@ -187,6 +193,7 @@ class AidSubmodelBuilderTest {
         assertThat(broker.base()).isEqualTo("mqtts://[fd00::1]:8883");
         assertThat(broker.securitySchemes()).containsExactly("basic_sc");
         assertThat(broker.hrefs()).isEmpty();
+        assertThat(metrics.dataPoints()).isEmpty();
     }
 
     static String semanticId(Reference reference) {
