@@ -113,31 +113,37 @@ class AidSubmodelBuilderTest {
 
     @Test
     void describesTcpInterfaceAndDataPointsOfAnyProtocol() {
-        var tcp = new AidInterfaceSpec("press__command", "Press command", AidProtocol.TCP, "172.20.0.5", 3000, null, null,
+        var tcp = new AidInterfaceSpec("device__command", "Command", AidProtocol.TCP, "10.0.0.7", 3000, null, null,
                 List.of(), AidSecurityScheme.NOSEC, List.of());
-        var opcua = new AidInterfaceSpec("press__opcua", "Press OPC UA", AidProtocol.OPCUA, "172.20.0.5", 4840, null, null,
+        var opcua = new AidInterfaceSpec("device__opcua", "OPC UA server", AidProtocol.OPCUA, "10.0.0.7", 4840, null, null,
                 List.of(), AidSecurityScheme.NOSEC, List.of(),
-                List.of(new AidDataPoint("pressure", "ns=2;s=Press.Pressure", "number", "bar", false),
-                        new AidDataPoint("hold_time", "ns=2;s=Press.HoldTime", "integer", "ms", true)));
+                List.of(new AidDataPoint("level", "ns=2;s=Demo.Level", "number", "m", false),
+                        new AidDataPoint("delay", "ns=2;s=Demo.Delay", "integer", "ms", true)));
         var submodel = AidSubmodelBuilder.build(SUBMODEL_ID, List.of(tcp, opcua));
         var tcpItf = (SubmodelElementCollection) submodel.getSubmodelElements().get(0);
         var opcuaItf = (SubmodelElementCollection) submodel.getSubmodelElements().get(1);
 
-        assertThat(property(collection(tcpItf, "EndpointMetadata"), "base").getValue()).isEqualTo("tcp://172.20.0.5:3000");
+        assertThat(property(collection(tcpItf, "EndpointMetadata"), "base").getValue()).isEqualTo("tcp://10.0.0.7:3000");
         assertThat(collection(tcpItf, "InteractionMetadata").getValue()).isEmpty();
-        assertThat(property(collection(opcuaItf, "EndpointMetadata"), "base").getValue()).isEqualTo("opc.tcp://172.20.0.5:4840");
+        assertThat(property(collection(opcuaItf, "EndpointMetadata"), "base").getValue()).isEqualTo("opc.tcp://10.0.0.7:4840");
         var properties = collection(collection(opcuaItf, "InteractionMetadata"), "properties");
-        assertThat(properties.getValue()).extracting(SubmodelElement::getIdShort).containsExactly("pressure", "hold_time");
-        var holdTime = collection(properties, "hold_time");
-        assertThat(property(holdTime, "unit").getValue()).isEqualTo("ms");
-        assertThat(property(holdTime, "readOnly").getValue()).isEqualTo("false");
-        assertThat(property(collection(holdTime, "forms"), "href").getValue()).isEqualTo("ns=2;s=Press.HoldTime");
+        assertThat(properties.getValue()).extracting(SubmodelElement::getIdShort).containsExactly("level", "delay");
+        var delay = collection(properties, "delay");
+        assertThat(property(delay, "unit").getValue()).isEqualTo("ms");
+        assertThat(delay.getQualifiers()).singleElement().satisfies(q -> assertThat(q.getType()).isEqualTo("SLM/Writable"));
+        assertThat(collection(collection(opcua_properties(opcuaItf), "level"), "forms")).isNotNull();
+        assertThat(collection(opcua_properties(opcuaItf), "level").getQualifiers()).isEmpty();
+        assertThat(property(collection(delay, "forms"), "href").getValue()).isEqualTo("ns=2;s=Demo.Delay");
 
         var read = AidReader.read(submodel).interfaces();
         assertThat(read.get(0).dataPoints()).isEmpty();
         assertThat(read.get(1).dataPoints()).containsExactly(
-                new AidDataPoint("pressure", "ns=2;s=Press.Pressure", "number", "bar", false),
-                new AidDataPoint("hold_time", "ns=2;s=Press.HoldTime", "integer", "ms", true));
+                new AidDataPoint("level", "ns=2;s=Demo.Level", "number", "m", false),
+                new AidDataPoint("delay", "ns=2;s=Demo.Delay", "integer", "ms", true));
+    }
+
+    private static SubmodelElementCollection opcua_properties(SubmodelElementCollection itf) {
+        return collection(collection(itf, "InteractionMetadata"), "properties");
     }
 
     @Test

@@ -105,7 +105,8 @@ public final class AidReader {
                 result.add(new AidDataPoint(definition.getIdShort(), address.get(),
                         propertyValue(definition, AidSemantics.DATA_TYPE, "type").orElse(null),
                         propertyValue(definition, AidSemantics.UNIT, "unit").orElse(null),
-                        propertyValue(definition, AidSemantics.READ_ONLY, "readOnly").map(v -> !Boolean.parseBoolean(v)).orElse(false)));
+                        nullToEmpty(definition.getQualifiers()).stream().anyMatch(q -> AidSemantics.WRITABLE_QUALIFIER.equals(q.getType())
+                                && "true".equalsIgnoreCase(q.getValue()))));
             } catch (IllegalArgumentException invalid) {
                 // not one of ours (foreign AID): ignore
             }

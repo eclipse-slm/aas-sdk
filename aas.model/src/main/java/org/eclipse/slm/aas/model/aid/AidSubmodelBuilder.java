@@ -12,6 +12,7 @@ import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElement;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElementCollection;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultKey;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultProperty;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultQualifier;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultReference;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultReferenceElement;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSubmodel;
@@ -152,9 +153,13 @@ public final class AidSubmodelBuilder {
             if (dataPoint.unit() != null && !dataPoint.unit().isBlank()) {
                 definition.add(property("unit", AidSemantics.UNIT, dataPoint.unit()));
             }
-            definition.add(property("readOnly", AidSemantics.READ_ONLY, String.valueOf(!dataPoint.writable())));
-            properties.add(propertyDefinition(dataPoint.idShort(), definition,
-                    List.of(property("href", AidSemantics.HREF, dataPoint.address()))));
+            var definitionCollection = propertyDefinition(dataPoint.idShort(), definition,
+                    List.of(property("href", AidSemantics.HREF, dataPoint.address())));
+            if (dataPoint.writable()) {
+                definitionCollection.setQualifiers(List.of(new DefaultQualifier.Builder()
+                        .type(AidSemantics.WRITABLE_QUALIFIER).valueType(DataTypeDefXsd.BOOLEAN).value("true").build()));
+            }
+            properties.add(definitionCollection);
         }
         if (!properties.isEmpty()) {
             elements.add(new DefaultSubmodelElementCollection.Builder()
