@@ -28,7 +28,8 @@ import java.util.Objects;
  * Builds an Asset Interfaces Description submodel (IDTA 02017 1.2) with one interface collection per
  * {@link AidInterfaceSpec}. It covers the subset that describes where an interface is reached and what it is for:
  * {@code title}, {@code EndpointMetadata} ({@code base}, {@code contentType}, {@code security},
- * {@code securityDefinitions}) and, for HTTP interfaces with a path, one property with a {@code GET} form.
+ * {@code securityDefinitions}) and the properties of the interaction metadata: one {@code GET} form for HTTP
+ * interfaces with a path, one property per data point.
  */
 public final class AidSubmodelBuilder {
 
@@ -133,6 +134,7 @@ public final class AidSubmodelBuilder {
 
     private static SubmodelElementCollection interactionMetadata(AidInterfaceSpec spec) {
         var elements = new ArrayList<SubmodelElement>();
+        var properties = new ArrayList<SubmodelElement>();
         if (spec.protocol().isHttp() && spec.path() != null) {
             var form = new ArrayList<SubmodelElement>();
             form.add(property("href", AidSemantics.HREF, spec.path()));
@@ -140,19 +142,25 @@ public final class AidSubmodelBuilder {
                 form.add(property("contentType", AidSemantics.CONTENT_TYPE, spec.contentType()));
             }
             form.add(property("htv_methodName", AidSemantics.HTTP_METHOD_NAME, "GET"));
+            properties.add(propertyDefinition(ENDPOINT_PROPERTY_ID_SHORT, List.of(), form));
+        }
+        for (var dataPoint : spec.dataPoints()) {
+            var definition = new ArrayList<SubmodelElement>();
+            if (dataPoint.valueType() != null) {
+                definition.add(property("type", AidSemantics.DATA_TYPE, dataPoint.valueType()));
+            }
+            if (dataPoint.unit() != null && !dataPoint.unit().isBlank()) {
+                definition.add(property("unit", AidSemantics.UNIT, dataPoint.unit()));
+            }
+            definition.add(property("readOnly", AidSemantics.READ_ONLY, String.valueOf(!dataPoint.writable())));
+            properties.add(propertyDefinition(dataPoint.idShort(), definition,
+                    List.of(property("href", AidSemantics.HREF, dataPoint.address()))));
+        }
+        if (!properties.isEmpty()) {
             elements.add(new DefaultSubmodelElementCollection.Builder()
                     .idShort("properties")
                     .semanticId(SubmodelUtils.generateSemanticId(AidSemantics.PROPERTY_AFFORDANCE))
-                    .value(List.of(new DefaultSubmodelElementCollection.Builder()
-                            .idShort(ENDPOINT_PROPERTY_ID_SHORT)
-                            .semanticId(SubmodelUtils.generateSemanticId(AidSemantics.PROPERTY_DEFINITION))
-                            .supplementalSemanticIds(List.of(SubmodelUtils.generateSemanticId(AidSemantics.NAME)))
-                            .value(List.of(new DefaultSubmodelElementCollection.Builder()
-                                    .idShort("forms")
-                                    .semanticId(SubmodelUtils.generateSemanticId(AidSemantics.FORMS))
-                                    .value(form)
-                                    .build()))
-                            .build()))
+                    .value(properties)
                     .build());
         }
         return new DefaultSubmodelElementCollection.Builder()
@@ -160,6 +168,22 @@ public final class AidSubmodelBuilder {
                 .semanticId(SubmodelUtils.generateSemanticId(AidSemantics.INTERACTION_METADATA))
                 .supplementalSemanticIds(List.of(SubmodelUtils.generateSemanticId(AidSemantics.INTERACTION_AFFORDANCE)))
                 .value(elements)
+                .build();
+    }
+
+    private static SubmodelElementCollection propertyDefinition(String idShort, List<SubmodelElement> definition,
+                                                                List<SubmodelElement> form) {
+        var value = new ArrayList<SubmodelElement>(definition);
+        value.add(new DefaultSubmodelElementCollection.Builder()
+                .idShort("forms")
+                .semanticId(SubmodelUtils.generateSemanticId(AidSemantics.FORMS))
+                .value(form)
+                .build());
+        return new DefaultSubmodelElementCollection.Builder()
+                .idShort(idShort)
+                .semanticId(SubmodelUtils.generateSemanticId(AidSemantics.PROPERTY_DEFINITION))
+                .supplementalSemanticIds(List.of(SubmodelUtils.generateSemanticId(AidSemantics.NAME)))
+                .value(value)
                 .build();
     }
 

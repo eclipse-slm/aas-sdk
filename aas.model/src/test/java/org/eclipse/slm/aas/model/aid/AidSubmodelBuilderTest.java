@@ -112,6 +112,39 @@ class AidSubmodelBuilderTest {
     }
 
     @Test
+    void describesTcpInterfaceAndDataPointsOfAnyProtocol() {
+        var tcp = new AidInterfaceSpec("press__command", "Press command", AidProtocol.TCP, "172.20.0.5", 3000, null, null,
+                List.of(), AidSecurityScheme.NOSEC, List.of());
+        var opcua = new AidInterfaceSpec("press__opcua", "Press OPC UA", AidProtocol.OPCUA, "172.20.0.5", 4840, null, null,
+                List.of(), AidSecurityScheme.NOSEC, List.of(),
+                List.of(new AidDataPoint("pressure", "ns=2;s=Press.Pressure", "number", "bar", false),
+                        new AidDataPoint("hold_time", "ns=2;s=Press.HoldTime", "integer", "ms", true)));
+        var submodel = AidSubmodelBuilder.build(SUBMODEL_ID, List.of(tcp, opcua));
+        var tcpItf = (SubmodelElementCollection) submodel.getSubmodelElements().get(0);
+        var opcuaItf = (SubmodelElementCollection) submodel.getSubmodelElements().get(1);
+
+        assertThat(property(collection(tcpItf, "EndpointMetadata"), "base").getValue()).isEqualTo("tcp://172.20.0.5:3000");
+        assertThat(collection(tcpItf, "InteractionMetadata").getValue()).isEmpty();
+        assertThat(property(collection(opcuaItf, "EndpointMetadata"), "base").getValue()).isEqualTo("opc.tcp://172.20.0.5:4840");
+        var properties = collection(collection(opcuaItf, "InteractionMetadata"), "properties");
+        assertThat(properties.getValue()).extracting(SubmodelElement::getIdShort).containsExactly("pressure", "hold_time");
+        var holdTime = collection(properties, "hold_time");
+        assertThat(property(holdTime, "unit").getValue()).isEqualTo("ms");
+        assertThat(property(holdTime, "readOnly").getValue()).isEqualTo("false");
+        assertThat(property(collection(holdTime, "forms"), "href").getValue()).isEqualTo("ns=2;s=Press.HoldTime");
+    }
+
+    @Test
+    void rejectsInvalidAndDuplicateDataPoints() {
+        var point = new AidDataPoint("a", "x", null, null, false);
+        assertThatThrownBy(() -> new AidDataPoint("1a", "x", null, null, false)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new AidDataPoint("a", " ", null, null, false)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new AidDataPoint("a", "x", "float", null, false)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new AidInterfaceSpec("i", "t", AidProtocol.OPCUA, "h", 4840, null, null, List.of(),
+                AidSecurityScheme.NOSEC, List.of(), List.of(point, point))).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void rejectsEmptyAndDuplicateInterfaces() {
         assertThatThrownBy(() -> AidSubmodelBuilder.build(SUBMODEL_ID, List.of()))
                 .isInstanceOf(IllegalArgumentException.class);

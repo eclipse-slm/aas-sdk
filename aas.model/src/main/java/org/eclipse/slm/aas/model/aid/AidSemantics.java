@@ -47,6 +47,14 @@ public final class AidSemantics {
     public static final String PROTOCOL_MQTT = "http://www.w3.org/2011/mqtt";
     public static final String PROTOCOL_MODBUS = "http://www.w3.org/2011/modbus";
     public static final String PROTOCOL_OPCUA = "http://opcfoundation.org/UA/WoT-Binding/";
+    /** Plain TCP (a text or binary protocol on a socket); the AID standard has no binding for it. */
+    public static final String PROTOCOL_TCP = "https://eclipse-slm.github.io/aid/binding/tcp";
+    /** Unit of a data point (property affordance). */
+    public static final String UNIT = "https://www.w3.org/2019/wot/td#unit";
+    /** Data type of a data point (property affordance). */
+    public static final String DATA_TYPE = "https://www.w3.org/2019/wot/json-schema#type";
+    /** Whether a data point can be written ({@code readOnly}, inverted). */
+    public static final String READ_ONLY = "https://www.w3.org/2019/wot/json-schema#readOnly";
 
     private AidSemantics() {
     }
