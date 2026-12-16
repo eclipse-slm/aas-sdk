@@ -10,7 +10,8 @@ public enum AidProtocol {
     MQTT("mqtt", AidSemantics.PROTOCOL_MQTT),
     MQTTS("mqtts", AidSemantics.PROTOCOL_MQTT),
     MODBUS_TCP("modbus+tcp", AidSemantics.PROTOCOL_MODBUS),
-    OPCUA("opc.tcp", AidSemantics.PROTOCOL_OPCUA);
+    OPCUA("opc.tcp", AidSemantics.PROTOCOL_OPCUA),
+    TCP("tcp", AidSemantics.PROTOCOL_TCP);
 
     private final String uriScheme;
     private final String bindingIri;

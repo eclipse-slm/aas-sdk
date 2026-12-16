@@ -112,6 +112,51 @@ class AidSubmodelBuilderTest {
     }
 
     @Test
+    void describesTcpInterfaceAndDataPointsOfAnyProtocol() {
+        var tcp = new AidInterfaceSpec("device__command", "Command", AidProtocol.TCP, "10.0.0.7", 3000, null, null,
+                List.of(), AidSecurityScheme.NOSEC, List.of());
+        var opcua = new AidInterfaceSpec("device__opcua", "OPC UA server", AidProtocol.OPCUA, "10.0.0.7", 4840, null, null,
+                List.of(), AidSecurityScheme.NOSEC, List.of(),
+                List.of(new AidDataPoint("level", "ns=2;s=Demo.Level", "number", "m", false),
+                        new AidDataPoint("delay", "ns=2;s=Demo.Delay", "integer", "ms", true)));
+        var submodel = AidSubmodelBuilder.build(SUBMODEL_ID, List.of(tcp, opcua));
+        var tcpItf = (SubmodelElementCollection) submodel.getSubmodelElements().get(0);
+        var opcuaItf = (SubmodelElementCollection) submodel.getSubmodelElements().get(1);
+
+        assertThat(property(collection(tcpItf, "EndpointMetadata"), "base").getValue()).isEqualTo("tcp://10.0.0.7:3000");
+        assertThat(collection(tcpItf, "InteractionMetadata").getValue()).isEmpty();
+        assertThat(property(collection(opcuaItf, "EndpointMetadata"), "base").getValue()).isEqualTo("opc.tcp://10.0.0.7:4840");
+        var properties = collection(collection(opcuaItf, "InteractionMetadata"), "properties");
+        assertThat(properties.getValue()).extracting(SubmodelElement::getIdShort).containsExactly("level", "delay");
+        var delay = collection(properties, "delay");
+        assertThat(property(delay, "unit").getValue()).isEqualTo("ms");
+        assertThat(delay.getQualifiers()).singleElement().satisfies(q -> assertThat(q.getType()).isEqualTo("SLM/Writable"));
+        assertThat(collection(collection(opcua_properties(opcuaItf), "level"), "forms")).isNotNull();
+        assertThat(collection(opcua_properties(opcuaItf), "level").getQualifiers()).isEmpty();
+        assertThat(property(collection(delay, "forms"), "href").getValue()).isEqualTo("ns=2;s=Demo.Delay");
+
+        var read = AidReader.read(submodel).interfaces();
+        assertThat(read.get(0).dataPoints()).isEmpty();
+        assertThat(read.get(1).dataPoints()).containsExactly(
+                new AidDataPoint("level", "ns=2;s=Demo.Level", "number", "m", false),
+                new AidDataPoint("delay", "ns=2;s=Demo.Delay", "integer", "ms", true));
+    }
+
+    private static SubmodelElementCollection opcua_properties(SubmodelElementCollection itf) {
+        return collection(collection(itf, "InteractionMetadata"), "properties");
+    }
+
+    @Test
+    void rejectsInvalidAndDuplicateDataPoints() {
+        var point = new AidDataPoint("a", "x", null, null, false);
+        assertThatThrownBy(() -> new AidDataPoint("1a", "x", null, null, false)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new AidDataPoint("a", " ", null, null, false)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new AidDataPoint("a", "x", "float", null, false)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new AidInterfaceSpec("i", "t", AidProtocol.OPCUA, "h", 4840, null, null, List.of(),
+                AidSecurityScheme.NOSEC, List.of(), List.of(point, point))).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void rejectsEmptyAndDuplicateInterfaces() {
         assertThatThrownBy(() -> AidSubmodelBuilder.build(SUBMODEL_ID, List.of()))
                 .isInstanceOf(IllegalArgumentException.class);
@@ -154,6 +199,7 @@ class AidSubmodelBuilderTest {
         assertThat(broker.base()).isEqualTo("mqtts://[fd00::1]:8883");
         assertThat(broker.securitySchemes()).containsExactly("basic_sc");
         assertThat(broker.hrefs()).isEmpty();
+        assertThat(metrics.dataPoints()).isEmpty();
     }
 
     static String semanticId(Reference reference) {

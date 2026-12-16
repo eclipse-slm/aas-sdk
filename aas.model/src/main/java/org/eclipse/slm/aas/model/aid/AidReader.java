@@ -62,7 +62,9 @@ public final class AidReader {
                     endpoint.map(AidReader::securitySchemes).orElse(List.of()),
                     child(collection, AidSemantics.INTERACTION_METADATA, "InteractionMetadata", SubmodelElementCollection.class)
                             .map(AidReader::hrefs).orElse(List.of()),
-                    List.copyOf(nullToEmpty(collection.getQualifiers()))));
+                    List.copyOf(nullToEmpty(collection.getQualifiers())),
+                    child(collection, AidSemantics.INTERACTION_METADATA, "InteractionMetadata", SubmodelElementCollection.class)
+                            .map(AidReader::dataPoints).orElse(List.of())));
         }
         return new Result(List.copyOf(interfaces), List.copyOf(skipped));
     }
@@ -83,6 +85,33 @@ public final class AidReader {
                         .map(keys -> keys.get(keys.size() - 1).getValue())
                         .toList())
                 .orElse(List.of());
+    }
+
+    /** The property definitions below {@code properties} that {@link AidSubmodelBuilder} writes for data points. */
+    private static List<AidDataPoint> dataPoints(SubmodelElementCollection interaction) {
+        var result = new ArrayList<AidDataPoint>();
+        var properties = child(interaction, AidSemantics.PROPERTY_AFFORDANCE, "properties", SubmodelElementCollection.class);
+        for (var element : properties.map(SubmodelElementCollection::getValue).orElse(List.of())) {
+            if (!(element instanceof SubmodelElementCollection definition)) {
+                continue;
+            }
+            var forms = child(definition, AidSemantics.FORMS, "forms", SubmodelElementCollection.class);
+            var address = forms.flatMap(f -> propertyValue(f, AidSemantics.HREF, "href"));
+            var isHttpForm = forms.flatMap(f -> propertyValue(f, AidSemantics.HTTP_METHOD_NAME, "htv_methodName")).isPresent();
+            if (address.isEmpty() || address.get().isBlank() || isHttpForm) {
+                continue;
+            }
+            try {
+                result.add(new AidDataPoint(definition.getIdShort(), address.get(),
+                        propertyValue(definition, AidSemantics.DATA_TYPE, "type").orElse(null),
+                        propertyValue(definition, AidSemantics.UNIT, "unit").orElse(null),
+                        nullToEmpty(definition.getQualifiers()).stream().anyMatch(q -> AidSemantics.WRITABLE_QUALIFIER.equals(q.getType())
+                                && "true".equalsIgnoreCase(q.getValue()))));
+            } catch (IllegalArgumentException invalid) {
+                // not one of ours (foreign AID): ignore
+            }
+        }
+        return List.copyOf(result);
     }
 
     /** All {@code href}s of the forms below the interaction metadata, in document order. */

@@ -19,10 +19,11 @@ import java.util.Objects;
  * @param purposeIris   further supplemental semantic ids that say what the interface is for
  * @param security      the security scheme of the interface
  * @param qualifiers    qualifiers of the interface collection, e.g. its source
+ * @param dataPoints    values that can be read or written at the interface, empty for none
  */
 public record AidInterfaceSpec(String idShort, String title, AidProtocol protocol, String host, int port, String path,
                                String contentType, List<String> purposeIris, AidSecurityScheme security,
-                               List<Qualifier> qualifiers) {
+                               List<Qualifier> qualifiers, List<AidDataPoint> dataPoints) {
 
     public AidInterfaceSpec {
         Objects.requireNonNull(idShort, "idShort");
@@ -44,6 +45,23 @@ public record AidInterfaceSpec(String idShort, String title, AidProtocol protoco
         }
         purposeIris = purposeIris == null ? List.of() : List.copyOf(purposeIris);
         qualifiers = qualifiers == null ? List.of() : List.copyOf(qualifiers);
+        dataPoints = dataPoints == null ? List.of() : List.copyOf(dataPoints);
+        var ids = new java.util.HashSet<String>();
+        for (var dataPoint : dataPoints) {
+            if (!ids.add(dataPoint.idShort())) {
+                throw new IllegalArgumentException("Duplicate data point idShort: " + dataPoint.idShort());
+            }
+            if (path != null && AidSubmodelBuilder.ENDPOINT_PROPERTY_ID_SHORT.equals(dataPoint.idShort())) {
+                throw new IllegalArgumentException("Data point idShort is reserved: " + dataPoint.idShort());
+            }
+        }
+    }
+
+    /** An interface without data points. */
+    public AidInterfaceSpec(String idShort, String title, AidProtocol protocol, String host, int port, String path,
+                            String contentType, List<String> purposeIris, AidSecurityScheme security,
+                            List<Qualifier> qualifiers) {
+        this(idShort, title, protocol, host, port, path, contentType, purposeIris, security, qualifiers, List.of());
     }
 
     /** The interface's {@code base}: scheme, host and port, e.g. {@code http://[fd00::1]:9100}. */

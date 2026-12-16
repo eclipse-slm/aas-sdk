@@ -47,6 +47,17 @@ public final class AidSemantics {
     public static final String PROTOCOL_MQTT = "http://www.w3.org/2011/mqtt";
     public static final String PROTOCOL_MODBUS = "http://www.w3.org/2011/modbus";
     public static final String PROTOCOL_OPCUA = "http://opcfoundation.org/UA/WoT-Binding/";
+    /** Plain TCP (a text or binary protocol on a socket); the AID standard has no binding for it. */
+    public static final String PROTOCOL_TCP = "https://eclipse.dev/slm/aas/aid/binding/tcp";
+    /** Unit of a data point (property affordance), idShort {@code unit} in the template. */
+    public static final String UNIT = "https://schema.org/unitCode";
+    /** Data type of a data point (property affordance). */
+    public static final String DATA_TYPE = "https://www.w3.org/1999/02/22-rdf-syntax-ns#type";
+    /**
+     * Qualifier type that marks a data point as writable. AID 1.1 only describes reading and observing, so this is an
+     * SLM extension that stays outside the template elements.
+     */
+    public static final String WRITABLE_QUALIFIER = "SLM/Writable";
 
     private AidSemantics() {
     }
