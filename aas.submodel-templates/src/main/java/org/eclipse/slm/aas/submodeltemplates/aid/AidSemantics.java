@@ -1,4 +1,4 @@
-package org.eclipse.slm.aas.model.aid;
+package org.eclipse.slm.aas.submodeltemplates.aid;
 
 /**
  * Semantic ids of the IDTA submodel template Asset Interfaces Description (AID, IDTA 02017) version 1.2, as far as

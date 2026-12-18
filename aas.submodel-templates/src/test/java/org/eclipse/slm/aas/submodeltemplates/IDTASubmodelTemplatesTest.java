@@ -1,4 +1,4 @@
-package org.eclipse.slm.aas.model;
+package org.eclipse.slm.aas.submodeltemplates;
 
 import org.junit.jupiter.api.Test;
 

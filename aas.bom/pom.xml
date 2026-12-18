@@ -129,6 +129,11 @@
                 <artifactId>aas.model</artifactId>
                 <version>${project.version}</version>
             </dependency>
+            <dependency>
+                <groupId>org.eclipse.slm</groupId>
+                <artifactId>aas.submodel-templates</artifactId>
+                <version>${project.version}</version>
+            </dependency>
             <!-- AAS SDK: server -->
             <dependency>
                 <groupId>org.eclipse.slm</groupId>

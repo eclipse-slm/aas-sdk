@@ -118,7 +118,7 @@ Use MIGRATION §3–§5 as the lookup tables.
 
 - **Imports:**
   - `clients.auth.*` → `clients.core.auth.*`;
-  - `clients.IDTASubmodelTemplates` → `aas.model.IDTASubmodelTemplates`;
+  - `clients.IDTASubmodelTemplates` → `aas.model.IDTASubmodelTemplates` (from 2.1.0: `aas.submodeltemplates.IDTASubmodelTemplates`, module `aas.submodel-templates`);
   - `DiscoveryClient` → `AasDiscoveryClient`;
   - deleted `aas.model` types → the client types in MIGRATION §3;
   - types that moved to `aas.core` (MIGRATION §3, "Types in `aas.core`"). This command rewrites their fully qualified names; afterwards, add `org.eclipse.slm.aas.core.<package>.*` where a file has a wildcard import of a split package, and let the compiler find the rest:

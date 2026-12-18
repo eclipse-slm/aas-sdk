@@ -5,7 +5,10 @@ Java SDK for working with Asset Administration Shell (AAS).
 ## Modules
 
 - `aas.core` – Specification layer shared by the clients and the server: API versions, profiles, ValueOnly, AAS JSON, paging, modifiers, results; no HTTP stack.
-- `aas.model` – Helpers and constants for building AAS models (`SubmodelUtils`, `IDTASubmodelTemplates`).
+- `aas.model` – Helpers for building AAS models (`SubmodelUtils`).
+- `aas.submodel-templates` – IDTA submodel templates, one package per template with a spec class, a builder and a reader:
+  `aid` (Asset Interfaces Description, IDTA 02017: `AidSubmodelBuilder`, `AidReader`), and `IDTASubmodelTemplates`
+  (semantic ids of further templates).
 - `aas.clients/` – Clients for the AAS HTTP APIs (IDTA-01002 Part 2), one module per service, with the parent POM `aas.clients.parent`:
   - `aas.clients.core` – shared client configuration, exceptions, HTTP transport and authentication, on top of `aas.core`;
   - `aas.clients.submodel-service`, `aas.clients.shell-service`;
@@ -17,7 +20,7 @@ Java SDK for working with Asset Administration Shell (AAS).
   - `aas.server.spring` – Spring MVC adapter, auto-configuration, OpenAPI groups (springdoc);
   - `aas.server.remote` – submodels of other servers through the registries, and registry synchronization.
 - `aas.test` – Testcontainers for Eclipse BaSyx, used by the tests.
-- `aas.bom` – BOM for `aas.core`, the clients, the server modules and `aas.model`, and the Feign, HttpClient 5 and AAS4J versions they need.
+- `aas.bom` – BOM for `aas.core`, the clients, the server modules, `aas.model` and `aas.submodel-templates`, and the Feign, HttpClient 5 and AAS4J versions they need.
 
 ## Clients
 
@@ -77,6 +80,19 @@ The endpoint serves `/resources/shells`, `/resources/submodels` (elements, `$val
 
 - [Server guide](docs/server/README.md): providers, endpoints, capabilities, async operations, Spring properties, OpenAPI, remote submodels, registry synchronization, forwarded headers and limits.
 - [Migration from `aas.repositories`](docs/server/MIGRATION.md): the old module was removed in 1.1.0; [agent instructions](docs/server/MIGRATION-AGENT.md) for automated migrations.
+
+## Upgrading from 2.0 to 2.1
+
+2.1 moves the submodel templates out of `aas.model` into the new module `aas.submodel-templates`. Add the dependency
+(version from the BOM) and change the imports; class names and behaviour are unchanged:
+
+| 2.0 (`aas.model`) | 2.1 (`aas.submodel-templates`) |
+|---|---|
+| `org.eclipse.slm.aas.model.aid.*` (`AidSubmodelBuilder`, `AidReader`, `AidInterfaceSpec`, `AidInterface`, `AidDataPoint`, `AidProtocol`, `AidSecurityScheme`, `AidSemantics`) | `org.eclipse.slm.aas.submodeltemplates.aid.*` |
+| `org.eclipse.slm.aas.model.IDTASubmodelTemplates` | `org.eclipse.slm.aas.submodeltemplates.IDTASubmodelTemplates` |
+
+`aas.submodel-templates` depends on `aas.model`, so `SubmodelUtils` stays available. New in 2.1: the AID protocol
+`tcp` and data points per interface (`AidDataPoint`).
 
 ## Upgrading from 1.x to 2.0
 

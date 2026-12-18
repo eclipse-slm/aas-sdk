@@ -1,4 +1,4 @@
-package org.eclipse.slm.aas.model.aid;
+package org.eclipse.slm.aas.submodeltemplates.aid;
 
 /**
  * The protocols {@link AidSubmodelBuilder} can describe: the URI scheme of the interface's {@code base} and the

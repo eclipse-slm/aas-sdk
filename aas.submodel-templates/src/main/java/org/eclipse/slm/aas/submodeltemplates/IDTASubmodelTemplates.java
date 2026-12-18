@@ -1,10 +1,10 @@
-package org.eclipse.slm.aas.model;
+package org.eclipse.slm.aas.submodeltemplates;
 
 /**
  * Semantic ids of IDTA submodel templates used by Eclipse SLM.
  *
- * <p>Moved here unchanged from {@code org.eclipse.slm.aas.clients.IDTASubmodelTemplates} of the removed
- * {@code aas.clients} module.
+ * <p>Moved here unchanged in 2.1.0 from {@code org.eclipse.slm.aas.model.IDTASubmodelTemplates} (module
+ * {@code aas.model}); before 1.1.0 it was {@code org.eclipse.slm.aas.clients.IDTASubmodelTemplates}.
  */
 public class IDTASubmodelTemplates {
 
