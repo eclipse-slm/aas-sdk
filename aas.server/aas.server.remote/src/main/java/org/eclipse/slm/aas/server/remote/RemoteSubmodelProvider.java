@@ -122,8 +122,9 @@ import java.util.function.Predicate;
  * sent (the caller is authenticated here; the remote server refuses the token), 502 if fixed credentials were sent (a
  * configuration problem of this server, logged) or if credentials applied but were withheld from the host (not a
  * trusted host over https: the caller cannot cure that by authenticating; logged), and stays 401 if there were none.
- * A remote redirect is a 502 (see Access). Other statuses
- * and transport errors become a 500 ({@link RemoteAccessException}, logged with the remote URL). A failing AAS
+ * A remote redirect, a remote 5xx and a transport error (unreachable, timeout) are a 502 (logged at WARN with the
+ * remote URL). Remote reads are bounded by {@link Builder#maxConcurrentReads} (default 16); a read that finds no free permit
+ * within {@link Builder#readQueueTimeout} is a 503. Other statuses become a 500 ({@link RemoteAccessException}, logged with the remote URL). A failing AAS
  * Registry does not fail the shell: {@link #submodelIdsOf} then contributes the last known ids (or none) and logs a
  * warning; the failure is remembered for {@link Builder#failureBackoff} (default 5 s), so a shell list does not wait
  * for one registry timeout per shell. A failing Submodel Registry falls back to the descriptor learnt from the AAS
@@ -142,6 +143,12 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
 
     /** The default of {@link Builder#cacheTtl}: 10 seconds. */
     public static final Duration DEFAULT_CACHE_TTL = Duration.ofSeconds(10);
+
+    /** The default of {@link Builder#maxConcurrentReads}: 16. */
+    public static final int DEFAULT_MAX_CONCURRENT_READS = 16;
+
+    /** The default of {@link Builder#readQueueTimeout}: 5 seconds. */
+    public static final Duration DEFAULT_READ_QUEUE_TIMEOUT = Duration.ofSeconds(5);
 
     /** The default of {@link Builder#failureBackoff}: 5 seconds. */
     public static final Duration DEFAULT_FAILURE_BACKOFF = Duration.ofSeconds(5);
@@ -194,6 +201,9 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
     private final long maxSubmodelSize;
     private final long maxAttachmentSize;
     private final Duration failureBackoff;
+    /** Bounds the remote reads running at once; {@code null}: unbounded. */
+    private final java.util.concurrent.Semaphore readPermits;
+    private final Duration readQueueTimeout;
     private final TtlCache<String, List<SubmodelDescriptor>> shellDescriptors;
     private final TtlCache<String, List<String>> shellReferences;
     private final TtlCache<String, Lookup> registryFound;
@@ -222,6 +232,9 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
         this.maxSubmodelSize = builder.maxSubmodelSize;
         this.maxAttachmentSize = builder.maxAttachmentSize;
         this.failureBackoff = builder.failureBackoff;
+        this.readPermits = builder.maxConcurrentReads > 0
+                ? new java.util.concurrent.Semaphore(builder.maxConcurrentReads, true) : null;
+        this.readQueueTimeout = builder.readQueueTimeout;
         this.shellDescriptors = new TtlCache<>(builder.cacheTtl, builder.clock, MAX_CACHE_ENTRIES);
         this.shellReferences = new TtlCache<>(builder.cacheTtl, builder.clock, MAX_CACHE_ENTRIES);
         this.registryFound = new TtlCache<>(builder.cacheTtl, builder.clock, MAX_CACHE_ENTRIES);
@@ -362,6 +375,31 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
         return descriptors;
     }
 
+    /** Runs a remote read within {@link Builder#maxConcurrentReads}; 503 if no permit is free in time. */
+    private <T> T limited(String submodelId, java.util.function.Supplier<T> read) {
+        if (readPermits == null) {
+            return read.get();
+        }
+        boolean acquired;
+        try {
+            acquired = readPermits.tryAcquire(readQueueTimeout.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new org.eclipse.slm.aas.server.core.error.ServiceUnavailableException(
+                    "Interrupted while waiting to read " + what(submodelId));
+        }
+        if (!acquired) {
+            LOG.warn("Too many remote reads at once; refusing to read {}", what(submodelId));
+            throw new org.eclipse.slm.aas.server.core.error.ServiceUnavailableException(
+                    "Too many remote reads at once; try again later");
+        }
+        try {
+            return read.get();
+        } finally {
+            readPermits.release();
+        }
+    }
+
     @Override
     public Optional<Submodel> getSubmodel(String submodelId, RequestContext ctx) {
         var target = target(submodelId, ctx);
@@ -370,7 +408,7 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
         }
         var auth = auth(target.get(), ctx);
         try {
-            return Optional.of(client(target.get(), auth, maxSubmodelSize).getSubmodel(WHOLE));
+            return Optional.of(limited(submodelId, () -> client(target.get(), auth, maxSubmodelSize).getSubmodel(WHOLE)));
         } catch (RuntimeException e) {
             if (RemoteErrors.isNotFound(e)) {
                 return Optional.empty();
@@ -392,7 +430,7 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
         var auth = auth(target.get(), ctx);
         var client = client(target.get(), auth, maxSubmodelSize);
         try {
-            return Optional.of(client.getSubmodelElement(path.toString(), WHOLE));
+            return Optional.of(limited(submodelId, () -> client.getSubmodelElement(path.toString(), WHOLE)));
         } catch (IllegalArgumentException e) {
             return getSubmodel(submodelId, ctx).flatMap(path::find);
         } catch (RuntimeException e) {
@@ -429,7 +467,7 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
         var auth = auth(target, ctx);
         var client = client(target, auth, maxAttachmentSize);
         try {
-            return Optional.of(client.getAttachment(path.toString()));
+            return Optional.of(limited(submodelId, () -> client.getAttachment(path.toString())));
         } catch (IllegalArgumentException e) {
             throw unsendable(path, submodelId, e);
         } catch (RuntimeException e) {
@@ -707,6 +745,8 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
         private AasClientConfig clientConfig;
         private Duration cacheTtl = DEFAULT_CACHE_TTL;
         private Duration failureBackoff = DEFAULT_FAILURE_BACKOFF;
+        private int maxConcurrentReads = DEFAULT_MAX_CONCURRENT_READS;
+        private Duration readQueueTimeout = DEFAULT_READ_QUEUE_TIMEOUT;
         private long maxSubmodelSize = DEFAULT_MAX_SIZE;
         private long maxAttachmentSize = DEFAULT_MAX_SIZE;
         private Clock clock = Clock.systemUTC();
@@ -898,6 +938,28 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
          */
         public Builder failureBackoff(Duration failureBackoff) {
             this.failureBackoff = nonNegative(failureBackoff, "failureBackoff");
+            return this;
+        }
+
+        /**
+         * How many remote reads (submodel, element, attachment) run at once; default
+         * {@link #DEFAULT_MAX_CONCURRENT_READS}; 0: unbounded. Each read may hold a body of up to
+         * {@link #maxSubmodelSize} in memory, so the limit bounds the memory a burst of slow or large remote
+         * submodels can take. A read that finds all permits taken waits up to {@link #readQueueTimeout}, then
+         * fails with 503.
+         */
+        public Builder maxConcurrentReads(int maxConcurrentReads) {
+            if (maxConcurrentReads < 0) {
+                throw new IllegalArgumentException("maxConcurrentReads must not be negative: " + maxConcurrentReads);
+            }
+            this.maxConcurrentReads = maxConcurrentReads;
+            return this;
+        }
+
+        /** How long a read waits for a free permit of {@link #maxConcurrentReads}; default
+         * {@link #DEFAULT_READ_QUEUE_TIMEOUT}; {@link Duration#ZERO}: fail at once. */
+        public Builder readQueueTimeout(Duration readQueueTimeout) {
+            this.readQueueTimeout = nonNegative(readQueueTimeout, "readQueueTimeout");
             return this;
         }
 

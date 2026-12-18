@@ -164,6 +164,22 @@ class RemoteSubmodelProviderTest {
     }
 
     @Test
+    void boundsConcurrentRemoteReadsAndAnswers503WhenNoPermitIsFree() throws Exception {
+        stubShell(SHELL, page(descriptor(REMOTE, remoteHref(REMOTE))));
+        wireMock.stubFor(get(urlPathEqualTo("/remote/submodels/" + IdEncoder.encode(REMOTE)))
+                .willReturn(okJson(json(submodel(REMOTE))).withFixedDelay(1500)));
+        var remote = provider().maxConcurrentReads(1).readQueueTimeout(Duration.ofMillis(100)).build();
+        remote.submodelIdsOf(SHELL, ctx(null));
+
+        var slow = java.util.concurrent.CompletableFuture.supplyAsync(() -> remote.getSubmodel(REMOTE, ctx(null)));
+        Thread.sleep(500);
+        assertThatThrownBy(() -> remote.getSubmodel(REMOTE, ctx(null)))
+                .isInstanceOf(org.eclipse.slm.aas.server.core.error.ServiceUnavailableException.class);
+        assertThat(slow.get()).isPresent();
+        assertThat(remote.getSubmodel(REMOTE, ctx(null))).isPresent();
+    }
+
+    @Test
     void mapsRemoteErrorsAndKeepsTheLastKnownIdsWhenTheRegistryFails() {
         stubShell(SHELL, page(descriptor(REMOTE, remoteHref(REMOTE))));
         var remote = provider().cacheTtl(Duration.ofSeconds(5)).build();
@@ -176,8 +192,8 @@ class RemoteSubmodelProviderTest {
                 .hasMessage("The server of submodel '" + REMOTE + "' answered 403: No access");
         wireMock.stubFor(get(urlPathEqualTo("/remote/submodels/" + IdEncoder.encode(REMOTE)))
                 .willReturn(aResponse().withStatus(502)));
-        assertThatThrownBy(() -> remote.getSubmodel(REMOTE, ctx(null))).isInstanceOf(RemoteAccessException.class)
-                .hasMessageContaining("/remote/submodels/");
+        assertThatThrownBy(() -> remote.getSubmodel(REMOTE, ctx(null))).isInstanceOf(org.eclipse.slm.aas.server.core.error.BadGatewayException.class)
+                .hasMessage("The server of submodel '" + REMOTE + "' answered 502");
 
         clock.advance(Duration.ofSeconds(5));
         wireMock.stubFor(get(urlPathEqualTo("/registry/shell-descriptors/" + IdEncoder.encode(SHELL)

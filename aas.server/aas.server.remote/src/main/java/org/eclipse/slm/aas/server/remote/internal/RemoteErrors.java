@@ -29,8 +29,9 @@ import java.util.stream.Collectors;
  * plain http), 502 (the caller cannot cure it by authenticating; logged); none, 401 (the caller may authenticate). A
  * redirect (3xx; the provider's clients follow none, so that a redirect cannot lead to a host that is not allowed) is
  * a 502 whose message does not name the target ({@code Location} is logged at DEBUG only). A body larger than the
- * provider accepts is a 502 (logged). Anything else (other statuses, transport errors such as
- * {@code feign.RetryableException}) becomes a {@link RemoteAccessException} (500, logged with the URL).
+ * provider accepts is a 502 (logged). A remote 5xx (except 501) and a transport error (unreachable, timeout, e.g.
+ * {@code feign.RetryableException}) are a 502 (a {@link BadGatewayException}, logged at WARN with the URL). Anything
+ * else (405, 413, other failures) becomes a {@link RemoteAccessException} (500, logged with the URL).
  *
  * <p>Internal: not API.
  */
@@ -72,6 +73,9 @@ public final class RemoteErrors {
      */
     public static RuntimeException map(String what, RuntimeException failure, Credentials credentials) {
         Objects.requireNonNull(failure, "failure");
+        if (failure instanceof org.eclipse.slm.aas.server.core.error.AasServerException own) {
+            return own; // raised by this server (e.g. 503 when too many remote reads run), not by the remote one
+        }
         var tooLarge = tooLarge(failure);
         if (tooLarge.isPresent()) {
             LOG.warn("The server of {} sent a body larger than accepted: {}", what, tooLarge.get().getMessage());
@@ -86,6 +90,11 @@ public final class RemoteErrors {
                     + redirect.getStatus() + "), which this server does not follow", failure);
         }
         if (!(failure instanceof AasClientException remote)) {
+            if (isTransportError(failure)) {
+                LOG.warn("The server of {} is not reachable: {}", what, failure.toString());
+                return new BadGatewayException("The server of " + what + " is not reachable or did not answer in time",
+                        failure);
+            }
             return new RemoteAccessException("Access to " + what + " failed: " + failure, failure);
         }
         var message = "The server of " + what + " answered " + remote.getStatus() + texts(remote);
@@ -112,8 +121,24 @@ public final class RemoteErrors {
             case 404 -> new NotFoundException(message, remote);
             case 409 -> new ConflictException(message, remote);
             case 501 -> new NotImplementedException(message, remote);
-            default -> new RemoteAccessException("Access to " + what + " failed: " + remote.getMessage(), remote);
+            default -> remote.getStatus() >= 500 ? unavailable(what, remote) : new RemoteAccessException("Access to " + what + " failed: " + remote.getMessage(), remote);
         };
+    }
+
+    /** A remote 5xx: the remote server is down or overloaded; a 502 for the caller, logged at WARN with the URL. */
+    private static BadGatewayException unavailable(String what, AasClientException remote) {
+        LOG.warn("The server of {} failed: {}", what, remote.getMessage());
+        return new BadGatewayException("The server of " + what + " answered " + remote.getStatus(), remote);
+    }
+
+    /** Whether {@code failure} or a cause is an I/O error (connection refused, timeout, ...), also feign's wrapper. */
+    private static boolean isTransportError(Throwable failure) {
+        for (var t = failure; t != null; t = t.getCause() == t ? null : t.getCause()) {
+            if (t instanceof java.io.IOException || t.getClass().getName().equals("feign.RetryableException")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Whether {@code failure} is a 404 of the remote server. */
