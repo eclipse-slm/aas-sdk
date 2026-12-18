@@ -1,4 +1,4 @@
-package org.eclipse.slm.aas.model.aid;
+package org.eclipse.slm.aas.submodeltemplates.aid;
 
 import org.eclipse.digitaltwin.aas4j.v3.dataformat.json.JsonDeserializer;
 import org.eclipse.digitaltwin.aas4j.v3.dataformat.json.JsonSerializer;

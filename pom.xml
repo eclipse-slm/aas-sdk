@@ -56,6 +56,7 @@
         <module>aas.core</module>
         <module>aas.clients</module>
         <module>aas.model</module>
+        <module>aas.submodel-templates</module>
         <module>aas.test</module>
         <module>aas.server</module>
         <module>aas.bom</module>

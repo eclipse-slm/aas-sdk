@@ -1,4 +1,4 @@
-package org.eclipse.slm.aas.model.aid;
+package org.eclipse.slm.aas.submodeltemplates.aid;
 
 import java.util.Arrays;
 import java.util.Optional;

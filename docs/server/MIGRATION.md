@@ -244,6 +244,6 @@ so automatically.
   `submodelregistry.exceptions.SubmodelDescriptorNotFoundException`. They were Spring `@ResponseStatus` exceptions.
   Use `org.eclipse.slm.aas.server.core.error.NotFoundException` (`aas.server.core`, answered as 404 by the server)
   or define an exception of your own.
-- Kept: `IDTASubmodelTemplates`, `SubmodelUtils`.
+- Kept: `IDTASubmodelTemplates`, `SubmodelUtils`. (`IDTASubmodelTemplates` moved to `aas.submodel-templates` in 2.1.0.)
 - Dependencies: `aas.model` now depends on `aas4j-model` only; it has no Spring dependency. If you relied on `spring-web` arriving
   through `aas.model`, declare it. `aas.model` no longer brings `aas4j-dataformat-aasx`; declare it yourself if you need it.
