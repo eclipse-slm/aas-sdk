@@ -5,6 +5,7 @@ import org.eclipse.slm.aas.clients.core.error.RedirectException;
 import org.eclipse.slm.aas.clients.core.error.ResponseTooLargeException;
 import org.eclipse.slm.aas.core.error.Message;
 import org.eclipse.slm.aas.server.core.error.AasServerException;
+import org.eclipse.slm.aas.server.core.error.BadGatewayException;
 import org.eclipse.slm.aas.server.remote.RemoteAccessException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -32,7 +33,7 @@ class RemoteErrorsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {405, 413, 500, 502, 503})
+    @ValueSource(ints = {405, 413})
     void turnsOtherStatusesIntoRemoteAccessFailures(int status) {
         var mapped = RemoteErrors.map("submodel 'urn:x'", remote(status));
         assertThat(mapped).isInstanceOf(RemoteAccessException.class).hasMessageContaining("remote.internal")
@@ -82,11 +83,24 @@ class RemoteErrorsTest {
         assertThat(RemoteErrors.isPermanent(new IllegalStateException())).isFalse();
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {500, 502, 503, 504})
+    void turnsRemoteServerErrorsIntoBadGateway(int status) {
+        var mapped = RemoteErrors.map("submodel 'urn:x'", remote(status));
+        assertThat(mapped).isInstanceOf(BadGatewayException.class).hasMessage("The server of submodel 'urn:x' answered "
+                + status).cause().isInstanceOf(AasClientException.class);
+        assertThat(((AasServerException) mapped).status()).isEqualTo(502);
+    }
+
     @Test
-    void turnsTransportErrorsIntoRemoteAccessFailures() {
-        var mapped = RemoteErrors.map("the AAS registry", new IllegalStateException("Connection refused"));
-        assertThat(mapped).isInstanceOf(RemoteAccessException.class)
-                .hasMessage("Access to the AAS registry failed: java.lang.IllegalStateException: Connection refused");
+    void turnsTransportErrorsIntoBadGatewayAndOtherFailuresIntoRemoteAccessFailures() {
+        var mapped = RemoteErrors.map("the AAS registry", new IllegalStateException("x",
+                new java.net.ConnectException("Connection refused")));
+        assertThat(mapped).isInstanceOf(BadGatewayException.class)
+                .hasMessage("The server of the AAS registry is not reachable or did not answer in time");
+        assertThat(RemoteErrors.map("the AAS registry", new IllegalStateException("bug")))
+                .isInstanceOf(RemoteAccessException.class)
+                .hasMessage("Access to the AAS registry failed: java.lang.IllegalStateException: bug");
         assertThat(RemoteErrors.isNotFound(remote(404))).isTrue();
         assertThat(RemoteErrors.isNotFound(remote(403))).isFalse();
         assertThat(RemoteErrors.isNotFound(new IllegalStateException())).isFalse();

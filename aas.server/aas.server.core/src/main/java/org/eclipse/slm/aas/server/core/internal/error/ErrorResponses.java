@@ -47,6 +47,9 @@ public final class ErrorResponses {
         if (e instanceof MethodNotAllowedException notAllowed) {
             response = response.withHeader("Allow", String.join(", ", notAllowed.allowedMethods()));
         }
+        if (e.status() == 503) {
+            response = response.withHeader("Retry-After", String.valueOf(RETRY_AFTER_SECONDS));
+        }
         if (e instanceof UnauthorizedException) {
             response = response.withHeader("WWW-Authenticate", "Bearer");
         }
