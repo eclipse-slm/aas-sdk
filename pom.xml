@@ -71,18 +71,18 @@
         <maven.plugin.gpg>3.2.8</maven.plugin.gpg>
         <maven.plugin.source>3.4.0</maven.plugin.source>
         <maven.plugin.javadoc>3.12.0</maven.plugin.javadoc>
-        <maven.plugin.surefire>3.6.1</maven.plugin.surefire>
+        <maven.plugin.surefire>3.7.0</maven.plugin.surefire>
         <maven.plugin.enforcer>3.7.0</maven.plugin.enforcer>
         <gpg.skip>false</gpg.skip>
 
         <spring.boot.version>4.2.0</spring.boot.version>
         <spring-cloud.version>2026.0.0</spring-cloud.version>
-        <aas.aas4j.version>3.0.1</aas.aas4j.version>
+        <aas.aas4j.version>3.0.2</aas.aas4j.version>
         <feign.version>13.19</feign.version>
         <testcontainers.version>1.21.4</testcontainers.version>
         <assertj.version>3.27.7</assertj.version>
-        <wiremock.version>3.13.2</wiremock.version>
-        <springdoc.version>3.2.1</springdoc.version>
+        <wiremock.version>3.13.3</wiremock.version>
+        <springdoc.version>3.3.0</springdoc.version>
         <paho.version>1.2.5</paho.version>
     </properties>
 
@@ -256,7 +256,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
-                <version>3.6.1</version>
+                <version>3.7.0</version>
             </plugin>
 
             <plugin>
