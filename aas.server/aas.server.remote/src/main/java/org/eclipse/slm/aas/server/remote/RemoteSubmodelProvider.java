@@ -202,8 +202,7 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
     private final long maxAttachmentSize;
     private final Duration failureBackoff;
     /** Bounds the remote reads running at once; {@code null}: unbounded. */
-    private final java.util.concurrent.Semaphore readPermits;
-    private final Duration readQueueTimeout;
+    private final RemoteReadLimiter readLimiter;
     private final TtlCache<String, List<SubmodelDescriptor>> shellDescriptors;
     private final TtlCache<String, List<String>> shellReferences;
     private final TtlCache<String, Lookup> registryFound;
@@ -232,9 +231,7 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
         this.maxSubmodelSize = builder.maxSubmodelSize;
         this.maxAttachmentSize = builder.maxAttachmentSize;
         this.failureBackoff = builder.failureBackoff;
-        this.readPermits = builder.maxConcurrentReads > 0
-                ? new java.util.concurrent.Semaphore(builder.maxConcurrentReads, true) : null;
-        this.readQueueTimeout = builder.readQueueTimeout;
+        this.readLimiter = new RemoteReadLimiter(builder.maxConcurrentReads, builder.readQueueTimeout);
         this.shellDescriptors = new TtlCache<>(builder.cacheTtl, builder.clock, MAX_CACHE_ENTRIES);
         this.shellReferences = new TtlCache<>(builder.cacheTtl, builder.clock, MAX_CACHE_ENTRIES);
         this.registryFound = new TtlCache<>(builder.cacheTtl, builder.clock, MAX_CACHE_ENTRIES);
@@ -377,27 +374,7 @@ public final class RemoteSubmodelProvider implements OperationProvider, Attachme
 
     /** Runs a remote read within {@link Builder#maxConcurrentReads}; 503 if no permit is free in time. */
     private <T> T limited(String submodelId, java.util.function.Supplier<T> read) {
-        if (readPermits == null) {
-            return read.get();
-        }
-        boolean acquired;
-        try {
-            acquired = readPermits.tryAcquire(readQueueTimeout.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new org.eclipse.slm.aas.server.core.error.ServiceUnavailableException(
-                    "Interrupted while waiting to read " + what(submodelId));
-        }
-        if (!acquired) {
-            LOG.warn("Too many remote reads at once; refusing to read {}", what(submodelId));
-            throw new org.eclipse.slm.aas.server.core.error.ServiceUnavailableException(
-                    "Too many remote reads at once; try again later");
-        }
-        try {
-            return read.get();
-        } finally {
-            readPermits.release();
-        }
+        return readLimiter.run(what(submodelId), read);
     }
 
     @Override
